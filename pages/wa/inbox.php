@@ -21,30 +21,33 @@ require __DIR__ . '/../../includes/header.php';
 ?>
 <style>
 .wa-omni-wrap { display: flex; flex-direction: column; height: calc(100vh - 58px); min-height: 540px; }
-.wa-omni-grid { flex: 1 1 auto; display: flex; min-height: 0; border: 1px solid var(--bs-border-color); border-radius: 12px; overflow: hidden; background: var(--bs-body-bg); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
-.wa-col-list { width: 316px; min-width: 276px; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); }
-.wa-col-chat { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; background: #f2f0ec; background-image: radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px); background-size: 18px 18px; position: relative; }
-[data-bs-theme="dark"] .wa-col-chat { background: #0b141a; background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px); }
-.wa-col-crm  { width: 300px; min-width: 268px; border-left: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); overflow-y: auto; }
+.wa-omni-grid { flex: 1 1 auto; display: flex; min-height: 0; border: 1px solid var(--border-color, var(--bs-border-color)); border-radius: 12px; overflow: hidden; background: var(--surface, var(--bs-body-bg)); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+.wa-col-list { width: 316px; min-width: 276px; min-height: 0; border-right: 1px solid var(--border-color, var(--bs-border-color)); display: flex; flex-direction: column; background: var(--surface, var(--bs-body-bg)); }
+.wa-col-chat { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: #f2f0ec; background-image: radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px); background-size: 18px 18px; position: relative; }
+html[data-bs-theme="dark"] .wa-col-chat { background: #0b141a; background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px); }
+.wa-col-crm  { width: 300px; min-width: 268px; min-height: 0; border-left: 1px solid var(--border-color, var(--bs-border-color)); display: flex; flex-direction: column; background: var(--surface, var(--bs-body-bg)); overflow-y: auto; }
 .wa-omni-grid.crm-collapsed .wa-col-crm { display: none; }
-.wa-ghost-btn { border: 0; background: transparent; border-radius: 8px; padding: .28rem .52rem; font-size: .8rem; color: var(--bs-secondary-color); display: inline-flex; align-items: center; gap: .32rem; text-decoration: none; transition: background .15s, color .15s; cursor: pointer; }
-.wa-ghost-btn:hover { background: var(--bs-tertiary-bg); color: var(--bs-body-color); }
-.wa-ghost-btn.is-active { background: rgba(13,110,253,.11); color: var(--bs-primary); }
+.wa-ghost-btn { border: 0; background: transparent; border-radius: 8px; padding: .28rem .52rem; font-size: .8rem; color: var(--muted-color, #64748b); display: inline-flex; align-items: center; gap: .32rem; text-decoration: none; transition: background .15s, color .15s; cursor: pointer; }
+.wa-ghost-btn:hover { background: var(--bs-tertiary-bg); color: var(--text-color, var(--bs-body-color)); }
+html[data-bs-theme="dark"] .wa-ghost-btn { color: #cbd5e1; }
+html[data-bs-theme="dark"] .wa-ghost-btn:hover { background: rgba(255,255,255,.08); color: #f8fafc; }
+.wa-ghost-btn.is-active { background: rgba(13,110,253,.13); color: var(--bs-primary); }
 .wa-channel-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: .35rem; scrollbar-width: none; padding-bottom: 2px; }
 .wa-channel-tabs::-webkit-scrollbar { display: none; }
-.wa-sess-tab { border: 1px solid var(--bs-border-color-translucent); background: var(--bs-body-bg); color: var(--bs-body-color); border-radius: 999px; font-size: .74rem; padding: .2rem .58rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; transition: all .15s; cursor: pointer; }
+.wa-sess-tab { border: 1px solid var(--border-color, var(--bs-border-color-translucent)); background: var(--surface, var(--bs-body-bg)); color: var(--text-color, var(--bs-body-color)); border-radius: 999px; font-size: .74rem; padding: .2rem .58rem; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: .35rem; transition: all .15s; cursor: pointer; }
 .wa-sess-tab:hover { background: var(--bs-tertiary-bg); }
 .wa-sess-tab.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
 .wa-sess-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.wa-search-box { display: flex; align-items: center; gap: .4rem; background: var(--bs-tertiary-bg); border-radius: 999px; padding: .28rem .72rem; }
-.wa-search-box input { border: 0; background: transparent; outline: none; box-shadow: none; font-size: .82rem; width: 100%; color: var(--bs-body-color); padding: 0; }
-.wa-list-scroll { flex: 1 1 auto; overflow-y: auto; padding: .35rem 0; }
-.wa-chat-scroll { flex: 1 1 auto; overflow-y: auto; padding: .85rem 1.15rem; display: flex; flex-direction: column; gap: .4rem; }
+.wa-search-box { display: flex; align-items: center; gap: .4rem; background: var(--surface-muted, var(--bs-tertiary-bg)); border-radius: 999px; padding: .28rem .72rem; }
+.wa-search-box input { border: 0; background: transparent; outline: none; box-shadow: none; font-size: .82rem; width: 100%; color: var(--text-color, var(--bs-body-color)); padding: 0; }
+.wa-list-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .35rem 0; }
+.wa-chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .85rem 1.15rem; display: flex; flex-direction: column; gap: .4rem; }
 .wa-conv-item { cursor: pointer; margin: 2px 6px; border-radius: 10px; padding: .52rem .65rem; display: flex; align-items: center; gap: .62rem; transition: background .12s; }
 .wa-conv-item:hover { background: var(--bs-tertiary-bg); }
-.wa-conv-item.active { background: rgba(13, 110, 253, .10); }
+.wa-conv-item.active { background: rgba(13, 110, 253, .11); }
 .wa-conv-avatar { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .78rem; flex-shrink: 0; letter-spacing: .02em; }
-.wa-chat-hdr { padding: .48rem .85rem; min-height: 56px; background: var(--bs-body-bg); border-bottom: 1px solid var(--bs-border-color); display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.wa-chat-hdr { flex: 0 0 auto; padding: .48rem .85rem; min-height: 56px; background: var(--surface, var(--bs-body-bg)); border-bottom: 1px solid var(--border-color, var(--bs-border-color)); display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+@media (max-width: 767.98px) { .wa-chat-hdr { flex-wrap: wrap; padding: .42rem .6rem; } }
 .wa-tag-wrap { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .wa-tag-pill { display: inline-flex; align-items: center; gap: .2rem; font-size: .66rem; padding: .08rem .42rem; border-radius: 999px; background: rgba(255,193,7,.18); color: #856404; border: 1px solid rgba(255,193,7,.4); }
 [data-bs-theme="dark"] .wa-tag-pill { color: #ffda6a; }
@@ -79,10 +82,12 @@ require __DIR__ . '/../../includes/header.php';
 [data-bs-theme="dark"] .wa-msg-body .wa-md-quote { background: rgba(255,255,255,.06); border-left-color: #6ea8fe; }
 [data-bs-theme="dark"] .wa-bubble.out .wa-msg-body a { color: #8ef5c8; }
 [data-bs-theme="dark"] .wa-bubble.in .wa-msg-body a { color: #6ea8fe; }
-.wa-composer-shell { padding: .45rem .75rem .55rem; background: transparent; position: relative; }
-.wa-composer-box { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 16px; padding: .35rem .5rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; }
-.wa-composer-box.is-note { border-color: #ffc107; background: rgba(255, 193, 7, .09); }
-.wa-composer-input { border: 0 !important; background: transparent !important; box-shadow: none !important; resize: none; max-height: 110px; font-size: .87rem; padding: .32rem .25rem; color: var(--bs-body-color); }
+.wa-composer-shell { flex: 0 0 auto; padding: .45rem .75rem .55rem; background: transparent; position: relative; }
+.wa-composer-box { background: var(--surface, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 16px; padding: .32rem .48rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; }
+html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; border-color: #2a3942 !important; }
+.wa-composer-box.is-note { border-color: #ffc107 !important; background: rgba(255, 193, 7, .12) !important; }
+.wa-composer-input { border: 0 !important; background: transparent !important; box-shadow: none !important; resize: none; max-height: 110px; font-size: .87rem; padding: .34rem .25rem; color: var(--text-color, var(--bs-body-color)) !important; }
+.wa-composer-input::placeholder { color: var(--muted-color, #94a3b8); opacity: .85; }
 .wa-send-circle { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #198754; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s, transform .1s; cursor: pointer; }
 .wa-send-circle:hover { background: #157347; }
 .wa-send-circle:active { transform: scale(.95); }
@@ -106,7 +111,7 @@ require __DIR__ . '/../../includes/header.php';
 <main class="p-2 p-lg-3 w-100 flex-grow-1 wa-omni-wrap">
     <!-- Compact Top Bar -->
     <div class="d-flex align-items-center justify-content-between gap-2 mb-2 px-1">
-        <div class="d-flex align-items-center gap-2 min-width-0">
+        <div class="d-flex align-items-center gap-2 min-w-0">
             <i class="bi bi-whatsapp text-success fs-5"></i>
             <h6 class="fw-bold mb-0 text-truncate">Inbox WhatsApp</h6>
             <span class="badge rounded-pill bg-body-secondary text-body-secondary border small" id="waRtModeBadge" style="font-size:.7rem">Polling</span>
@@ -172,11 +177,11 @@ require __DIR__ . '/../../includes/header.php';
         <div class="wa-col-chat">
             <!-- Slim 1-Row Header Chat -->
             <div class="wa-chat-hdr d-none" id="waChatHeader">
-                <div class="d-flex align-items-center gap-2 min-width-0 flex-grow-1">
+                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
                     <button type="button" class="wa-ghost-btn d-md-none px-1" id="waBackMobile" title="Kembali"><i class="bi bi-arrow-left fs-5"></i></button>
                     <div class="wa-conv-avatar" id="waHdrAvatar">WA</div>
-                    <div class="min-width-0 flex-grow-1">
-                        <div class="d-flex flex-wrap align-items-center gap-1 min-width-0">
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="d-flex flex-wrap align-items-center gap-1 min-w-0">
                             <span class="fw-semibold text-truncate" style="font-size:.93rem" id="waHdrName">-</span>
                             <span class="badge bg-body-secondary text-body-secondary border-0" style="font-size:.66rem" id="waHdrSess"></span>
                             <div class="wa-tag-wrap" id="waHdrTags"></div>
@@ -254,7 +259,7 @@ require __DIR__ . '/../../includes/header.php';
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1 fw-semibold" id="waFmtToggleBtn" title="Tampilkan Format Teks WhatsApp">Aa</button>
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waNoteToggleBtn" title="Mode Catatan Internal"><i class="bi bi-sticky"></i></button>
-                        <textarea class="form-control wa-composer-input flex-grow-1" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut... (Enter kirim)"></textarea>
+                        <textarea class="form-control wa-composer-input flex-grow-1" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut..."></textarea>
                         <button type="submit" class="wa-send-circle" id="waSendBtn" title="Kirim Pesan"><i class="bi bi-send-fill" style="font-size:.82rem"></i></button>
                     </form>
                 </div>
@@ -533,7 +538,9 @@ require __DIR__ . '/../../includes/header.php';
 
   function avatarInitials(name, isGroup) {
     if (isGroup) return 'GR';
-    var words = String(name || 'WA').trim().split(/\s+/).filter(Boolean);
+    var words = String(name || 'WA').trim().split(/\s+/).map(function (w) {
+      return w.replace(/[^a-zA-Z0-9]/g, '');
+    }).filter(Boolean);
     if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
     return String(words[0] || 'WA').slice(0, 2).toUpperCase();
   }
@@ -629,7 +636,7 @@ require __DIR__ . '/../../includes/header.php';
       }
       html += '<div class="wa-conv-item' + (isAct ? ' active' : '') + '" data-cid="' + c.id + '">'
         + '<div class="wa-conv-avatar" style="' + avStyle + '">' + esc(avInit) + '</div>'
-        + '<div class="min-width-0 flex-grow-1">'
+        + '<div class="min-w-0 flex-grow-1">'
         +   '<div class="d-flex justify-content-between align-items-center gap-1">'
         +     '<div class="fw-semibold text-truncate" style="font-size:.84rem">' + botIcon + esc(dispName) + '</div>'
         +     '<span class="text-muted flex-shrink-0" style="font-size:.69rem">' + esc(fmtTime(c.last_message_at)) + '</span>'
@@ -1298,8 +1305,8 @@ require __DIR__ . '/../../includes/header.php';
     if (elCompBox) elCompBox.classList.toggle('is-note', state.isNoteMode);
     if (elNoteBanner) elNoteBanner.classList.toggle('d-none', !state.isNoteMode);
     elMsgInput.placeholder = state.isNoteMode
-      ? 'Tulis CATATAN INTERNAL (hanya terlihat tim CS/Owner)...'
-      : 'Ketik pesan atau /shortcut... (Enter kirim)';
+      ? 'Tulis CATATAN INTERNAL (hanya tim internal)...'
+      : 'Ketik pesan atau /shortcut...';
     elMsgInput.focus();
   });
   document.getElementById('waAttachBtn').addEventListener('click', function () { elFileInput.click(); });
