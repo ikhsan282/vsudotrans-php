@@ -208,8 +208,8 @@ function qris_render_twibbon_png(array $opts): ?string
     // Header navy atas twibbon
     qris_draw_rounded_rect($im, 38, 38, 862, 210, 22, $navy, null);
     imagefilledrectangle($im, 38, 160, 862, 210, $navy); // ratakan sudut bawah header
-    // Aksen sudut geometris kanan header
-    imagefilledellipse($im, 825, 78, 130, 130, $navyLight);
+    // Aksen tipis bagian atas agar tetap bersih tanpa keluar bingkai kartu
+    imagefilledrectangle($im, 38, 198, 862, 202, $navyLight);
     // Garis merah QRIS di bawah header
     imagefilledrectangle($im, 38, 202, 862, 210, $crimson);
 
@@ -250,10 +250,10 @@ function qris_render_twibbon_png(array $opts): ?string
 
     // Strip identitas QRIS + GPN (Y: 226..298)
     // Wordmark QRIS dengan aksen siku merah
-    imagefilledrectangle($im, 72, 236, 98, 241, $crimson);
-    imagefilledrectangle($im, 72, 236, 77, 260, $crimson);
-    imagettftext($im, 26, 0, 82, 272, $slateDark, $fonts['bold'], 'QRIS');
-    imagettftext($im, 11, 0, 82, 294, $slateMuted, $fonts['regular'], 'QR Code Standar Pembayaran Nasional');
+    imagefilledrectangle($im, 70, 234, 98, 239, $crimson);
+    imagefilledrectangle($im, 70, 234, 75, 258, $crimson);
+    imagettftext($im, 26, 0, 84, 274, $slateDark, $fonts['bold'], 'QRIS');
+    imagettftext($im, 11, 0, 84, 295, $slateMuted, $fonts['regular'], 'QR Code Standar Pembayaran Nasional');
 
     // Badge GPN kanan
     qris_draw_rounded_rect($im, 694, 240, 828, 286, 10, $blueSoft, $gpnBlue);
@@ -279,23 +279,24 @@ function qris_render_twibbon_png(array $opts): ?string
     $qrBoxX2 = $qrBoxX1 + $qrBoxSize;
     $qrBoxY2 = $qrBoxY1 + $qrBoxSize;
 
-    qris_draw_rounded_rect($im, $qrBoxX1, $qrBoxY1, $qrBoxX2, $qrBoxY2, 16, $white, $cardBorder);
-
     // Corner brackets dekoratif luar kotak QR
-    $bLen = 28;
+    $bLen = 34;
     $bThk = 5;
+    $pad  = 8;
     // Kiri atas (merah)
-    imagefilledrectangle($im, $qrBoxX1 - 6, $qrBoxY1 - 6, $qrBoxX1 - 6 + $bLen, $qrBoxY1 - 6 + $bThk, $crimson);
-    imagefilledrectangle($im, $qrBoxX1 - 6, $qrBoxY1 - 6, $qrBoxX1 - 6 + $bThk, $qrBoxY1 - 6 + $bLen, $crimson);
+    imagefilledrectangle($im, $qrBoxX1 - $pad, $qrBoxY1 - $pad, $qrBoxX1 - $pad + $bLen, $qrBoxY1 - $pad + $bThk, $crimson);
+    imagefilledrectangle($im, $qrBoxX1 - $pad, $qrBoxY1 - $pad, $qrBoxX1 - $pad + $bThk, $qrBoxY1 - $pad + $bLen, $crimson);
     // Kanan atas (navy)
-    imagefilledrectangle($im, $qrBoxX2 + 6 - $bLen, $qrBoxY1 - 6, $qrBoxX2 + 6, $qrBoxY1 - 6 + $bThk, $navy);
-    imagefilledrectangle($im, $qrBoxX2 + 6 - $bThk, $qrBoxY1 - 6, $qrBoxX2 + 6, $qrBoxY1 - 6 + $bLen, $navy);
+    imagefilledrectangle($im, $qrBoxX2 + $pad - $bLen, $qrBoxY1 - $pad, $qrBoxX2 + $pad, $qrBoxY1 - $pad + $bThk, $navy);
+    imagefilledrectangle($im, $qrBoxX2 + $pad - $bThk, $qrBoxY1 - $pad, $qrBoxX2 + $pad, $qrBoxY1 - $pad + $bLen, $navy);
     // Kiri bawah (navy)
-    imagefilledrectangle($im, $qrBoxX1 - 6, $qrBoxY2 + 6 - $bThk, $qrBoxX1 - 6 + $bLen, $qrBoxY2 + 6, $navy);
-    imagefilledrectangle($im, $qrBoxX1 - 6, $qrBoxY2 + 6 - $bLen, $qrBoxX1 - 6 + $bThk, $qrBoxY2 + 6, $navy);
+    imagefilledrectangle($im, $qrBoxX1 - $pad, $qrBoxY2 + $pad - $bThk, $qrBoxX1 - $pad + $bLen, $qrBoxY2 + $pad, $navy);
+    imagefilledrectangle($im, $qrBoxX1 - $pad, $qrBoxY2 + $pad - $bLen, $qrBoxX1 - $pad + $bThk, $qrBoxY2 + $pad, $navy);
     // Kanan bawah (merah)
-    imagefilledrectangle($im, $qrBoxX2 + 6 - $bLen, $qrBoxY2 + 6 - $bThk, $qrBoxX2 + 6, $qrBoxY2 + 6, $crimson);
-    imagefilledrectangle($im, $qrBoxX2 + 6 - $bThk, $qrBoxY2 + 6 - $bLen, $qrBoxX2 + 6, $qrBoxY2 + 6, $crimson);
+    imagefilledrectangle($im, $qrBoxX2 + $pad - $bLen, $qrBoxY2 + $pad - $bThk, $qrBoxX2 + $pad, $qrBoxY2 + $pad, $crimson);
+    imagefilledrectangle($im, $qrBoxX2 + $pad - $bThk, $qrBoxY2 + $pad - $bLen, $qrBoxX2 + $pad, $qrBoxY2 + $pad, $crimson);
+
+    qris_draw_rounded_rect($im, $qrBoxX1, $qrBoxY1, $qrBoxX2, $qrBoxY2, 12, $white, $cardBorder);
 
     $qrDrawn = false;
     if ($qrisString !== '') {
