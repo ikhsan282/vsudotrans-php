@@ -75,7 +75,7 @@ if ($canCreateRental) {
     $headerActions[] = ['label' => 'Pemesanan Sewa Kendaraan', 'href' => 'pages/rental/bookings/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-success'];
 }
 if ($canCreateTour) {
-    $headerActions[] = ['label' => 'Pemesanan Paket Wisata', 'href' => 'pages/tour/bookings/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-info text-white'];
+    $headerActions[] = ['label' => 'Pemesanan Paket Wisata', 'href' => 'pages/tour/bookings/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm ops-btn-tour'];
 }
 
 $headerBadges = [];
@@ -155,23 +155,23 @@ $csrfToken = csrf_token();
                 <div class="ops-cal-chip-group" role="group" aria-label="Filter cepat jenis layanan dan status">
                     <?php if ($canTravelView): ?>
                         <button type="button" class="ops-cal-chip" data-cal-group="regular" aria-pressed="false">
-                            <span class="ops-calendar-legend-swatch" style="background:#0d6efd"></span> Reguler
+                            <span class="ops-calendar-legend-swatch" style="background:#2563eb"></span> Reguler
                         </button>
                         <button type="button" class="ops-cal-chip" data-cal-group="package" aria-pressed="false">
-                            <span class="ops-calendar-legend-swatch" style="background:#6f42c1"></span> Paket
+                            <span class="ops-calendar-legend-swatch" style="background:#7c3aed"></span> Paket
                         </button>
                         <button type="button" class="ops-cal-chip" data-cal-group="carter" aria-pressed="false">
-                            <span class="ops-calendar-legend-swatch" style="background:#0e7490"></span> Carter
+                            <span class="ops-calendar-legend-swatch" style="background:#ea580c"></span> Carter
                         </button>
                     <?php endif; ?>
                     <?php if ($canRentalView): ?>
                         <button type="button" class="ops-cal-chip" data-cal-group="rental" aria-pressed="false">
-                            <span class="ops-calendar-legend-swatch" style="background:#198754"></span> Rental
+                            <span class="ops-calendar-legend-swatch" style="background:#16a34a"></span> Rental
                         </button>
                     <?php endif; ?>
                     <?php if ($canTourView): ?>
                         <button type="button" class="ops-cal-chip" data-cal-group="tour" aria-pressed="false">
-                            <span class="ops-calendar-legend-swatch" style="background:#0d9488"></span> Wisata
+                            <span class="ops-calendar-legend-swatch" style="background:#db2777"></span> Wisata
                         </button>
                     <?php endif; ?>
                     <span class="text-body-tertiary d-none d-sm-inline px-1" aria-hidden="true">|</span>
@@ -662,9 +662,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const categoryBadgeClass = {
         regular: 'badge rounded-pill px-2 bg-primary-subtle text-primary-emphasis border border-primary-subtle',
         package: 'badge rounded-pill px-2 ops-cal-cat-package',
-        carter: 'badge rounded-pill px-2 bg-info-subtle text-info-emphasis border border-info-subtle',
+        carter: 'badge rounded-pill px-2 ops-badge-carter',
         rental: 'badge rounded-pill px-2 bg-success-subtle text-success-emphasis border border-success-subtle',
-        tour: 'badge rounded-pill px-2 bg-info text-white'
+        tour: 'badge rounded-pill px-2 ops-badge-tour'
+    };
+
+    const kindBadgeClass = (p) => {
+        if (!p) return 'ops-badge-regular';
+        if (p.kind === 'tour') return 'ops-badge-tour';
+        if (p.kind === 'rental') return 'ops-badge-rental';
+        if (p.service_group === 'carter') return 'ops-badge-carter-solid';
+        if (p.service_group === 'package') return 'ops-badge-package';
+        return 'ops-badge-regular';
     };
 
     const statusIconHtml = (status) => {
@@ -848,7 +857,7 @@ document.addEventListener('DOMContentLoaded', function () {
         hoverCard.innerHTML = ''
             + '<div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-1">'
             + '<div class="d-flex flex-wrap align-items-center gap-1">'
-            + '<span class="badge ' + (p.kind === 'rental' ? 'bg-success' : 'bg-primary') + '">' + escHtml(p.kind_label || 'Travel') + '</span>'
+            + '<span class="badge ' + kindBadgeClass(p) + '">' + escHtml(p.kind_label || 'Travel') + '</span>'
             + catChip
             + '</div>'
             + '<span class="' + (statusBadgeClass[p.status] || 'badge bg-secondary') + '">' + escHtml(p.status_label || '') + '</span>'
@@ -956,9 +965,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const kindBadge = document.getElementById('calModalKindBadge');
         kindBadge.textContent = p.kind_label || 'Travel';
-        kindBadge.className = p.kind === 'rental'
-            ? 'badge rounded-pill px-2 bg-success'
-            : (p.kind === 'tour' ? 'badge rounded-pill px-2 bg-info text-dark' : 'badge rounded-pill px-2 bg-primary');
+        kindBadge.className = 'badge rounded-pill px-2 ' + kindBadgeClass(p);
 
         const catBadge = document.getElementById('calModalCategoryBadge');
         if (catBadge) {
@@ -1459,7 +1466,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (viewType.startsWith('list')) {
                 const stCls = statusBadgeClass[p.status] || 'badge bg-secondary';
                 const pmCls = payBadgeClass[p.payment_status] || 'badge bg-secondary';
-                const kindCls = p.kind === 'rental' ? 'badge bg-success' : 'badge bg-primary';
+                const kindCls = 'badge ' + kindBadgeClass(p);
                 const listVeh = [p.vehicle_category, p.brand_name, p.vehicle_number]
                     .map(v => String(v || '').trim())
                     .filter((v, i, arr) => v && arr.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i)

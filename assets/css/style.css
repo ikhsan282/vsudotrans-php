@@ -1845,6 +1845,48 @@ html[data-bs-theme="dark"] #ops-calendar.fc-can-create .fc-daygrid-day:hover {
   transition: filter .15s ease, transform .15s ease;
 }
 
+.ops-btn-tour {
+  background-color: #db2777;
+  border-color: #be185d;
+  color: #ffffff;
+}
+.ops-btn-tour:hover,
+.ops-btn-tour:focus {
+  background-color: #be185d;
+  border-color: #9d174d;
+  color: #ffffff;
+}
+.ops-badge-regular {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+.ops-badge-package {
+  background-color: #7c3aed !important;
+  color: #ffffff !important;
+}
+.ops-badge-carter {
+  background-color: #ffedd5 !important;
+  color: #9a3412 !important;
+  border: 1px solid #fdba74 !important;
+}
+html[data-bs-theme="dark"] .ops-badge-carter {
+  background-color: rgba(234, 88, 12, .22) !important;
+  color: #fdba74 !important;
+  border: 1px solid rgba(251, 146, 60, .45) !important;
+}
+.ops-badge-carter-solid {
+  background-color: #ea580c !important;
+  color: #ffffff !important;
+}
+.ops-badge-rental {
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+}
+.ops-badge-tour {
+  background-color: #db2777 !important;
+  color: #ffffff !important;
+}
+
 #ops-calendar .fc-daygrid-event-harness .fc-daygrid-event {
   margin-left: 1px;
   margin-right: 1px;

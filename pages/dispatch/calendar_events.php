@@ -151,42 +151,42 @@ $eventStyle = static function (string $kind, string $status, string $serviceGrou
     $isRental = $kind === 'rental';
     if ($kind === 'tour') {
         $palette = [
-            'draft'     => ['bg' => '#2b8a7e', 'border' => '#115e59'],
-            'scheduled' => ['bg' => '#0d9488', 'border' => '#0f766e'],
-            'on_trip'   => ['bg' => '#0f766e', 'border' => '#f59e0b'],
-            'done'      => ['bg' => '#115e59', 'border' => '#134e4a'],
+            'draft'     => ['bg' => '#e04c8a', 'border' => '#9d174d'],
+            'scheduled' => ['bg' => '#db2777', 'border' => '#be185d'],
+            'on_trip'   => ['bg' => '#be185d', 'border' => '#f59e0b'],
+            'done'      => ['bg' => '#9d174d', 'border' => '#831843'],
             'cancelled' => ['bg' => '#6c757d', 'border' => '#495057'],
         ];
     } elseif ($isRental) {
         $palette = [
-            'draft'     => ['bg' => '#4b8b6b', 'border' => '#166534'],
-            'scheduled' => ['bg' => '#198754', 'border' => '#146c43'],
-            'on_trip'   => ['bg' => '#059669', 'border' => '#f59e0b'],
-            'done'      => ['bg' => '#157347', 'border' => '#0f5132'],
+            'draft'     => ['bg' => '#2e9956', 'border' => '#166534'],
+            'scheduled' => ['bg' => '#16a34a', 'border' => '#15803d'],
+            'on_trip'   => ['bg' => '#15803d', 'border' => '#f59e0b'],
+            'done'      => ['bg' => '#166534', 'border' => '#14532d'],
             'cancelled' => ['bg' => '#6c757d', 'border' => '#495057'],
         ];
     } elseif ($serviceGroup === 'package') {
         $palette = [
-            'draft'     => ['bg' => '#8b6ec7', 'border' => '#5b21b6'],
-            'scheduled' => ['bg' => '#6f42c1', 'border' => '#59359a'],
-            'on_trip'   => ['bg' => '#5b21b6', 'border' => '#f59e0b'],
-            'done'      => ['bg' => '#6d28d9', 'border' => '#4c1d95'],
+            'draft'     => ['bg' => '#9061e0', 'border' => '#5b21b6'],
+            'scheduled' => ['bg' => '#7c3aed', 'border' => '#6d28d9'],
+            'on_trip'   => ['bg' => '#6d28d9', 'border' => '#f59e0b'],
+            'done'      => ['bg' => '#5b21b6', 'border' => '#4c1d95'],
             'cancelled' => ['bg' => '#6c757d', 'border' => '#495057'],
         ];
     } elseif ($serviceGroup === 'carter') {
         $palette = [
-            'draft'     => ['bg' => '#3d8ea3', 'border' => '#155e75'],
-            'scheduled' => ['bg' => '#0e7490', 'border' => '#155e75'],
-            'on_trip'   => ['bg' => '#0c627a', 'border' => '#f59e0b'],
-            'done'      => ['bg' => '#0f766e', 'border' => '#115e59'],
+            'draft'     => ['bg' => '#e6732e', 'border' => '#9a3412'],
+            'scheduled' => ['bg' => '#ea580c', 'border' => '#c2410c'],
+            'on_trip'   => ['bg' => '#c2410c', 'border' => '#fbbf24'],
+            'done'      => ['bg' => '#9a3412', 'border' => '#7c2d12'],
             'cancelled' => ['bg' => '#6c757d', 'border' => '#495057'],
         ];
     } else {
         $palette = [
             'draft'     => ['bg' => '#4f7fc8', 'border' => '#1e40af'],
-            'scheduled' => ['bg' => '#0d6efd', 'border' => '#0a58ca'],
-            'on_trip'   => ['bg' => '#0284c7', 'border' => '#f59e0b'],
-            'done'      => ['bg' => '#2563eb', 'border' => '#1d4ed8'],
+            'scheduled' => ['bg' => '#2563eb', 'border' => '#1d4ed8'],
+            'on_trip'   => ['bg' => '#1d4ed8', 'border' => '#f59e0b'],
+            'done'      => ['bg' => '#1e40af', 'border' => '#1e3a8a'],
             'cancelled' => ['bg' => '#6c757d', 'border' => '#495057'],
         ];
     }
