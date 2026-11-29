@@ -13,8 +13,6 @@ if ($cid === null) {
 $packages   = tour_package_options($cid);
 $branches   = tour_branch_options($cid);
 $payMethods = finance_active_payment_methods($cid);
-$vehicles   = opts_vehicles_detailed($cid, [$cid], null, null, 80);
-$drivers    = db()->query("SELECT id, name, phone_number FROM employees WHERE company_id = {$cid} AND status = 'aktif' ORDER BY name ASC LIMIT 100")->fetch_all(MYSQLI_ASSOC);
 $passengers = db()->query("SELECT id, code, name, phone_number FROM passengers WHERE company_id = {$cid} ORDER BY id DESC LIMIT 200")->fetch_all(MYSQLI_ASSOC);
 
 $schedSql = "SELECT ts.id, ts.package_id, ts.code, ts.start_date, ts.end_date, ts.quota_max,
@@ -96,9 +94,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'time'                 => trim((string) ($_POST['time'] ?? '07:00')),
                 'pax_count'            => max(1, (int) ($_POST['pax_count'] ?? 1)),
                 'meeting_point'        => trim((string) ($_POST['meeting_point'] ?? '')),
-                'pickup_address'       => trim((string) ($_POST['pickup_address'] ?? '')),
-                'vehicle_id'           => !empty($_POST['vehicle_id']) ? (int) $_POST['vehicle_id'] : null,
-                'driver_id'            => !empty($_POST['driver_id']) ? (int) $_POST['driver_id'] : null,
+                'pickup_address'       => '',
+                'vehicle_id'           => null,
+                'driver_id'            => null,
                 'guide_name'           => trim((string) ($_POST['guide_name'] ?? '')),
                 'guide_phone'          => trim((string) ($_POST['guide_phone'] ?? '')),
                 'discount_amount'      => parse_rupiah_input($_POST['discount_amount'] ?? 0),
@@ -201,16 +199,11 @@ require __DIR__ . '/../../../includes/header.php';
                             <input type="text" name="new_pax_phone" class="form-control form-control-sm" placeholder="08...">
                         </div>
 
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 col-md-4">
                             <label class="form-label small fw-semibold">Meeting Point</label>
                             <input type="text" name="meeting_point" id="tbMeetPt" class="form-control form-control-sm">
                         </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label small fw-semibold">Lokasi Jemput Tambahan (Jika Antar-Jemput)</label>
-                            <input type="text" name="pickup_address" class="form-control form-control-sm" placeholder="Alamat rumah / hotel (opsional)">
-                        </div>
-
-                        <div class="col-6 col-md-3">
+                        <div class="col-6 col-md-2">
                             <label class="form-label small fw-semibold">Cabang</label>
                             <select name="branch_id" class="form-select form-select-sm">
                                 <option value="">— Pusat —</option>
@@ -218,22 +211,12 @@ require __DIR__ . '/../../../includes/header.php';
                             </select>
                         </div>
                         <div class="col-6 col-md-3">
-                            <label class="form-label small fw-semibold">Armada Sendiri</label>
-                            <select name="vehicle_id" id="tbVehSel" class="form-select form-select-sm">
-                                <option value="">— Non-Armada —</option>
-                                <?php foreach ($vehicles as $v): ?><option value="<?= (int) $v['id'] ?>"><?= e((string) ($v['name'] ?? $v['vehicle_number'])) ?></option><?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label small fw-semibold">Driver Internal</label>
-                            <select name="driver_id" id="tbDrvSel" class="form-select form-select-sm">
-                                <option value="">— Opsional —</option>
-                                <?php foreach ($drivers as $d): ?><option value="<?= (int) $d['id'] ?>"><?= e((string) $d['name']) ?></option><?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-6 col-md-3">
                             <label class="form-label small fw-semibold">Tour Guide / PIC</label>
                             <input type="text" name="guide_name" id="tbGuideName" class="form-control form-control-sm" placeholder="Nama Guide / TL">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">HP Guide</label>
+                            <input type="text" name="guide_phone" id="tbGuidePhone" class="form-control form-control-sm" placeholder="08...">
                         </div>
                     </div>
                 </div>
@@ -422,6 +405,7 @@ require __DIR__ . '/../../../includes/header.php';
         if (d.schedule.departure_time) document.getElementById('tbTime').value = d.schedule.departure_time;
         if (d.schedule.meeting_point) document.getElementById('tbMeetPt').value = d.schedule.meeting_point;
         if (d.schedule.guide_name) document.getElementById('tbGuideName').value = d.schedule.guide_name;
+        if (d.schedule.guide_phone && document.getElementById('tbGuidePhone')) document.getElementById('tbGuidePhone').value = d.schedule.guide_phone;
       }
 
       var srcLabel = {

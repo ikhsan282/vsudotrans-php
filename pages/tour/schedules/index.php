@@ -107,7 +107,7 @@ require __DIR__ . '/../../../includes/header.php';
                             <th>Paket &amp; Tanggal</th>
                             <th>Kuota Terisi</th>
                             <th>Tarif / Pax</th>
-                            <th>Armada &amp; Guide</th>
+                            <th>Tour Guide / PIC</th>
                             <th>Status</th>
                             <th class="text-end">Aksi</th>
                         </tr>
@@ -148,8 +148,8 @@ require __DIR__ . '/../../../includes/header.php';
                             </td>
                             <td class="fw-semibold"><?= e(rupiah($price)) ?></td>
                             <td>
-                                <div><?= e((string) ($s['vehicle_number'] ?: 'Non-armada')) ?><?= !empty($s['driver_name']) ? ' · ' . e((string) $s['driver_name']) : '' ?></div>
-                                <div class="text-muted"><?= !empty($s['guide_name']) ? ('Guide: ' . e((string) $s['guide_name'])) : 'Guide belum diset' ?></div>
+                                <div class="fw-semibold"><?= e((string) ($s['guide_name'] ?: 'Belum diset')) ?></div>
+                                <?php if (!empty($s['guide_phone'])): ?><div class="text-muted"><?= e((string) $s['guide_phone']) ?></div><?php endif; ?>
                             </td>
                             <td><?= tour_schedule_status_badge((string) $s['status']) ?></td>
                             <td class="text-end text-nowrap">

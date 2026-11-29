@@ -55,8 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $qMax    = max(1, (int) ($_POST['quota_max'] ?? 20));
     $minGo   = max(1, (int) ($_POST['min_pax_go'] ?? 1));
     $ovPrice = trim((string) ($_POST['price_per_pax_override'] ?? '')) !== '' ? parse_rupiah_input($_POST['price_per_pax_override']) : null;
-    $vehId   = !empty($_POST['vehicle_id']) ? (int) $_POST['vehicle_id'] : null;
-    $drvId   = !empty($_POST['driver_id']) ? (int) $_POST['driver_id'] : null;
+    $vehId   = null;
+    $drvId   = null;
     $guideNm = trim((string) ($_POST['guide_name'] ?? ''));
     $guidePh = trim((string) ($_POST['guide_phone'] ?? ''));
     $status  = isset(tour_schedule_statuses()[$_POST['status'] ?? '']) ? (string) $_POST['status'] : 'open';
@@ -108,8 +108,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $packages = tour_package_options($cid);
 $branches = tour_branch_options($cid);
-$vehicles = opts_vehicles_detailed($cid, [$cid], null, null, 80);
-$drivers  = db()->query("SELECT id, name, phone_number FROM employees WHERE company_id = {$cid} AND status = 'aktif' ORDER BY name ASC LIMIT 100")->fetch_all(MYSQLI_ASSOC);
 
 $active = 'tour_schedules';
 $title  = $id > 0 ? ('Edit Batch: ' . $row['code']) : 'Buat Jadwal Open Trip';
@@ -184,29 +182,11 @@ require __DIR__ . '/../../../includes/header.php';
                 </select>
             </div>
 
-            <div class="col-12 col-md-4">
-                <label class="form-label small fw-semibold">Armada (Jika Overland / Jemputan)</label>
-                <select name="vehicle_id" class="form-select form-select-sm">
-                    <option value="">— Tidak Pakai Armada Sendiri —</option>
-                    <?php foreach ($vehicles as $v): ?>
-                        <option value="<?= (int) $v['id'] ?>" <?= (int) ($row['vehicle_id'] ?? 0) === (int) $v['id'] ? 'selected' : '' ?>><?= e((string) ($v['name'] ?? $v['vehicle_number'])) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
-                <label class="form-label small fw-semibold">Driver Internal</label>
-                <select name="driver_id" class="form-select form-select-sm">
-                    <option value="">— Opsional —</option>
-                    <?php foreach ($drivers as $d): ?>
-                        <option value="<?= (int) $d['id'] ?>" <?= (int) ($row['driver_id'] ?? 0) === (int) $d['id'] ? 'selected' : '' ?>><?= e((string) $d['name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-6 col-md-3">
+            <div class="col-12 col-md-6">
                 <label class="form-label small fw-semibold">Nama Tour Guide / TL</label>
                 <input type="text" name="guide_name" class="form-control form-control-sm" value="<?= e((string) ($row['guide_name'] ?? '')) ?>">
             </div>
-            <div class="col-6 col-md-2">
+            <div class="col-12 col-md-6">
                 <label class="form-label small fw-semibold">HP Guide</label>
                 <input type="text" name="guide_phone" class="form-control form-control-sm" value="<?= e((string) ($row['guide_phone'] ?? '')) ?>">
             </div>

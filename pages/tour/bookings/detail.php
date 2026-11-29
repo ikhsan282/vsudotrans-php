@@ -185,8 +185,8 @@ require __DIR__ . '/../../../includes/header.php';
                             <div class="col-6"><span class="text-muted d-block">Peserta</span><strong><?= (int) $b['pax_count'] ?> Pax</strong></div>
                             <div class="col-6"><span class="text-muted d-block">Jadwal Trip</span><strong><?= e(tanggal_indo((string) $b['date'])) ?><?= $b['end_date'] !== $b['date'] ? ' s/d ' . e(tanggal_indo((string) $b['end_date'])) : '' ?></strong> · <?= e(substr((string) ($b['time'] ?? '07:00'), 0, 5)) ?> WIB</div>
                             <div class="col-6"><span class="text-muted d-block">Meeting Point</span><strong><?= e((string) ($b['meeting_point'] ?: '-')) ?></strong></div>
-                            <div class="col-6"><span class="text-muted d-block">Armada / Driver</span><strong><?= e((string) ($b['vehicle_number'] ?: 'Non-Armada')) ?></strong> <?= !empty($b['driver_name']) ? '· ' . e((string) $b['driver_name']) : '' ?></div>
-                            <div class="col-6"><span class="text-muted d-block">Tour Guide</span><strong><?= e((string) ($b['guide_name'] ?: '-')) ?></strong></div>
+                            <div class="col-6"><span class="text-muted d-block">Tour Guide</span><strong><?= e((string) ($b['guide_name'] ?: '-')) ?></strong><?= !empty($b['guide_phone']) ? ' (' . e((string) $b['guide_phone']) . ')' : '' ?></div>
+                            <div class="col-6"><span class="text-muted d-block">Kode Paket / Batch</span><strong><?= e((string) ($b['package_code'] ?? '-')) ?></strong><?= !empty($b['schedule_code']) ? ' · Batch ' . e((string) $b['schedule_code']) : '' ?></div>
                         </div>
                     </div></div>
 

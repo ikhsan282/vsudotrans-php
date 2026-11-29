@@ -837,11 +837,15 @@ document.addEventListener('DOMContentLoaded', function () {
         const catChip = p.category_name
             ? '<span class="badge bg-body-secondary text-body border">' + escHtml(p.category_name) + '</span>'
             : '';
+        const isTour = p.kind === 'tour';
         const vehText = p.vehicle_number
             ? [p.vehicle_category, p.vehicle_number].filter(Boolean).join(' · ')
             : 'Armada belum ditentukan';
         const drvText = p.driver || 'Sopir belum ditugaskan';
-        const warnRow = (!p.has_vehicle || !p.has_driver)
+        const fleetRow = isTour
+            ? '<div class="text-truncate text-body-secondary mt-1"><i class="bi bi-compass me-1"></i>Mitra Lokal' + (p.driver ? (' · Guide: ' + escHtml(p.driver)) : '') + '</div>'
+            : '<div class="text-truncate text-body-secondary mt-1"><i class="bi bi-truck me-1"></i>' + escHtml(vehText) + ' · ' + escHtml(drvText) + '</div>';
+        const warnRow = (!isTour && (!p.has_vehicle || !p.has_driver))
             ? '<div class="text-warning-emphasis fw-semibold mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>'
               + (!p.has_vehicle && !p.has_driver ? 'Belum ada mobil &amp; sopir' : (!p.has_vehicle ? 'Armada belum ditentukan' : 'Sopir belum ditugaskan'))
               + '</div>'
@@ -865,7 +869,7 @@ document.addEventListener('DOMContentLoaded', function () {
             + '<div class="fw-bold text-truncate">' + escHtml(p.passenger || '-') + ' <span class="fw-normal text-body-secondary">(' + escHtml(p.document_number || '') + ')</span></div>'
             + '<div class="text-body-secondary mt-1"><i class="bi bi-calendar3 me-1"></i>' + escHtml(p.period_label || '-') + '</div>'
             + (p.route_label && p.route_label !== '—' ? '<div class="text-truncate mt-1"><i class="bi bi-signpost-split me-1 text-primary"></i>' + escHtml(p.route_label) + '</div>' : '')
-            + '<div class="text-truncate text-body-secondary mt-1"><i class="bi bi-truck me-1"></i>' + escHtml(vehText) + ' · ' + escHtml(drvText) + '</div>'
+            + fleetRow
             + warnRow
             + payRow;
 
@@ -1024,17 +1028,23 @@ document.addEventListener('DOMContentLoaded', function () {
         if (paxChip) paxPhoneWrap.appendChild(paxChip);
 
         const vehEl = document.getElementById('calModalVehicle');
-        const vehParts = [];
-        [p.vehicle_category, p.brand_name, p.vehicle_number].forEach(val => {
-            const s = String(val || '').trim();
-            if (s && !vehParts.some(x => x.toLowerCase() === s.toLowerCase())) vehParts.push(s);
-        });
-        const vehLabel = vehParts.join(' · ');
-        vehEl.textContent = vehLabel || 'Armada belum ditentukan';
-        vehEl.className = vehLabel
-            ? 'fw-semibold ops-cal-tabular'
-            : 'small text-body-secondary fst-italic';
-        document.getElementById('calModalDriver').textContent = p.driver ? ('Sopir: ' + p.driver) : 'Sopir belum ditugaskan';
+        if (p.kind === 'tour') {
+            vehEl.textContent = 'Paket Wisata (Mitra Lokal)';
+            vehEl.className = 'fw-semibold';
+            document.getElementById('calModalDriver').textContent = p.driver ? ('Tour Guide: ' + p.driver) : 'Tour Guide belum ditentukan';
+        } else {
+            const vehParts = [];
+            [p.vehicle_category, p.brand_name, p.vehicle_number].forEach(val => {
+                const s = String(val || '').trim();
+                if (s && !vehParts.some(x => x.toLowerCase() === s.toLowerCase())) vehParts.push(s);
+            });
+            const vehLabel = vehParts.join(' · ');
+            vehEl.textContent = vehLabel || 'Armada belum ditentukan';
+            vehEl.className = vehLabel
+                ? 'fw-semibold ops-cal-tabular'
+                : 'small text-body-secondary fst-italic';
+            document.getElementById('calModalDriver').textContent = p.driver ? ('Sopir: ' + p.driver) : 'Sopir belum ditugaskan';
+        }
 
         const drvPhoneWrap = document.getElementById('calModalDriverPhoneWrap');
         drvPhoneWrap.replaceChildren();
@@ -1282,7 +1292,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const p = props || {};
         const toggleBtn = document.getElementById('calModalToggleAssignBtn');
         const box = document.getElementById('calModalQuickAssignBox');
-        const editableAssign = !!(p.can_manage && p.booking_id && p.status !== 'cancelled');
+        const editableAssign = !!(p.kind !== 'tour' && p.can_manage && p.booking_id && p.status !== 'cancelled');
         setAssignFeedback('', '');
         lastAssignAvailData = null;
         refreshAssignConflictBanner();
@@ -1474,8 +1484,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 const subBits = [
                     p.route_label && p.route_label !== '—' ? '<i class="bi bi-geo-alt me-1"></i>' + escHtml(p.route_label) : null,
                     p.category_name ? '<i class="bi bi-tag me-1"></i>' + escHtml(p.category_name) : null,
-                    (p.vehicle_number || listVeh) ? '<i class="bi bi-truck me-1"></i>' + escHtml(listVeh) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Mobil</span>',
-                    p.driver ? '<i class="bi bi-person-badge me-1"></i>' + escHtml(p.driver) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Sopir</span>',
+                    p.kind === 'tour'
+                        ? '<i class="bi bi-compass me-1"></i>Mitra Lokal'
+                        : ((p.vehicle_number || listVeh) ? '<i class="bi bi-truck me-1"></i>' + escHtml(listVeh) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Mobil</span>'),
+                    p.kind === 'tour'
+                        ? (p.driver ? '<i class="bi bi-person-badge me-1"></i>Guide: ' + escHtml(p.driver) : null)
+                        : (p.driver ? '<i class="bi bi-person-badge me-1"></i>' + escHtml(p.driver) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Sopir</span>'),
                     p.period_label ? '<i class="bi bi-calendar-range me-1"></i>' + escHtml(p.period_label) : null
                 ].filter(Boolean);
 
@@ -1953,7 +1967,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const nextLabel = data.status_label || toStatus;
             p.status = nextStatus;
             p.status_label = nextLabel;
-            p.needs_dispatch = nextStatus !== 'cancelled' && nextStatus !== 'done' && (!p.has_vehicle || !p.has_driver);
+            p.needs_dispatch = p.kind !== 'tour' && nextStatus !== 'cancelled' && nextStatus !== 'done' && (!p.has_vehicle || !p.has_driver);
             const stBadge = document.getElementById('calModalStatusBadge');
             if (stBadge) {
                 stBadge.textContent = nextLabel;

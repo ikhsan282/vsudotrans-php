@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim((string) ($_POST['name'] ?? ''));
     $nameEn = trim((string) ($_POST['name_en'] ?? ''));
     $tripMode = in_array($_POST['trip_mode'] ?? 'private', ['private', 'open_trip'], true) ? (string) $_POST['trip_mode'] : 'private';
-    $transMode = in_array($_POST['transport_mode'] ?? 'partner_only', ['partner_only', 'own_fleet', 'hybrid'], true) ? (string) $_POST['transport_mode'] : 'partner_only';
+    $transMode = 'partner_only';
     $dest = trim((string) ($_POST['destination'] ?? ''));
     $meet = trim((string) ($_POST['meeting_point'] ?? ''));
     $days = max(1, (int) ($_POST['duration_days'] ?? 1));
@@ -217,7 +217,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <input type="text" name="name_en" class="form-control form-control-sm" value="<?= e((string) ($pkg['name_en'] ?? '')) ?>" placeholder="Private Trip Pari Island (2D1N)">
                     </div>
 
-                    <div class="col-6 col-md-3">
+                    <div class="col-12 col-md-4">
                         <label class="form-label small fw-semibold">Jenis Trip *</label>
                         <select name="trip_mode" id="pkgTripMode" class="form-select form-select-sm">
                             <?php foreach (tour_trip_modes() as $k => $lbl): ?>
@@ -225,19 +225,11 @@ require __DIR__ . '/../../../includes/header.php';
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small fw-semibold">Mode Transport / Mitra *</label>
-                        <select name="transport_mode" class="form-select form-select-sm">
-                            <?php foreach (tour_transport_modes() as $k => $lbl): ?>
-                                <option value="<?= e($k) ?>" <?= ($pkg['transport_mode'] ?? 'partner_only') === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-3">
+                    <div class="col-12 col-md-4">
                         <label class="form-label small fw-semibold">Destinasi</label>
                         <input type="text" name="destination" class="form-control form-control-sm" value="<?= e((string) ($pkg['destination'] ?? '')) ?>" placeholder="Pulau Pari, Kepulauan Seribu">
                     </div>
-                    <div class="col-12 col-md-3">
+                    <div class="col-12 col-md-4">
                         <label class="form-label small fw-semibold">Meeting Point / Start</label>
                         <input type="text" name="meeting_point" class="form-control form-control-sm" value="<?= e((string) ($pkg['meeting_point'] ?? '')) ?>" placeholder="Pelabuhan Kali Adem, Muara Angke">
                     </div>

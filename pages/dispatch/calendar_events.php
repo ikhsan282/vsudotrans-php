@@ -459,14 +459,14 @@ foreach ($rows as $row) {
     $extraPax = (int) ($extraPaxMap[$kind][$id] ?? $row['extra_pax'] ?? 0);
     $hasVehicle = $plate !== '' || (int) ($row['vehicle_id'] ?? 0) > 0;
     $hasDriver = $driverName !== '';
-    $needsDispatch = $status !== 'cancelled' && $status !== 'done' && (!$hasVehicle || !$hasDriver);
+    $needsDispatch = $kind !== 'tour' && $status !== 'cancelled' && $status !== 'done' && (!$hasVehicle || !$hasDriver);
     $isUnpaid = $status !== 'cancelled' && $balanceAmount > 0.001;
 
     if ($kind === 'rental' && $plate !== '') {
         $titleParts = [$kindLabel . ' · ' . $plate, $passengerName];
     } else {
         $titleParts = [$kindLabel . ' · ' . $passengerName];
-        if ($plate !== '') {
+        if ($kind !== 'tour' && $plate !== '') {
             $titleParts[] = $plate;
         }
     }
@@ -477,10 +477,10 @@ foreach ($rows as $row) {
         'Status: ' . $statusLabel,
         $routeLabel !== '—' ? 'Rute: ' . $routeLabel : null,
         $categoryName !== '' ? 'Layanan: ' . $categoryName : null,
-        ($vehCategory !== '' && strcasecmp($vehCategory, $categoryName) !== 0) ? 'Tipe Armada: ' . $vehCategory : null,
-        $brandName !== '' ? 'Merk: ' . $brandName : null,
-        $plate !== '' ? 'Armada: ' . $plate : null,
-        $driverName !== '' ? 'Sopir: ' . $driverName : null,
+        ($kind !== 'tour' && $vehCategory !== '' && strcasecmp($vehCategory, $categoryName) !== 0) ? 'Tipe Armada: ' . $vehCategory : null,
+        $kind !== 'tour' && $brandName !== '' ? 'Merk: ' . $brandName : null,
+        $kind !== 'tour' && $plate !== '' ? 'Armada: ' . $plate : null,
+        $driverName !== '' ? (($kind === 'tour' ? 'Guide: ' : 'Sopir: ') . $driverName) : null,
     ]);
 
     $style = $eventStyle($kind, $status, $serviceGroup);

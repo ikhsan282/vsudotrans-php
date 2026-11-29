@@ -89,9 +89,8 @@ require __DIR__ . '/../../../includes/header.php';
                         <?= tour_schedule_status_badge((string) $sch['status']) ?>
                     </div>
                     <div class="row g-2 small mt-2">
-                        <div class="col-6 col-md-4"><span class="text-muted d-block">Kuota Peserta</span><strong><?= $stats['booked_pax'] ?> / <?= $stats['quota_max'] ?> Pax</strong> (Sisa <?= $stats['remaining_pax'] ?>)</div>
-                        <div class="col-6 col-md-4"><span class="text-muted d-block">Armada / Driver</span><strong><?= e((string) ($sch['vehicle_number'] ?: 'Mitra / Non-Armada')) ?></strong><?= !empty($sch['driver_name']) ? ' · ' . e((string) $sch['driver_name']) : '' ?></div>
-                        <div class="col-6 col-md-4"><span class="text-muted d-block">Tour Guide</span><strong><?= e((string) ($sch['guide_name'] ?: '-')) ?></strong><?= !empty($sch['guide_phone']) ? ' (' . e((string) $sch['guide_phone']) . ')' : '' ?></div>
+                        <div class="col-6"><span class="text-muted d-block">Kuota Peserta</span><strong><?= $stats['booked_pax'] ?> / <?= $stats['quota_max'] ?> Pax</strong> (Sisa <?= $stats['remaining_pax'] ?>)</div>
+                        <div class="col-6"><span class="text-muted d-block">Tour Guide</span><strong><?= e((string) ($sch['guide_name'] ?: '-')) ?></strong><?= !empty($sch['guide_phone']) ? ' (' . e((string) $sch['guide_phone']) . ')' : '' ?></div>
                     </div>
                 </div>
             </div>

@@ -164,7 +164,6 @@ require __DIR__ . '/../../../includes/header.php';
                             <div class="min-w-0">
                                 <span class="badge bg-body-secondary text-body border small mb-1"><?= e((string) $pk['code']) ?></span>
                                 <?= tour_mode_badge((string) $pk['trip_mode']) ?>
-                                <?= tour_transport_badge((string) $pk['transport_mode']) ?>
                                 <?php if (empty($pk['is_active'])): ?><span class="badge text-bg-secondary">Nonaktif</span><?php endif; ?>
                             </div>
                             <?php if ($cid === null): ?><span class="badge bg-light text-dark border"><?= e((string) $pk['company_code']) ?></span><?php endif; ?>
