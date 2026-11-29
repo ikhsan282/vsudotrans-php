@@ -82,6 +82,12 @@ defined('AI_FALLBACK_CHAT_MODEL') || define('AI_FALLBACK_CHAT_MODEL', getenv('VS
 defined('BLOB_STORAGE_CONNECTION_STRING') || define('BLOB_STORAGE_CONNECTION_STRING', getenv('BLOB_STORAGE_CONNECTION_STRING') ?: '');
 defined('BLOB_STORAGE_CONTAINER')         || define('BLOB_STORAGE_CONTAINER', getenv('BLOB_STORAGE_CONTAINER') ?: 'vsudotrans');
 
+// --- WhatsApp Omnichannel Gateway (Node.js Baileys, lokal/VPS) -------
+defined('WA_GATEWAY_URL')    || define('WA_GATEWAY_URL', rtrim((string) (getenv('WA_GATEWAY_URL') ?: 'http://127.0.0.1:3005'), '/'));
+defined('WA_GATEWAY_WS_URL') || define('WA_GATEWAY_WS_URL', trim((string) (getenv('WA_GATEWAY_WS_URL') ?: '')));
+defined('WA_GATEWAY_SECRET') || define('WA_GATEWAY_SECRET', (string) (getenv('WA_GATEWAY_SECRET') ?: ''));
+defined('WA_WEBHOOK_URL')    || define('WA_WEBHOOK_URL', (string) (getenv('WA_WEBHOOK_URL') ?: (APP_URL . '/api/wa/webhook.php')));
+
 // --- Identitas perusahaan (untuk cetakan) ---------------------------
 defined('COMPANY_NAME')    || define('COMPANY_NAME', 'VSudo Trans');
 defined('COMPANY_ADDRESS') || define('COMPANY_ADDRESS', 'Jl. Contoh No. 1, Jakarta');

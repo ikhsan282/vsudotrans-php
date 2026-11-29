@@ -53,6 +53,11 @@ $menu = [
 
     // ── OPERASIONAL & ARMADA ────────────────────────────────────────────────
     ['key' => 'dispatch', 'section' => 'Operasional & Armada', 'label' => 'Kalender Operasional', 'icon' => 'calendar2-check', 'href' => 'pages/dispatch/calendar.php', 'perm' => 'dispatch.view'],
+    ['key' => 'wa', 'keys' => ['wa', 'wa_inbox', 'wa_sessions', 'wa_sla'], 'section' => 'Operasional & Armada', 'label' => 'WhatsApp Omnichannel', 'icon' => 'whatsapp', 'perm' => 'wa.view', 'sub' => [
+        ['key' => 'wa_inbox',    'label' => 'Inbox WhatsApp',       'href' => 'pages/wa/inbox.php',    'perms' => 'wa.view'],
+        ['key' => 'wa_sessions', 'label' => 'Perangkat & Akses WA', 'href' => 'pages/wa/sessions.php', 'perms' => 'wa.manage'],
+        ['key' => 'wa_sla',      'label' => 'Laporan SLA CS',       'href' => 'pages/wa/sla.php',      'perms' => 'wa.view'],
+    ]],
     ['key' => 'travel', 'section' => 'Operasional & Armada', 'label' => 'Travel', 'icon' => 'bus-front', 'perm' => 'travel.view', 'sub' => [
         ['label' => 'Pemesanan Tiket Perjalanan', 'href' => 'pages/travel/bookings/index.php',  'perms' => 'travel.view'],
     ]],

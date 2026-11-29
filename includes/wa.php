@@ -53,6 +53,25 @@ function wa_send(int $cid, string $booking_type, int $booking_id, string $phone,
         $s = wa_settings($cid);
         $url = trim((string) ($s['api_url'] ?? ''));
 
+        if (!empty($s['is_active']) && (str_starts_with($url, 'omni://') || str_starts_with($url, 'omni:'))) {
+            require_once __DIR__ . '/wa_omni.php';
+            $sessKey = trim(preg_replace('#^omni:(?://)?#', '', $url));
+            $omniRes = wa_omni_send_by_phone($cid, $phone, $msg, $sessKey !== '' ? $sessKey : null, [
+                'sender_type' => 'system',
+                'sender_name' => 'Notifikasi Sistem',
+            ]);
+            wa_outbox_log(
+                $cid,
+                $booking_type,
+                $booking_id,
+                $phone,
+                $msg,
+                !empty($omniRes['ok']) ? 'sent' : 'failed',
+                (string) ($omniRes['error'] ?? ('omni msg_id=' . ($omniRes['message_id'] ?? '')))
+            );
+            return !empty($omniRes['ok']);
+        }
+
         if (empty($s['is_active']) || $url === '' || $phone === '') {
             wa_outbox_log($cid, $booking_type, $booking_id, $phone, $msg, 'skipped',
                 empty($s['is_active']) ? 'WA nonaktif' : ($url === '' ? 'endpoint kosong' : 'nomor tujuan kosong'));

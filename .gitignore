@@ -5,4 +5,8 @@ uploads/*
 !uploads/.htaccess
 database/seeds/data/
 backup/
+wa-gateway/node_modules/
+wa-gateway/auth/
+wa-gateway/.env
+storage/wa_media/
 

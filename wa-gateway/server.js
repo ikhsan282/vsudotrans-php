@@ -1,0 +1,746 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import express from 'express';
+import pino from 'pino';
+import QRCode from 'qrcode';
+import { WebSocketServer } from 'ws';
+import makeWASocket, {
+  DisconnectReason,
+  downloadMediaMessage,
+  fetchLatestBaileysVersion,
+  useMultiFileAuthState,
+} from '@whiskeysockets/baileys';
+
+const HOST = process.env.HOST || '127.0.0.1';
+const PORT = Number(process.env.PORT || 3005);
+const SECRET = String(process.env.WA_GATEWAY_SECRET || '').trim();
+const WEBHOOK_URL = String(process.env.WA_WEBHOOK_URL || 'http://127.0.0.1:8080/vsudotrans-php/api/wa/webhook.php').trim();
+const AUTH_DIR = path.resolve(process.env.AUTH_DIR || './auth');
+const MAX_MEDIA_BYTES = Math.max(1, Number(process.env.MAX_MEDIA_MB || 15)) * 1024 * 1024;
+const LOG_LEVEL = process.env.LOG_LEVEL || 'warn';
+
+fs.mkdirSync(AUTH_DIR, { recursive: true });
+
+if (!SECRET) {
+  console.warn('[wa-gateway] PERINGATAN: WA_GATEWAY_SECRET kosong di .env — set secret yang sama dengan PHP di production!');
+}
+
+const logger = pino({ level: LOG_LEVEL });
+const sessions = new Map();       // session_key -> state object
+const groupCache = new Map();     // `${sessionKey}:${jid}` -> { subject, ts }
+const wsClients = new Set();      // Set<{ ws, cid, keys: Set<string> }>
+let cachedWaVersion = null;
+let cachedWaVersionAt = 0;
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function hmacSign(rawBody, ts) {
+  if (!SECRET) return '';
+  return crypto.createHmac('sha256', SECRET).update(`${ts}\n${rawBody}`).digest('hex');
+}
+
+function safeEqualHex(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+function verifyHmacReq(req, res, next) {
+  if (!SECRET) return next();
+  const ts = String(req.headers['x-wa-timestamp'] || '').trim();
+  const sig = String(req.headers['x-wa-signature'] || '').trim().toLowerCase();
+  if (!ts || !sig || !/^\d+$/.test(ts)) {
+    return res.status(401).json({ ok: false, error: 'Missing HMAC headers' });
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (Math.abs(now - Number(ts)) > 300) {
+    return res.status(401).json({ ok: false, error: 'HMAC timestamp expired' });
+  }
+  const raw = req.rawBody || '';
+  const expected = hmacSign(raw, ts);
+  if (!safeEqualHex(expected, sig)) {
+    return res.status(401).json({ ok: false, error: 'Invalid HMAC signature' });
+  }
+  return next();
+}
+
+function verifyWsToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2) return null;
+  const [b64, sig] = parts;
+  if (SECRET) {
+    const expected = crypto.createHmac('sha256', SECRET).update(b64).digest('hex');
+    if (!safeEqualHex(expected, sig.toLowerCase())) return null;
+  }
+  try {
+    const b64Std = b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4);
+    const payload = JSON.parse(Buffer.from(b64Std, 'base64').toString('utf8'));
+    if (!payload || Number(payload.exp || 0) < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return {
+      cid: payload.cid ?? null,
+      keys: new Set(Array.isArray(payload.keys) ? payload.keys.map(String) : []),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function broadcastWs(sessionKey, payload) {
+  if (wsClients.size === 0) return;
+  const msgStr = JSON.stringify(payload);
+  for (const c of wsClients) {
+    if (c.ws.readyState !== 1) continue;
+    if (c.keys.size === 0 || c.keys.has(sessionKey)) {
+      try {
+        c.ws.send(msgStr);
+      } catch {}
+    }
+  }
+}
+
+async function postWebhook(payload) {
+  const rawBody = JSON.stringify(payload);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const headers = { 'Content-Type': 'application/json', 'X-Wa-Timestamp': ts };
+      if (SECRET) {
+        headers['X-Wa-Signature'] = hmacSign(rawBody, ts);
+      }
+      const resp = await fetch(WEBHOOK_URL, {
+        method: 'POST',
+        headers,
+        body: rawBody,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (resp.ok) {
+        return true;
+      }
+    } catch (err) {
+      if (attempt === 2) {
+        logger.error({ err: String(err), event: payload.event }, 'Webhook delivery failed after 3 attempts');
+      }
+    }
+    await sleep(600 * (attempt + 1));
+  }
+  return false;
+}
+
+async function getWaVersion() {
+  const now = Date.now();
+  if (cachedWaVersion && now - cachedWaVersionAt < 6 * 3600 * 1000) {
+    return cachedWaVersion;
+  }
+  try {
+    const { version } = await fetchLatestBaileysVersion();
+    cachedWaVersion = version;
+    cachedWaVersionAt = now;
+    return version;
+  } catch {
+    return undefined;
+  }
+}
+
+function getOrInitState(sessionKey) {
+  const cleanKey = String(sessionKey || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanKey) throw new Error('session_key tidak valid');
+  if (!sessions.has(cleanKey)) {
+    sessions.set(cleanKey, {
+      sessionKey: cleanKey,
+      sock: null,
+      status: 'disconnected',
+      qrCode: null,
+      pairingCode: null,
+      phoneNumber: null,
+      lastError: null,
+      reconnectAttempts: 0,
+      reconnectTimer: null,
+      closing: false,
+      queue: Promise.resolve(),
+      lastSentAt: 0,
+    });
+  }
+  return sessions.get(cleanKey);
+}
+
+async function getGroupSubject(state, remoteJid) {
+  const cacheKey = `${state.sessionKey}:${remoteJid}`;
+  const cached = groupCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < 30 * 60 * 1000) {
+    return cached.subject;
+  }
+  try {
+    if (!state.sock) return '';
+    const meta = await state.sock.groupMetadata(remoteJid);
+    const subject = String(meta?.subject || '').trim();
+    if (subject) {
+      groupCache.set(cacheKey, { subject, ts: Date.now() });
+    }
+    return subject;
+  } catch {
+    return cached?.subject || '';
+  }
+}
+
+function unwrapMessage(m) {
+  if (!m) return null;
+  if (m.ephemeralMessage?.message) return unwrapMessage(m.ephemeralMessage.message);
+  if (m.viewOnceMessage?.message) return unwrapMessage(m.viewOnceMessage.message);
+  if (m.viewOnceMessageV2?.message) return unwrapMessage(m.viewOnceMessageV2.message);
+  if (m.editedMessage?.message?.protocolMessage?.editedMessage) {
+    return unwrapMessage(m.editedMessage.message.protocolMessage.editedMessage);
+  }
+  return m;
+}
+
+function extractMessageDetails(rawMsg) {
+  const msg = unwrapMessage(rawMsg.message);
+  if (!msg) return null;
+  if (msg.protocolMessage && !msg.protocolMessage.editedMessage) return null;
+  if (msg.senderKeyDistributionMessage && Object.keys(msg).length === 1) return null;
+
+  let msgType = 'text';
+  let body = '';
+  let mediaMime = '';
+  let mediaName = '';
+  let contextInfo = null;
+  let hasDownloadableMedia = false;
+
+  if (typeof msg.conversation === 'string') {
+    body = msg.conversation;
+  } else if (msg.extendedTextMessage) {
+    body = msg.extendedTextMessage.text || '';
+    contextInfo = msg.extendedTextMessage.contextInfo;
+  } else if (msg.imageMessage) {
+    msgType = 'image';
+    body = msg.imageMessage.caption || '';
+    mediaMime = msg.imageMessage.mimetype || 'image/jpeg';
+    contextInfo = msg.imageMessage.contextInfo;
+    hasDownloadableMedia = true;
+  } else if (msg.documentMessage || msg.documentWithCaptionMessage?.message?.documentMessage) {
+    const doc = msg.documentMessage || msg.documentWithCaptionMessage.message.documentMessage;
+    msgType = 'document';
+    body = doc.caption || '';
+    mediaMime = doc.mimetype || 'application/pdf';
+    mediaName = doc.fileName || 'dokumen';
+    contextInfo = doc.contextInfo;
+    hasDownloadableMedia = true;
+  } else if (msg.audioMessage) {
+    msgType = 'audio';
+    mediaMime = msg.audioMessage.mimetype || 'audio/ogg';
+    contextInfo = msg.audioMessage.contextInfo;
+    hasDownloadableMedia = true;
+  } else if (msg.videoMessage) {
+    msgType = 'video';
+    body = msg.videoMessage.caption || '';
+    mediaMime = msg.videoMessage.mimetype || 'video/mp4';
+    contextInfo = msg.videoMessage.contextInfo;
+    hasDownloadableMedia = true;
+  } else if (msg.stickerMessage) {
+    msgType = 'sticker';
+    mediaMime = msg.stickerMessage.mimetype || 'image/webp';
+    contextInfo = msg.stickerMessage.contextInfo;
+    hasDownloadableMedia = true;
+  } else if (msg.locationMessage) {
+    msgType = 'location';
+    const lat = msg.locationMessage.degreesLatitude;
+    const lng = msg.locationMessage.degreesLongitude;
+    const nm = msg.locationMessage.name || msg.locationMessage.address || '';
+    body = `${nm ? nm + ' — ' : ''}https://maps.google.com/?q=${lat},${lng}`;
+  } else if (msg.buttonsResponseMessage) {
+    body = msg.buttonsResponseMessage.selectedDisplayText || msg.buttonsResponseMessage.selectedButtonId || '';
+  } else if (msg.listResponseMessage) {
+    body = msg.listResponseMessage.title || '';
+  } else if (msg.templateButtonReplyMessage) {
+    body = msg.templateButtonReplyMessage.selectedDisplayText || '';
+  } else {
+    return null;
+  }
+
+  let quotedWaMsgId = '';
+  let quotedBody = '';
+  if (contextInfo?.stanzaId) {
+    quotedWaMsgId = String(contextInfo.stanzaId);
+    const qm = unwrapMessage(contextInfo.quotedMessage);
+    if (qm) {
+      quotedBody = qm.conversation || qm.extendedTextMessage?.text || qm.imageMessage?.caption || '';
+    }
+  }
+
+  return {
+    msgType,
+    body,
+    mediaMime,
+    mediaName,
+    quotedWaMsgId,
+    quotedBody,
+    hasDownloadableMedia,
+  };
+}
+
+async function startSession(sessionKey) {
+  const state = getOrInitState(sessionKey);
+  if (state.reconnectTimer) {
+    clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  if (state.sock) {
+    try {
+      state.closing = true;
+      state.sock.end(undefined);
+    } catch {}
+    state.sock = null;
+  }
+  state.closing = false;
+  state.status = 'connecting';
+  state.lastError = null;
+
+  const sessionAuthPath = path.join(AUTH_DIR, state.sessionKey);
+  fs.mkdirSync(sessionAuthPath, { recursive: true });
+  const { state: authState, saveCreds } = await useMultiFileAuthState(sessionAuthPath);
+  const version = await getWaVersion();
+
+  const sock = makeWASocket({
+    version,
+    auth: authState,
+    logger,
+    browser: ['VSudoTrans', 'Chrome', '1.0.0'],
+    syncFullHistory: false,
+    markOnlineOnConnect: false,
+    generateHighQualityLinkPreview: false,
+    connectTimeoutMs: 30000,
+    defaultQueryTimeoutMs: 30000,
+  });
+  state.sock = sock;
+
+  sock.ev.on('creds.update', saveCreds);
+
+  sock.ev.on('connection.update', async (update) => {
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      state.status = 'qr';
+      state.pairingCode = null;
+      try {
+        state.qrCode = await QRCode.toDataURL(qr, { margin: 1, width: 300 });
+      } catch {
+        state.qrCode = null;
+      }
+      const ev = {
+        event: 'connection',
+        session_key: state.sessionKey,
+        status: 'qr',
+        qr_code: state.qrCode,
+      };
+      broadcastWs(state.sessionKey, ev);
+      postWebhook(ev);
+    }
+
+    if (connection === 'open') {
+      state.status = 'connected';
+      state.qrCode = null;
+      state.pairingCode = null;
+      state.lastError = null;
+      state.reconnectAttempts = 0;
+      state.phoneNumber = sock.user?.id || state.phoneNumber || '';
+      const ev = {
+        event: 'connection',
+        session_key: state.sessionKey,
+        status: 'connected',
+        phone_number: state.phoneNumber,
+      };
+      broadcastWs(state.sessionKey, ev);
+      postWebhook(ev);
+    }
+
+    if (connection === 'close') {
+      if (state.closing) return;
+      const code = Number(lastDisconnect?.error?.output?.statusCode || 0);
+      const isLoggedOut = code === DisconnectReason.loggedOut || code === 401;
+      state.sock = null;
+      state.status = 'disconnected';
+      state.qrCode = null;
+
+      if (isLoggedOut) {
+        state.lastError = 'Sesi logout dari HP. Silakan scan QR atau Pairing Code ulang.';
+        try {
+          fs.rmSync(sessionAuthPath, { recursive: true, force: true });
+        } catch {}
+        const ev = {
+          event: 'connection',
+          session_key: state.sessionKey,
+          status: 'disconnected',
+          error: state.lastError,
+        };
+        broadcastWs(state.sessionKey, ev);
+        postWebhook(ev);
+        return;
+      }
+
+      state.reconnectAttempts += 1;
+      const delayMs = Math.min(60000, 3000 * Math.pow(2, Math.min(4, state.reconnectAttempts - 1)));
+      state.lastError = `Terputus (kode ${code || 'network'}), mencoba sambung ulang...`;
+      const ev = {
+        event: 'connection',
+        session_key: state.sessionKey,
+        status: 'disconnected',
+        error: state.lastError,
+      };
+      broadcastWs(state.sessionKey, ev);
+      postWebhook(ev);
+
+      state.reconnectTimer = setTimeout(() => {
+        startSession(state.sessionKey).catch((e) => logger.error({ e: String(e) }, 'Reconnect failed'));
+      }, delayMs);
+    }
+  });
+
+  sock.ev.on('groups.update', (updates) => {
+    for (const u of updates || []) {
+      if (u.id && u.subject) {
+        groupCache.set(`${state.sessionKey}:${u.id}`, { subject: u.subject, ts: Date.now() });
+        postWebhook({
+          event: 'group_subject',
+          session_key: state.sessionKey,
+          remote_jid: u.id,
+          subject: u.subject,
+        });
+      }
+    }
+  });
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify' && type !== 'append') return;
+    for (const m of messages || []) {
+      try {
+        const remoteJid = String(m.key?.remoteJid || '');
+        if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@broadcast')) {
+          continue;
+        }
+        const details = extractMessageDetails(m);
+        if (!details) continue;
+
+        const isGroup = remoteJid.endsWith('@g.us');
+        const fromMe = Boolean(m.key?.fromMe);
+        const wamid = String(m.key?.id || '');
+        const groupSubject = isGroup ? await getGroupSubject(state, remoteJid) : '';
+        const remoteJidAlt = String(m.key?.remoteJidAlt || m.key?.senderPn || '');
+        const participantJid = isGroup ? String(m.key?.participant || m.participant || '') : '';
+
+        let mediaBase64 = '';
+        if (details.hasDownloadableMedia) {
+          try {
+            const rawMsgSize = Number(
+              m.message?.imageMessage?.fileLength ||
+              m.message?.documentMessage?.fileLength ||
+              m.message?.videoMessage?.fileLength ||
+              m.message?.audioMessage?.fileLength || 0
+            );
+            if (rawMsgSize <= MAX_MEDIA_BYTES) {
+              const buf = await downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage });
+              if (buf && buf.length > 0 && buf.length <= MAX_MEDIA_BYTES) {
+                mediaBase64 = buf.toString('base64');
+              }
+            }
+          } catch (dlErr) {
+            logger.warn({ err: String(dlErr), wamid }, 'Media download skipped');
+          }
+        }
+
+        const payload = {
+          event: 'message',
+          session_key: state.sessionKey,
+          wa_message_id: wamid,
+          remote_jid: remoteJid,
+          remote_jid_alt: remoteJidAlt,
+          from_me: fromMe,
+          push_name: String(m.pushName || ''),
+          group_subject: groupSubject,
+          participant_jid: participantJid,
+          participant_name: isGroup ? String(m.pushName || '') : '',
+          msg_type: details.msgType,
+          body: details.body,
+          quoted_wa_msg_id: details.quotedWaMsgId,
+          quoted_body: details.quotedBody,
+          media_base64: mediaBase64 || undefined,
+          media_mime: mediaBase64 ? details.mediaMime : undefined,
+          media_name: details.mediaName || undefined,
+          timestamp: Number(m.messageTimestamp || Math.floor(Date.now() / 1000)),
+        };
+
+        await postWebhook(payload);
+        broadcastWs(state.sessionKey, {
+          event: 'message',
+          session_key: state.sessionKey,
+          remote_jid: remoteJid,
+          wa_message_id: wamid,
+          from_me: fromMe,
+        });
+      } catch (err) {
+        logger.error({ err: String(err) }, 'Error processing upsert message');
+      }
+    }
+  });
+
+  sock.ev.on('messages.update', (updates) => {
+    for (const u of updates || []) {
+      const st = Number(u.update?.status || 0);
+      if (!st || !u.key?.id) continue;
+      let ack = '';
+      if (st === 2) ack = 'sent';
+      else if (st === 3) ack = 'delivered';
+      else if (st >= 4) ack = 'read';
+      if (!ack) continue;
+
+      const ev = {
+        event: 'ack',
+        session_key: state.sessionKey,
+        wa_message_id: String(u.key.id),
+        ack_status: ack,
+      };
+      postWebhook(ev);
+      broadcastWs(state.sessionKey, ev);
+    }
+  });
+}
+
+function enqueueSend(state, fn) {
+  const run = async () => {
+    // Anti-ban jitter: minimal jeda antar pesan keluar di nomor yang sama
+    const gap = Date.now() - state.lastSentAt;
+    const minDelay = 1200 + Math.floor(Math.random() * 1400);
+    if (gap < minDelay) {
+      await sleep(minDelay - gap);
+    }
+    const result = await fn();
+    state.lastSentAt = Date.now();
+    return result;
+  };
+  const next = state.queue.then(run, run);
+  state.queue = next.catch(() => {});
+  return next;
+}
+
+// --- Express HTTP API -------------------------------------------------------
+const app = express();
+app.use(express.json({
+  limit: '25mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf.toString('utf8');
+  },
+}));
+
+app.get('/health', (_req, res) => {
+  const list = {};
+  for (const [k, st] of sessions.entries()) {
+    list[k] = {
+      status: st.status,
+      phone_number: st.phoneNumber,
+      last_error: st.lastError,
+    };
+  }
+  res.json({ ok: true, uptime_sec: Math.round(process.uptime()), sessions: list });
+});
+
+app.get('/sessions', verifyHmacReq, (_req, res) => {
+  const list = {};
+  for (const [k, st] of sessions.entries()) {
+    list[k] = {
+      status: st.status,
+      qr_code: st.qrCode,
+      pairing_code: st.pairingCode,
+      phone_number: st.phoneNumber,
+      last_error: st.lastError,
+    };
+  }
+  res.json({ ok: true, data: list });
+});
+
+app.post('/sessions/start', verifyHmacReq, async (req, res) => {
+  try {
+    const key = String(req.body?.session_key || '').trim();
+    if (!key) return res.status(400).json({ ok: false, error: 'session_key wajib diisi' });
+    await startSession(key);
+    const st = sessions.get(key);
+    return res.json({
+      ok: true,
+      data: { status: st.status, qr_code: st.qrCode, phone_number: st.phoneNumber },
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
+app.post('/sessions/pairing-code', verifyHmacReq, async (req, res) => {
+  try {
+    const key = String(req.body?.session_key || '').trim();
+    const phone = String(req.body?.phone_number || '').replace(/\D+/g, '');
+    if (!key || !phone) {
+      return res.status(400).json({ ok: false, error: 'session_key dan phone_number wajib diisi' });
+    }
+    let st = sessions.get(key);
+    if (!st || !st.sock) {
+      await startSession(key);
+      await sleep(1200);
+      st = sessions.get(key);
+    }
+    if (!st?.sock) {
+      return res.status(400).json({ ok: false, error: 'Socket belum siap, coba beberapa detik lagi.' });
+    }
+    const code = await st.sock.requestPairingCode(phone);
+    st.pairingCode = code;
+    postWebhook({
+      event: 'connection',
+      session_key: st.sessionKey,
+      status: st.status,
+      pairing_code: code,
+    });
+    return res.json({ ok: true, data: { pairing_code: code } });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
+app.post('/sessions/logout', verifyHmacReq, async (req, res) => {
+  try {
+    const key = String(req.body?.session_key || '').trim();
+    const st = sessions.get(key);
+    if (st) {
+      if (st.reconnectTimer) clearTimeout(st.reconnectTimer);
+      st.closing = true;
+      if (st.sock) {
+        try { await st.sock.logout(); } catch {}
+        try { st.sock.end(undefined); } catch {}
+        st.sock = null;
+      }
+      st.status = 'disconnected';
+      st.qrCode = null;
+      st.pairingCode = null;
+      const sessionAuthPath = path.join(AUTH_DIR, st.sessionKey);
+      try { fs.rmSync(sessionAuthPath, { recursive: true, force: true }); } catch {}
+      postWebhook({ event: 'connection', session_key: st.sessionKey, status: 'disconnected' });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
+app.post('/send', verifyHmacReq, async (req, res) => {
+  try {
+    const {
+      session_key: sessionKey,
+      to,
+      msg_type: msgType = 'text',
+      body = '',
+      quoted_wa_msg_id: quotedId = '',
+      media_base64: mediaB64 = '',
+      media_mime: mediaMime = '',
+      media_name: mediaName = 'file',
+    } = req.body || {};
+
+    const st = sessions.get(String(sessionKey || '').trim());
+    if (!st || !st.sock || st.status !== 'connected') {
+      return res.status(409).json({ ok: false, error: 'Nomor WhatsApp belum terhubung (silakan scan QR terlebih dahulu).' });
+    }
+    const targetJid = String(to || '').includes('@')
+      ? String(to)
+      : `${String(to || '').replace(/\D+/g, '')}@s.whatsapp.net`;
+
+    const sent = await enqueueSend(st, async () => {
+      try {
+        await st.sock.presenceSubscribe(targetJid);
+        await st.sock.sendPresenceUpdate('composing', targetJid);
+        await sleep(500 + Math.floor(Math.random() * 500));
+        await st.sock.sendPresenceUpdate('paused', targetJid);
+      } catch {}
+
+      let msgPayload;
+      if (mediaB64) {
+        const buf = Buffer.from(String(mediaB64), 'base64');
+        if (msgType === 'image') {
+          msgPayload = { image: buf, caption: String(body || ''), mimetype: mediaMime || 'image/jpeg' };
+        } else if (msgType === 'video') {
+          msgPayload = { video: buf, caption: String(body || ''), mimetype: mediaMime || 'video/mp4' };
+        } else if (msgType === 'audio') {
+          msgPayload = { audio: buf, mimetype: mediaMime || 'audio/ogg', ptt: false };
+        } else {
+          msgPayload = { document: buf, fileName: String(mediaName || 'dokumen.pdf'), mimetype: mediaMime || 'application/pdf', caption: String(body || '') };
+        }
+      } else {
+        msgPayload = { text: String(body || '') };
+      }
+
+      const sendOpts = {};
+      if (quotedId) {
+        sendOpts.quoted = {
+          key: { remoteJid: targetJid, id: String(quotedId) },
+          message: { conversation: '' },
+        };
+      }
+      return st.sock.sendMessage(targetJid, msgPayload, sendOpts);
+    });
+
+    return res.json({
+      ok: true,
+      data: { wa_message_id: String(sent?.key?.id || '') },
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
+// --- HTTP + WebSocket Server ------------------------------------------------
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws' });
+
+wss.on('connection', (ws, req) => {
+  const url = new URL(req.url || '/ws', `http://${HOST}:${PORT}`);
+  const tok = url.searchParams.get('token') || '';
+  const auth = verifyWsToken(tok);
+  if (!auth) {
+    ws.close(4001, 'Unauthorized');
+    return;
+  }
+  const client = { ws, cid: auth.cid, keys: auth.keys };
+  wsClients.add(client);
+  ws.send(JSON.stringify({ event: 'ws_ready', keys: Array.from(auth.keys) }));
+  ws.on('close', () => wsClients.delete(client));
+  ws.on('error', () => wsClients.delete(client));
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`[wa-gateway] Listening on http://${HOST}:${PORT} (WS /ws)`);
+  // Auto-restore semua session yang sudah tersimpan di AUTH_DIR
+  try {
+    for (const entry of fs.readdirSync(AUTH_DIR, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name) {
+        startSession(entry.name).catch((e) => logger.error({ err: String(e), key: entry.name }, 'Restore session failed'));
+      }
+    }
+  } catch (err) {
+    logger.error({ err: String(err) }, 'Failed scanning AUTH_DIR');
+  }
+});
+
+function shutdown() {
+  for (const st of sessions.values()) {
+    st.closing = true;
+    if (st.reconnectTimer) clearTimeout(st.reconnectTimer);
+    try { st.sock?.end(undefined); } catch {}
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

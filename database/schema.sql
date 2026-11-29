@@ -1390,4 +1390,151 @@ INSERT INTO `role_permissions` (`role_id`, `permission_id`)
 SELECT r.id, p.id FROM `permissions` p JOIN (SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT 4 UNION ALL SELECT 5) r
 WHERE p.name = 'reports.view';
 
+-- ---------------------------------------------------------------------
+-- 17. WHATSAPP OMNICHANNEL (4+ Nomor Multi-Session, Pola B Hermes, SLA)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `wa_sessions` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `company_id` INT(11) NOT NULL,
+  `branch_id` INT(11) DEFAULT NULL,
+  `session_key` VARCHAR(64) NOT NULL,
+  `label` VARCHAR(100) NOT NULL,
+  `session_type` VARCHAR(20) NOT NULL DEFAULT 'cs_branch' COMMENT 'cs_hq|cs_branch|bot_hermes',
+  `phone_number` VARCHAR(32) DEFAULT NULL,
+  `status` VARCHAR(24) NOT NULL DEFAULT 'disconnected' COMMENT 'disconnected|connecting|qr|connected',
+  `qr_code` MEDIUMTEXT DEFAULT NULL,
+  `pairing_code` VARCHAR(32) DEFAULT NULL,
+  `last_error` VARCHAR(500) DEFAULT NULL,
+  `last_connected_at` DATETIME DEFAULT NULL,
+  `last_seen_at` DATETIME DEFAULT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_user` VARCHAR(100) DEFAULT NULL,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `modified_user` VARCHAR(100) DEFAULT NULL,
+  `modified_date` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_was_key` (`session_key`),
+  KEY `ix_was_company` (`company_id`, `is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `wa_session_agents` (
+  `session_id` INT(11) NOT NULL,
+  `user_id` INT(11) NOT NULL,
+  `can_reply` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`session_id`, `user_id`),
+  KEY `ix_wasa_user` (`user_id`),
+  CONSTRAINT `fk_wasa_session` FOREIGN KEY (`session_id`) REFERENCES `wa_sessions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `wa_conversations` (
+  `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+  `company_id` INT(11) NOT NULL,
+  `session_id` INT(11) NOT NULL,
+  `remote_jid` VARCHAR(120) NOT NULL,
+  `lid_jid` VARCHAR(120) DEFAULT NULL,
+  `is_group` TINYINT(1) NOT NULL DEFAULT 0,
+  `phone` VARCHAR(32) NOT NULL DEFAULT '',
+  `contact_name` VARCHAR(160) NOT NULL DEFAULT '',
+  `passenger_id` INT(11) DEFAULT NULL,
+  `assigned_user_id` INT(11) DEFAULT NULL,
+  `status` VARCHAR(20) NOT NULL DEFAULT 'open' COMMENT 'open|resolved',
+  `unread_count` INT(11) NOT NULL DEFAULT 0,
+  `last_inbound_at` DATETIME DEFAULT NULL,
+  `last_outbound_at` DATETIME DEFAULT NULL,
+  `last_message_at` DATETIME DEFAULT NULL,
+  `last_message_preview` VARCHAR(300) NOT NULL DEFAULT '',
+  `last_sender_type` VARCHAR(24) NOT NULL DEFAULT '',
+  `viewing_user_id` INT(11) DEFAULT NULL,
+  `viewing_at` DATETIME DEFAULT NULL,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `modified_date` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_wac_session_jid` (`session_id`, `remote_jid`),
+  KEY `ix_wac_company_last` (`company_id`, `last_message_at`),
+  KEY `ix_wac_session_lid` (`session_id`, `lid_jid`),
+  KEY `ix_wac_phone` (`company_id`, `phone`),
+  KEY `ix_wac_sla` (`company_id`, `status`, `last_inbound_at`, `last_outbound_at`),
+  KEY `ix_wac_assigned` (`company_id`, `assigned_user_id`, `status`),
+  CONSTRAINT `fk_wac_session` FOREIGN KEY (`session_id`) REFERENCES `wa_sessions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `wa_messages` (
+  `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+  `company_id` INT(11) NOT NULL,
+  `session_id` INT(11) NOT NULL,
+  `conversation_id` BIGINT(20) NOT NULL,
+  `wa_message_id` VARCHAR(128) DEFAULT NULL,
+  `direction` VARCHAR(8) NOT NULL DEFAULT 'in' COMMENT 'in|out',
+  `sender_type` VARCHAR(24) NOT NULL DEFAULT 'customer' COMMENT 'customer|agent|bot_hermes|phone_device|system',
+  `sender_user_id` INT(11) DEFAULT NULL,
+  `sender_name` VARCHAR(120) DEFAULT NULL,
+  `participant_jid` VARCHAR(120) DEFAULT NULL,
+  `participant_name` VARCHAR(120) DEFAULT NULL,
+  `msg_type` VARCHAR(24) NOT NULL DEFAULT 'text' COMMENT 'text|image|document|audio|video|location|sticker|note',
+  `body` TEXT DEFAULT NULL,
+  `media_driver` VARCHAR(16) DEFAULT NULL COMMENT 'azure|local',
+  `media_blob_path` VARCHAR(255) DEFAULT NULL,
+  `media_mime` VARCHAR(100) DEFAULT NULL,
+  `media_name` VARCHAR(180) DEFAULT NULL,
+  `media_size` INT(11) DEFAULT NULL,
+  `quoted_wa_msg_id` VARCHAR(128) DEFAULT NULL,
+  `quoted_body` VARCHAR(240) DEFAULT NULL,
+  `ack_status` VARCHAR(16) NOT NULL DEFAULT 'sent' COMMENT 'pending|sent|delivered|read|failed',
+  `error_msg` VARCHAR(500) DEFAULT NULL,
+  `first_response_sec` INT(11) DEFAULT NULL,
+  `wa_timestamp` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_wam_session_wamid` (`session_id`, `wa_message_id`),
+  KEY `ix_wam_conv_id` (`conversation_id`, `id`),
+  KEY `ix_wam_company_created` (`company_id`, `created_date`),
+  KEY `ix_wam_agent_sla` (`company_id`, `sender_user_id`, `created_date`),
+  CONSTRAINT `fk_wam_conv` FOREIGN KEY (`conversation_id`) REFERENCES `wa_conversations` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `wa_media_blobs` (
+  `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+  `company_id` INT(11) NOT NULL,
+  `sha256` CHAR(64) NOT NULL,
+  `mime_type` VARCHAR(100) NOT NULL,
+  `byte_size` INT(11) NOT NULL,
+  `storage_driver` VARCHAR(16) NOT NULL DEFAULT 'azure',
+  `storage_path` VARCHAR(255) NOT NULL,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_wamb_company_sha` (`company_id`, `sha256`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `wa_quick_replies` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `company_id` INT(11) NOT NULL,
+  `shortcut` VARCHAR(40) NOT NULL,
+  `title` VARCHAR(100) NOT NULL,
+  `body` VARCHAR(2000) NOT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_user` VARCHAR(100) DEFAULT NULL,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `modified_date` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_waqr_comp_short` (`company_id`, `shortcut`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `permissions` (`name`, `description`, `module`) VALUES
+('wa.view',   'Lihat Inbox WhatsApp Omnichannel & SLA', 'wa'),
+('wa.reply',  'Balas chat & kelola status percakapan WA', 'wa'),
+('wa.manage', 'Kelola perangkat WA, QR Code, akses CS & quick reply', 'wa');
+
+INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
+SELECT 1, `id` FROM `permissions` WHERE `module` = 'wa';
+
+INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
+SELECT 2, `id` FROM `permissions` WHERE `module` = 'wa';
+
+INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
+SELECT 4, `id` FROM `permissions` WHERE `name` IN ('wa.view', 'wa.reply');
+
+INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
+SELECT 5, `id` FROM `permissions` WHERE `name` = 'wa.view';
+
 COMMIT;

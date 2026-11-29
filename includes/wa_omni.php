@@ -1,0 +1,1527 @@
+<?php
+/**
+ * VSudoTrans — Omnichannel WhatsApp Web Service
+ *
+ * Fitur utama:
+ * - Multi-session (1 Pusat, N Cabang, 1 Bot Hermes Pola B Linked Device Mirror)
+ * - Akses berbasis checklist per nomor (wa_session_agents, tanpa toggle backup)
+ * - Dukungan penuh Chat Grup (@g.us) & penggabungan @lid Multi-Device
+ * - Penyimpanan media via Azure Blob Storage (dengan SHA-256 deduplikasi & fallback lokal privat)
+ * - SLA > 5 menit & Laporan Performa CS
+ * - Fase 2 WebSocket short-lived auth token + AI Chat-to-Booking extraction helper
+ */
+
+require_once __DIR__ . '/wa.php';
+require_once __DIR__ . '/azure_blob.php';
+
+/** Ensure seluruh tabel & permission modul WA Omnichannel tersedia (idempoten). */
+function wa_omni_ensure_schema(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v1'])) {
+        $done = true;
+        return;
+    }
+
+    $db = db();
+    $chk = $db->query("SHOW TABLES LIKE 'wa_quick_replies'");
+    $hasTables = $chk && $chk->num_rows > 0;
+    if ($chk) {
+        $chk->close();
+    }
+
+    $chkPerm = $db->query("SELECT 1 FROM permissions WHERE name = 'wa.manage' LIMIT 1");
+    $hasPerms = $chkPerm && $chkPerm->num_rows > 0;
+    if ($chkPerm) {
+        $chkPerm->close();
+    }
+
+    if (!$hasTables) {
+        $ddls = [
+            "CREATE TABLE IF NOT EXISTS `wa_sessions` (
+              `id` INT(11) NOT NULL AUTO_INCREMENT,
+              `company_id` INT(11) NOT NULL,
+              `branch_id` INT(11) DEFAULT NULL,
+              `session_key` VARCHAR(64) NOT NULL,
+              `label` VARCHAR(100) NOT NULL,
+              `session_type` VARCHAR(20) NOT NULL DEFAULT 'cs_branch',
+              `phone_number` VARCHAR(32) DEFAULT NULL,
+              `status` VARCHAR(24) NOT NULL DEFAULT 'disconnected',
+              `qr_code` MEDIUMTEXT DEFAULT NULL,
+              `pairing_code` VARCHAR(32) DEFAULT NULL,
+              `last_error` VARCHAR(500) DEFAULT NULL,
+              `last_connected_at` DATETIME DEFAULT NULL,
+              `last_seen_at` DATETIME DEFAULT NULL,
+              `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+              `created_user` VARCHAR(100) DEFAULT NULL,
+              `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `modified_user` VARCHAR(100) DEFAULT NULL,
+              `modified_date` DATETIME DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uq_was_key` (`session_key`),
+              KEY `ix_was_company` (`company_id`, `is_active`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+            "CREATE TABLE IF NOT EXISTS `wa_session_agents` (
+              `session_id` INT(11) NOT NULL,
+              `user_id` INT(11) NOT NULL,
+              `can_reply` TINYINT(1) NOT NULL DEFAULT 1,
+              `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`session_id`, `user_id`),
+              KEY `ix_wasa_user` (`user_id`),
+              CONSTRAINT `fk_wasa_session` FOREIGN KEY (`session_id`) REFERENCES `wa_sessions` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+            "CREATE TABLE IF NOT EXISTS `wa_conversations` (
+              `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+              `company_id` INT(11) NOT NULL,
+              `session_id` INT(11) NOT NULL,
+              `remote_jid` VARCHAR(120) NOT NULL,
+              `lid_jid` VARCHAR(120) DEFAULT NULL,
+              `is_group` TINYINT(1) NOT NULL DEFAULT 0,
+              `phone` VARCHAR(32) NOT NULL DEFAULT '',
+              `contact_name` VARCHAR(160) NOT NULL DEFAULT '',
+              `passenger_id` INT(11) DEFAULT NULL,
+              `assigned_user_id` INT(11) DEFAULT NULL,
+              `status` VARCHAR(20) NOT NULL DEFAULT 'open',
+              `unread_count` INT(11) NOT NULL DEFAULT 0,
+              `last_inbound_at` DATETIME DEFAULT NULL,
+              `last_outbound_at` DATETIME DEFAULT NULL,
+              `last_message_at` DATETIME DEFAULT NULL,
+              `last_message_preview` VARCHAR(300) NOT NULL DEFAULT '',
+              `last_sender_type` VARCHAR(24) NOT NULL DEFAULT '',
+              `viewing_user_id` INT(11) DEFAULT NULL,
+              `viewing_at` DATETIME DEFAULT NULL,
+              `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `modified_date` DATETIME DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uq_wac_session_jid` (`session_id`, `remote_jid`),
+              KEY `ix_wac_company_last` (`company_id`, `last_message_at`),
+              KEY `ix_wac_session_lid` (`session_id`, `lid_jid`),
+              KEY `ix_wac_phone` (`company_id`, `phone`),
+              KEY `ix_wac_sla` (`company_id`, `status`, `last_inbound_at`, `last_outbound_at`),
+              KEY `ix_wac_assigned` (`company_id`, `assigned_user_id`, `status`),
+              CONSTRAINT `fk_wac_session` FOREIGN KEY (`session_id`) REFERENCES `wa_sessions` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+            "CREATE TABLE IF NOT EXISTS `wa_messages` (
+              `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+              `company_id` INT(11) NOT NULL,
+              `session_id` INT(11) NOT NULL,
+              `conversation_id` BIGINT(20) NOT NULL,
+              `wa_message_id` VARCHAR(128) DEFAULT NULL,
+              `direction` VARCHAR(8) NOT NULL DEFAULT 'in',
+              `sender_type` VARCHAR(24) NOT NULL DEFAULT 'customer',
+              `sender_user_id` INT(11) DEFAULT NULL,
+              `sender_name` VARCHAR(120) DEFAULT NULL,
+              `participant_jid` VARCHAR(120) DEFAULT NULL,
+              `participant_name` VARCHAR(120) DEFAULT NULL,
+              `msg_type` VARCHAR(24) NOT NULL DEFAULT 'text',
+              `body` TEXT DEFAULT NULL,
+              `media_driver` VARCHAR(16) DEFAULT NULL,
+              `media_blob_path` VARCHAR(255) DEFAULT NULL,
+              `media_mime` VARCHAR(100) DEFAULT NULL,
+              `media_name` VARCHAR(180) DEFAULT NULL,
+              `media_size` INT(11) DEFAULT NULL,
+              `quoted_wa_msg_id` VARCHAR(128) DEFAULT NULL,
+              `quoted_body` VARCHAR(240) DEFAULT NULL,
+              `ack_status` VARCHAR(16) NOT NULL DEFAULT 'sent',
+              `error_msg` VARCHAR(500) DEFAULT NULL,
+              `first_response_sec` INT(11) DEFAULT NULL,
+              `wa_timestamp` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uq_wam_session_wamid` (`session_id`, `wa_message_id`),
+              KEY `ix_wam_conv_id` (`conversation_id`, `id`),
+              KEY `ix_wam_company_created` (`company_id`, `created_date`),
+              KEY `ix_wam_agent_sla` (`company_id`, `sender_user_id`, `created_date`),
+              CONSTRAINT `fk_wam_conv` FOREIGN KEY (`conversation_id`) REFERENCES `wa_conversations` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+            "CREATE TABLE IF NOT EXISTS `wa_media_blobs` (
+              `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+              `company_id` INT(11) NOT NULL,
+              `sha256` CHAR(64) NOT NULL,
+              `mime_type` VARCHAR(100) NOT NULL,
+              `byte_size` INT(11) NOT NULL,
+              `storage_driver` VARCHAR(16) NOT NULL DEFAULT 'azure',
+              `storage_path` VARCHAR(255) NOT NULL,
+              `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uq_wamb_company_sha` (`company_id`, `sha256`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+            "CREATE TABLE IF NOT EXISTS `wa_quick_replies` (
+              `id` INT(11) NOT NULL AUTO_INCREMENT,
+              `company_id` INT(11) NOT NULL,
+              `shortcut` VARCHAR(40) NOT NULL,
+              `title` VARCHAR(100) NOT NULL,
+              `body` VARCHAR(2000) NOT NULL,
+              `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+              `created_user` VARCHAR(100) DEFAULT NULL,
+              `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              `modified_date` DATETIME DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `uq_waqr_comp_short` (`company_id`, `shortcut`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        ];
+        foreach ($ddls as $sql) {
+            $db->query($sql);
+        }
+    }
+
+    if (!$hasPerms) {
+        $db->query("INSERT IGNORE INTO permissions (name, description, module) VALUES
+            ('wa.view',   'Lihat Inbox WhatsApp Omnichannel & SLA', 'wa'),
+            ('wa.reply',  'Balas chat & kelola status percakapan WA', 'wa'),
+            ('wa.manage', 'Kelola perangkat WA, QR Code, akses CS & quick reply', 'wa')");
+        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 1, id FROM permissions WHERE module = 'wa'");
+        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 2, id FROM permissions WHERE module = 'wa'");
+        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 4, id FROM permissions WHERE name IN ('wa.view','wa.reply')");
+        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 5, id FROM permissions WHERE name = 'wa.view'");
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $_SESSION['_vst_schema_wa_omni_v1'] = 1;
+        // Refresh permission array di session bila baru ditambahkan agar halaman langsung bisa diakses
+        if (!empty($_SESSION['user_id']) && !empty($_SESSION['role_name']) && function_exists('load_permissions')) {
+            $_SESSION['permissions'] = load_permissions((int) $_SESSION['user_id'], (string) $_SESSION['role_name']);
+        }
+    }
+    $done = true;
+}
+
+/** Label tipe session WA. */
+function wa_omni_session_types(): array
+{
+    return [
+        'cs_hq'      => 'Admin Pusat (CS)',
+        'cs_branch'  => 'Admin Cabang (CS)',
+        'bot_hermes' => 'WA Bot Hermes (Pola B Mirror)',
+    ];
+}
+
+/** Secret bersama PHP <-> Node.js wa-gateway (ambil WA_GATEWAY_SECRET atau fallback terderivasi aman). */
+function wa_omni_secret(): string
+{
+    $s = defined('WA_GATEWAY_SECRET') ? trim((string) WA_GATEWAY_SECRET) : '';
+    if ($s !== '') {
+        return $s;
+    }
+    if (function_exists('vsudo_app_secret')) {
+        return vsudo_app_secret('wa-gateway');
+    }
+    return hash_hmac('sha256', 'wa-gateway', DB_NAME . '|' . APP_URL);
+}
+
+/** Tanda tangani payload JSON + timestamp (ms/sec). */
+function wa_omni_sign(string $rawBody, string $timestamp): string
+{
+    return hash_hmac('sha256', $timestamp . "\n" . $rawBody, wa_omni_secret());
+}
+
+/** Verifikasi signature HMAC dari gateway ke webhook PHP (window +/- 300 detik). */
+function wa_omni_verify_sig(array $headers, string $rawBody): bool
+{
+    $norm = [];
+    foreach ($headers as $k => $v) {
+        $norm[strtolower((string) $k)] = is_array($v) ? (string) ($v[0] ?? '') : (string) $v;
+    }
+    $ts  = trim($norm['x-wa-timestamp'] ?? ($norm['http_x_wa_timestamp'] ?? ''));
+    $sig = trim($norm['x-wa-signature'] ?? ($norm['http_x_wa_signature'] ?? ''));
+    if ($ts === '' || $sig === '' || !ctype_digit($ts)) {
+        return false;
+    }
+    if (abs(time() - (int) $ts) > 300) {
+        return false;
+    }
+    $expected = wa_omni_sign($rawBody, $ts);
+    return hash_equals($expected, strtolower($sig));
+}
+
+/** Token HMAC jangka pendek (5 menit) untuk koneksi browser ke WebSocket wa-gateway (/ws). */
+function wa_omni_ws_token(int $userId, ?int $companyId, array $sessionKeys): array
+{
+    $exp = time() + 300;
+    $payload = json_encode([
+        'uid'  => $userId,
+        'cid'  => $companyId,
+        'keys' => array_values(array_unique(array_filter(array_map('strval', $sessionKeys)))),
+        'exp'  => $exp,
+    ], JSON_UNESCAPED_SLASHES);
+    $b64 = rtrim(strtr(base64_encode((string) $payload), '+/', '-_'), '=');
+    $sig = hash_hmac('sha256', $b64, wa_omni_secret());
+    return [
+        'token'      => $b64 . '.' . $sig,
+        'expires_at' => $exp,
+    ];
+}
+
+/**
+ * Kirim request HTTP terotentikasi HMAC ke service Node.js wa-gateway.
+ * Tidak pernah throw; return ['ok' => bool, 'status' => int, 'data' => array, 'error' => string].
+ */
+function wa_omni_gateway_request(string $method, string $path, ?array $body = null, int $timeout = 8): array
+{
+    $base = defined('WA_GATEWAY_URL') ? rtrim((string) WA_GATEWAY_URL, '/') : 'http://127.0.0.1:3005';
+    $url  = $base . '/' . ltrim($path, '/');
+    $json = $body !== null ? (string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
+    $ts   = (string) time();
+    $sig  = wa_omni_sign($json, $ts);
+
+    $headers = [
+        'Accept: application/json',
+        'X-Wa-Timestamp: ' . $ts,
+        'X-Wa-Signature: ' . $sig,
+    ];
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+    }
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST  => strtoupper($method),
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_CONNECTTIMEOUT => 3,
+        ]);
+        if ($body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $json);
+        }
+        $resp = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+    } else {
+        $ctx = stream_context_create(['http' => [
+            'method'        => strtoupper($method),
+            'header'        => implode("\r\n", $headers) . "\r\n",
+            'content'       => $json,
+            'timeout'       => $timeout,
+            'ignore_errors' => true,
+        ]]);
+        $resp = @file_get_contents($url, false, $ctx);
+        $code = (int) (explode(' ', (string) ($http_response_header[0] ?? ''))[1] ?? 0);
+        $err  = $resp === false ? 'Gagal menghubungi WA Gateway' : '';
+    }
+
+    if ($resp === false || $code === 0) {
+        return ['ok' => false, 'status' => 0, 'data' => [], 'error' => $err ?: 'WA Gateway tidak merespons (' . $base . ').'];
+    }
+    $decoded = json_decode((string) $resp, true);
+    if (!is_array($decoded)) {
+        $decoded = [];
+    }
+    $ok = $code >= 200 && $code < 300 && ($decoded['ok'] ?? true);
+    return [
+        'ok'     => $ok,
+        'status' => $code,
+        'data'   => $decoded['data'] ?? $decoded,
+        'error'  => $ok ? '' : (string) ($decoded['error'] ?? $decoded['message'] ?? ('HTTP ' . $code)),
+    ];
+}
+
+/**
+ * Ambil daftar nomor WA (`wa_sessions`) yang boleh diakses user.
+ * - Super Admin & user `wa.manage`: melihat semua session perusahaan (`can_reply` mengikuti `can('wa.reply')`).
+ * - CS lain: ketat hanya session yang dicentang di `wa_session_agents`.
+ */
+function wa_omni_user_sessions(int $userId, ?int $companyId, bool $activeOnly = true): array
+{
+    wa_omni_ensure_schema();
+    $db = db();
+    $isSup = is_super_admin() || can('wa.manage');
+
+    $where = [];
+    $types = '';
+    $params = [];
+
+    if ($companyId !== null && $companyId > 0) {
+        $where[]  = 'ws.company_id = ?';
+        $types   .= 'i';
+        $params[] = $companyId;
+    } elseif (!is_super_admin()) {
+        return [];
+    }
+
+    if ($activeOnly) {
+        $where[] = 'ws.is_active = 1';
+    }
+
+    if ($isSup) {
+        $wSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+        $sql = "SELECT ws.*, b.name AS branch_name, c.code AS company_code, c.name AS company_name,
+                       1 AS access_can_reply
+                  FROM wa_sessions ws
+                  LEFT JOIN branches b ON b.id = ws.branch_id
+                  LEFT JOIN companies c ON c.id = ws.company_id
+                  {$wSql}
+                 ORDER BY FIELD(ws.session_type, 'cs_hq', 'cs_branch', 'bot_hermes'), ws.id ASC";
+    } else {
+        $wSql = $where ? (' AND ' . implode(' AND ', $where)) : '';
+        $sql = "SELECT ws.*, b.name AS branch_name, c.code AS company_code, c.name AS company_name,
+                       wsa.can_reply AS access_can_reply
+                  FROM wa_sessions ws
+                  INNER JOIN wa_session_agents wsa ON wsa.session_id = ws.id AND wsa.user_id = ?
+                  LEFT JOIN branches b ON b.id = ws.branch_id
+                  LEFT JOIN companies c ON c.id = ws.company_id
+                  WHERE 1=1 {$wSql}
+                 ORDER BY FIELD(ws.session_type, 'cs_hq', 'cs_branch', 'bot_hermes'), ws.id ASC";
+        $types  = 'i' . $types;
+        array_unshift($params, $userId);
+    }
+
+    $st = $db->prepare($sql);
+    if ($types !== '') {
+        $st->bind_param($types, ...$params);
+    }
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+
+    $canReplyPerm = can('wa.reply');
+    foreach ($rows as &$r) {
+        $r['id']               = (int) $r['id'];
+        $r['company_id']       = (int) $r['company_id'];
+        $r['branch_id']        = $r['branch_id'] !== null ? (int) $r['branch_id'] : null;
+        $r['is_active']        = (int) $r['is_active'];
+        $r['access_can_reply'] = ($canReplyPerm && (int) $r['access_can_reply'] === 1) ? 1 : 0;
+    }
+    unset($r);
+    return $rows;
+}
+
+/** Map [session_id => row] untuk pengecekan akses O(1). */
+function wa_omni_user_session_map(int $userId, ?int $companyId, bool $activeOnly = true): array
+{
+    $map = [];
+    foreach (wa_omni_user_sessions($userId, $companyId, $activeOnly) as $s) {
+        $map[(int) $s['id']] = $s;
+    }
+    return $map;
+}
+
+/** Pastikan user berhak mengakses session tertentu (dan opsional wajib can_reply). */
+function wa_omni_assert_session_access(int $sessionId, bool $needReply = false): array
+{
+    $uid = (int) ($_SESSION['user_id'] ?? 0);
+    $cid = active_company_id();
+    $map = wa_omni_user_session_map($uid, $cid, false);
+    if (!isset($map[$sessionId])) {
+        throw new RuntimeException('Anda tidak memiliki akses ke nomor WhatsApp ini.');
+    }
+    $sess = $map[$sessionId];
+    if ($needReply && (int) $sess['access_can_reply'] !== 1) {
+        throw new RuntimeException('Akses Anda pada nomor WhatsApp ini hanya Pantau Saja (tidak dapat membalas).');
+    }
+    return $sess;
+}
+
+/** Normalisasi JID WA menjadi nomor 628... bila berupa JID telepon standar (@s.whatsapp.net / @c.us). */
+function wa_omni_jid_to_phone(string $jid): string
+{
+    $jid = trim($jid);
+    if ($jid === '' || str_ends_with($jid, '@g.us') || str_ends_with($jid, '@lid') || $jid === 'status@broadcast') {
+        return '';
+    }
+    $local = explode('@', $jid)[0] ?? '';
+    $local = explode(':', $local)[0] ?? ''; // buang device suffix :0 / :12
+    $digits = preg_replace('/\D+/', '', $local);
+    if ($digits === '') {
+        return '';
+    }
+    return normalize_phone_62($digits) ?? $digits;
+}
+
+/** MIME type yang diizinkan disimpan (cegah upload aktif HTML/SVG/PHP). */
+function wa_omni_allowed_mime(string $mime): ?string
+{
+    $base = strtolower(trim(explode(';', $mime)[0] ?? ''));
+    $map = [
+        'image/jpeg'      => 'jpg',
+        'image/jpg'       => 'jpg',
+        'image/png'       => 'png',
+        'image/webp'      => 'webp',
+        'image/gif'       => 'gif',
+        'application/pdf' => 'pdf',
+        'audio/ogg'       => 'ogg',
+        'audio/mpeg'      => 'mp3',
+        'audio/mp4'       => 'm4a',
+        'audio/aac'       => 'aac',
+        'audio/wav'       => 'wav',
+        'audio/webm'      => 'webm',
+        'video/mp4'       => 'mp4',
+        'video/3gpp'      => '3gp',
+        'text/plain'      => 'txt',
+        'application/msword' => 'doc',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+        'application/vnd.ms-excel' => 'xls',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
+    ];
+    return $map[$base] ?? null;
+}
+
+/**
+ * Simpan media chat ke Azure Blob Storage (prioritas) atau disk lokal privat (`storage/wa_media/`)
+ * dengan optimasi resize ringan (jika ext GD tersedia) & deduplikasi SHA-256 per company.
+ *
+ * @return array{driver:string, path:string, mime:string, size:int, sha256:string}|null
+ */
+function wa_omni_store_media(int $companyId, string $binaryData, string $mimeType, string $origName = ''): ?array
+{
+    wa_omni_ensure_schema();
+    if ($binaryData === '' || strlen($binaryData) > 15 * 1024 * 1024) {
+        return null;
+    }
+    $cleanMime = strtolower(trim(explode(';', $mimeType)[0] ?? ''));
+    if ($cleanMime === 'image/jpg') {
+        $cleanMime = 'image/jpeg';
+    }
+    $ext = wa_omni_allowed_mime($cleanMime);
+    if ($ext === null) {
+        return null;
+    }
+
+    // Kompres gambar besar bila GD tersedia & aman (hemat Azure Blob & kuota)
+    if (extension_loaded('gd') && in_array($cleanMime, ['image/jpeg', 'image/png'], true) && strlen($binaryData) > 250 * 1024) {
+        $img = @imagecreatefromstring($binaryData);
+        if ($img !== false) {
+            $w = imagesx($img);
+            $h = imagesy($img);
+            $maxDim = 1600;
+            if ($w > $maxDim || $h > $maxDim) {
+                $ratio = min($maxDim / $w, $maxDim / $h);
+                $nw = max(1, (int) round($w * $ratio));
+                $nh = max(1, (int) round($h * $ratio));
+                $dst = imagecreatetruecolor($nw, $nh);
+                if ($cleanMime === 'image/png') {
+                    imagealphablending($dst, false);
+                    imagesavealpha($dst, true);
+                }
+                imagecopyresampled($dst, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                imagedestroy($img);
+                $img = $dst;
+            }
+            ob_start();
+            if ($cleanMime === 'image/png') {
+                imagepng($img, null, 7);
+            } else {
+                imagejpeg($img, null, 82);
+            }
+            $reencoded = (string) ob_get_clean();
+            imagedestroy($img);
+            if ($reencoded !== '' && strlen($reencoded) < strlen($binaryData)) {
+                $binaryData = $reencoded;
+            }
+        }
+    }
+
+    $sha256 = hash('sha256', $binaryData);
+    $size   = strlen($binaryData);
+    $db     = db();
+
+    // Cek deduplikasi SHA-256 pada perusahaan ini
+    $chk = $db->prepare('SELECT storage_driver, storage_path, mime_type, byte_size FROM wa_media_blobs WHERE company_id = ? AND sha256 = ? LIMIT 1');
+    $chk->bind_param('is', $companyId, $sha256);
+    $chk->execute();
+    $ex = $chk->get_result()->fetch_assoc();
+    $chk->close();
+    if ($ex && !empty($ex['storage_path'])) {
+        return [
+            'driver' => (string) $ex['storage_driver'],
+            'path'   => (string) $ex['storage_path'],
+            'mime'   => (string) $ex['mime_type'],
+            'size'   => (int) $ex['byte_size'],
+            'sha256' => $sha256,
+        ];
+    }
+
+    $driver = '';
+    $path   = '';
+    $slug   = substr($sha256, 0, 16);
+
+    if (azure_blob_is_enabled()) {
+        $prefix   = azure_blob_company_prefix($companyId);
+        $blobPath = $prefix . '/wa/media/' . date('Y-m') . '/' . $slug . '.' . $ext;
+        if (azure_blob_put($blobPath, $binaryData, $cleanMime)) {
+            $driver = 'azure';
+            $path   = $blobPath;
+        }
+    }
+
+    if ($path === '') {
+        $relPath  = $companyId . '/' . date('Y-m') . '/' . $slug . '.' . $ext;
+        $fullPath = dirname(__DIR__) . '/storage/wa_media/' . $relPath;
+        $dir      = dirname($fullPath);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0770, true);
+        }
+        if (@file_put_contents($fullPath, $binaryData) === false) {
+            return null;
+        }
+        $driver = 'local';
+        $path   = $relPath;
+    }
+
+    $ins = $db->prepare('INSERT IGNORE INTO wa_media_blobs (company_id, sha256, mime_type, byte_size, storage_driver, storage_path)
+        VALUES (?, ?, ?, ?, ?, ?)');
+    $ins->bind_param('ississ', $companyId, $sha256, $cleanMime, $size, $driver, $path);
+    $ins->execute();
+    $ins->close();
+
+    return [
+        'driver' => $driver,
+        'path'   => $path,
+        'mime'   => $cleanMime,
+        'size'   => $size,
+        'sha256' => $sha256,
+    ];
+}
+
+/** URL media untuk UI inbox (SAS Azure Blob atau endpoint privat `api/wa/media.php`). */
+function wa_omni_media_url(array $msg): string
+{
+    $path = trim((string) ($msg['media_blob_path'] ?? ''));
+    if ($path === '') {
+        return '';
+    }
+    $driver = (string) ($msg['media_driver'] ?? 'azure');
+    if ($driver === 'local') {
+        return APP_URL . '/api/wa/media.php?msg_id=' . (int) ($msg['id'] ?? 0);
+    }
+    $url = azure_blob_url($path, 60);
+    if ($url !== '') {
+        return $url;
+    }
+    // Fallback bila env Azure dimatikan sementara
+    return APP_URL . '/api/wa/media.php?msg_id=' . (int) ($msg['id'] ?? 0);
+}
+
+/** Cari passenger_id perusahaan berdasar nomor telepon 628... */
+function wa_omni_match_passenger(int $companyId, string $phone62): ?int
+{
+    if ($companyId <= 0 || $phone62 === '' || strlen($phone62) < 8) {
+        return null;
+    }
+    $db = db();
+    $zero = str_starts_with($phone62, '62') ? ('0' . substr($phone62, 2)) : $phone62;
+    $plus = '+' . $phone62;
+    $st = $db->prepare('SELECT id FROM passengers WHERE company_id = ? AND phone_number IN (?, ?, ?) ORDER BY id DESC LIMIT 1');
+    $st->bind_param('isss', $companyId, $phone62, $zero, $plus);
+    $st->execute();
+    $pid = $st->get_result()->fetch_column();
+    $st->close();
+    return $pid ? (int) $pid : null;
+}
+
+/** Ringkasan singkat preview chat untuk kolom kiri inbox. */
+function wa_omni_preview_text(string $msgType, ?string $body, ?string $mediaName = null): string
+{
+    $b = trim(preg_replace('/\s+/', ' ', (string) $body));
+    $prefix = match ($msgType) {
+        'image'    => '[Foto] ',
+        'document' => '[Dokumen' . ($mediaName ? ' ' . $mediaName : '') . '] ',
+        'audio'    => '[Voice/Audio] ',
+        'video'    => '[Video] ',
+        'location' => '[Lokasi] ',
+        'sticker'  => '[Stiker] ',
+        'note'     => '[Catatan Internal] ',
+        default    => '',
+    };
+    $txt = $prefix . $b;
+    if ($txt === '') {
+        $txt = '[Pesan]';
+    }
+    return mb_substr($txt, 0, 280, 'UTF-8');
+}
+
+/** Rank monotonic status centang pesan keluar. */
+function wa_omni_ack_rank(string $ack): int
+{
+    return match ($ack) {
+        'failed'    => 0,
+        'pending'   => 1,
+        'sent'      => 2,
+        'delivered' => 3,
+        'read'      => 4,
+        default     => 1,
+    };
+}
+
+/**
+ * Proses event webhook dari `wa-gateway` (`connection`, `message`, `ack`, `group_subject`).
+ *
+ * @return array<string, mixed>
+ */
+function wa_omni_ingest_webhook(array $event): array
+{
+    wa_omni_ensure_schema();
+    $db         = db();
+    $type       = trim((string) ($event['event'] ?? ''));
+    $sessionKey = trim((string) ($event['session_key'] ?? ''));
+    if ($type === '' || $sessionKey === '') {
+        return ['ok' => false, 'error' => 'event atau session_key kosong'];
+    }
+
+    $st = $db->prepare('SELECT * FROM wa_sessions WHERE session_key = ? LIMIT 1');
+    $st->bind_param('s', $sessionKey);
+    $st->execute();
+    $sess = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$sess) {
+        return ['ok' => false, 'error' => 'session tidak ditemukan'];
+    }
+    $sid = (int) $sess['id'];
+    $cid = (int) $sess['company_id'];
+
+    if ($type === 'connection') {
+        $status = trim((string) ($event['status'] ?? 'disconnected'));
+        if (!in_array($status, ['disconnected', 'connecting', 'qr', 'connected'], true)) {
+            $status = 'disconnected';
+        }
+        $qr      = isset($event['qr_code']) ? (string) $event['qr_code'] : null;
+        $pairing = isset($event['pairing_code']) ? substr((string) $event['pairing_code'], 0, 32) : null;
+        $phone   = isset($event['phone_number']) ? wa_omni_jid_to_phone((string) $event['phone_number']) : '';
+        if ($phone === '' && !empty($event['phone_number'])) {
+            $phone = preg_replace('/\D+/', '', (string) $event['phone_number']);
+        }
+        $errMsg = isset($event['error']) ? substr((string) $event['error'], 0, 500) : null;
+
+        if ($status === 'connected') {
+            $up = $db->prepare('UPDATE wa_sessions
+                SET status = ?, qr_code = NULL, pairing_code = NULL, last_error = NULL,
+                    phone_number = COALESCE(NULLIF(?, \'\'), phone_number),
+                    last_connected_at = NOW(), last_seen_at = NOW()
+                WHERE id = ?');
+            $up->bind_param('ssi', $status, $phone, $sid);
+        } else {
+            $up = $db->prepare('UPDATE wa_sessions
+                SET status = ?, qr_code = ?, pairing_code = ?, last_error = ?, last_seen_at = NOW()
+                WHERE id = ?');
+            $up->bind_param('ssssi', $status, $qr, $pairing, $errMsg, $sid);
+        }
+        $up->execute();
+        $up->close();
+        return ['ok' => true, 'event' => 'connection', 'status' => $status];
+    }
+
+    if ($type === 'ack') {
+        $wamid = trim((string) ($event['wa_message_id'] ?? ''));
+        $ack   = trim((string) ($event['ack_status'] ?? 'sent'));
+        if ($wamid === '' || !in_array($ack, ['pending', 'sent', 'delivered', 'read', 'failed'], true)) {
+            return ['ok' => false, 'error' => 'ack tidak valid'];
+        }
+        $chk = $db->prepare('SELECT id, ack_status FROM wa_messages WHERE session_id = ? AND wa_message_id = ? LIMIT 1');
+        $chk->bind_param('is', $sid, $wamid);
+        $chk->execute();
+        $msgRow = $chk->get_result()->fetch_assoc();
+        $chk->close();
+        if (!$msgRow) {
+            return ['ok' => true, 'ignored' => 'unknown_wamid'];
+        }
+        if (wa_omni_ack_rank($ack) > wa_omni_ack_rank((string) $msgRow['ack_status']) || $ack === 'failed') {
+            $up = $db->prepare('UPDATE wa_messages SET ack_status = ? WHERE id = ?');
+            $mid = (int) $msgRow['id'];
+            $up->bind_param('si', $ack, $mid);
+            $up->execute();
+            $up->close();
+        }
+        return ['ok' => true, 'event' => 'ack'];
+    }
+
+    if ($type === 'group_subject') {
+        $gjid = trim((string) ($event['remote_jid'] ?? ''));
+        $subj = mb_substr(trim((string) ($event['subject'] ?? '')), 0, 160, 'UTF-8');
+        if (str_ends_with($gjid, '@g.us') && $subj !== '') {
+            $up = $db->prepare('UPDATE wa_conversations SET contact_name = ?, modified_date = NOW() WHERE session_id = ? AND remote_jid = ?');
+            $up->bind_param('sis', $subj, $sid, $gjid);
+            $up->execute();
+            $up->close();
+        }
+        return ['ok' => true, 'event' => 'group_subject'];
+    }
+
+    if ($type !== 'message') {
+        return ['ok' => false, 'error' => 'event tidak dikenal'];
+    }
+
+    $remoteJid    = trim((string) ($event['remote_jid'] ?? ''));
+    $remoteJidAlt = trim((string) ($event['remote_jid_alt'] ?? ''));
+    if ($remoteJid === '' || $remoteJid === 'status@broadcast' || str_ends_with($remoteJid, '@broadcast')) {
+        return ['ok' => true, 'ignored' => 'broadcast'];
+    }
+
+    $wamid = trim((string) ($event['wa_message_id'] ?? ''));
+    if ($wamid !== '') {
+        // Anti-duplikat (termasuk pesan keluar dari website yang dipantulkan kembali oleh event Baileys)
+        $dup = $db->prepare('SELECT id, ack_status FROM wa_messages WHERE session_id = ? AND wa_message_id = ? LIMIT 1');
+        $dup->bind_param('is', $sid, $wamid);
+        $dup->execute();
+        $existingMsg = $dup->get_result()->fetch_assoc();
+        $dup->close();
+        if ($existingMsg) {
+            return ['ok' => true, 'dedup' => true, 'message_id' => (int) $existingMsg['id']];
+        }
+    }
+
+    $isGroup = str_ends_with($remoteJid, '@g.us') ? 1 : 0;
+    $fromMe  = !empty($event['from_me']);
+    $dir     = $fromMe ? 'out' : 'in';
+
+    $phone = '';
+    $lidJid = null;
+    $canonicalJid = $remoteJid;
+
+    if ($isGroup === 0) {
+        $cands = array_filter([$remoteJid, $remoteJidAlt]);
+        foreach ($cands as $cj) {
+            if (str_ends_with($cj, '@lid')) {
+                $lidJid = $cj;
+            }
+            if ($phone === '') {
+                $p = wa_omni_jid_to_phone($cj);
+                if ($p !== '') {
+                    $phone = $p;
+                }
+            }
+        }
+        if ($phone !== '') {
+            $canonicalJid = $phone . '@s.whatsapp.net';
+        }
+    }
+
+    // Pola B & Mirror HP: bedakan Bot Hermes vs Via HP vs Pelanggan
+    if ($fromMe) {
+        $senderType = ((string) ($sess['session_type'] ?? '') === 'bot_hermes') ? 'bot_hermes' : 'phone_device';
+        $senderName = $senderType === 'bot_hermes' ? 'Bot Hermes' : 'Via HP';
+    } else {
+        $senderType = 'customer';
+        $senderName = mb_substr(trim((string) ($event['push_name'] ?? '')), 0, 120, 'UTF-8');
+        if ($senderName === '') {
+            $senderName = $phone !== '' ? $phone : $remoteJid;
+        }
+    }
+
+    $partJid  = $isGroup ? trim((string) ($event['participant_jid'] ?? '')) : null;
+    $partName = $isGroup ? mb_substr(trim((string) ($event['participant_name'] ?? $event['push_name'] ?? '')), 0, 120, 'UTF-8') : null;
+    if ($isGroup && ($partName === '' || $partName === null) && $partJid) {
+        $partName = wa_omni_jid_to_phone($partJid) ?: $partJid;
+    }
+
+    $contactName = $isGroup
+        ? mb_substr(trim((string) ($event['group_subject'] ?? '')), 0, 160, 'UTF-8')
+        : (!$fromMe ? mb_substr(trim((string) ($event['push_name'] ?? '')), 0, 160, 'UTF-8') : '');
+    if ($contactName === '') {
+        $contactName = $isGroup ? ('Grup ' . explode('@', $remoteJid)[0]) : ($phone !== '' ? $phone : $remoteJid);
+    }
+
+    // Cari atau buat conversation (gabungkan @lid + @s.whatsapp.net bila sama)
+    if ($isGroup) {
+        $stC = $db->prepare('SELECT * FROM wa_conversations WHERE session_id = ? AND remote_jid = ? LIMIT 1');
+        $stC->bind_param('is', $sid, $canonicalJid);
+    } else {
+        $lidSearch = $lidJid ?? '';
+        $stC = $db->prepare("SELECT * FROM wa_conversations
+            WHERE session_id = ?
+              AND (remote_jid = ?
+                   OR (? <> '' AND lid_jid = ?)
+                   OR (? <> '' AND phone = ?))
+            ORDER BY id ASC LIMIT 1");
+        $stC->bind_param('isssss', $sid, $canonicalJid, $lidSearch, $lidSearch, $phone, $phone);
+    }
+    $stC->execute();
+    $conv = $stC->get_result()->fetch_assoc();
+    $stC->close();
+
+    $msgTsUnix = !empty($event['timestamp']) ? (int) $event['timestamp'] : time();
+    if ($msgTsUnix < 1500000000) {
+        $msgTsUnix = time();
+    }
+    $msgTsStr = date('Y-m-d H:i:s', $msgTsUnix);
+
+    $paxId = $conv ? ($conv['passenger_id'] ? (int) $conv['passenger_id'] : null) : null;
+    if (!$isGroup && $paxId === null && $phone !== '') {
+        $paxId = wa_omni_match_passenger($cid, $phone);
+    }
+
+    if (!$conv) {
+        $insC = $db->prepare('INSERT INTO wa_conversations
+            (company_id, session_id, remote_jid, lid_jid, is_group, phone, contact_name, passenger_id, status, unread_count)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'open\', 0)');
+        $insC->bind_param('iississi', $cid, $sid, $canonicalJid, $lidJid, $isGroup, $phone, $contactName, $paxId);
+        $insC->execute();
+        $convId = (int) $db->insert_id;
+        $insC->close();
+        $conv = [
+            'id'              => $convId,
+            'last_inbound_at' => null,
+            'last_outbound_at'=> null,
+            'contact_name'    => $contactName,
+            'unread_count'    => 0,
+            'status'          => 'open',
+        ];
+    } else {
+        $convId = (int) $conv['id'];
+        // Perkaya data kontak / @lid / passenger_id bila sebelumnya baru tersimpan @lid
+        $newName = (string) ($conv['contact_name'] ?? '');
+        if ($isGroup && !empty($event['group_subject'])) {
+            $newName = mb_substr(trim((string) $event['group_subject']), 0, 160, 'UTF-8');
+        } elseif (!$isGroup && !$fromMe && !empty($event['push_name']) && ($newName === '' || $newName === $phone || str_ends_with($newName, '@lid') || ctype_digit(str_replace('+', '', $newName)))) {
+            $newName = mb_substr(trim((string) $event['push_name']), 0, 160, 'UTF-8');
+        }
+        $updJid = (!$isGroup && $phone !== '' && str_ends_with((string) $conv['remote_jid'], '@lid')) ? $canonicalJid : (string) $conv['remote_jid'];
+        $updLid = $lidJid ?: ($conv['lid_jid'] ?: null);
+        $updPh  = $phone !== '' ? $phone : (string) $conv['phone'];
+
+        if ($updJid !== $conv['remote_jid'] || $updLid !== $conv['lid_jid'] || $updPh !== $conv['phone'] || $newName !== $conv['contact_name'] || $paxId !== ($conv['passenger_id'] ? (int) $conv['passenger_id'] : null)) {
+            $upMeta = $db->prepare('UPDATE wa_conversations
+                SET remote_jid = ?, lid_jid = ?, phone = ?, contact_name = ?, passenger_id = ?
+                WHERE id = ?');
+            $upMeta->bind_param('ssssii', $updJid, $updLid, $updPh, $newName, $paxId, $convId);
+            $upMeta->execute();
+            $upMeta->close();
+        }
+    }
+
+    $msgType = trim((string) ($event['msg_type'] ?? 'text'));
+    if (!in_array($msgType, ['text', 'image', 'document', 'audio', 'video', 'location', 'sticker', 'note'], true)) {
+        $msgType = 'text';
+    }
+    $body       = isset($event['body']) ? (string) $event['body'] : '';
+    $quotedId   = !empty($event['quoted_wa_msg_id']) ? substr((string) $event['quoted_wa_msg_id'], 0, 128) : null;
+    $quotedBody = !empty($event['quoted_body']) ? mb_substr((string) $event['quoted_body'], 0, 240, 'UTF-8') : null;
+
+    // Simpan media (jika gateway melampirkan base64 valid)
+    $mediaDriver = null;
+    $mediaPath   = null;
+    $mediaMime   = null;
+    $mediaName   = !empty($event['media_name']) ? mb_substr((string) $event['media_name'], 0, 180, 'UTF-8') : null;
+    $mediaSize   = null;
+    if (!empty($event['media_base64']) && !empty($event['media_mime'])) {
+        $rawBin = base64_decode((string) $event['media_base64'], true);
+        if ($rawBin !== false && $rawBin !== '') {
+            $stored = wa_omni_store_media($cid, $rawBin, (string) $event['media_mime'], (string) ($mediaName ?? ''));
+            if ($stored) {
+                $mediaDriver = $stored['driver'];
+                $mediaPath   = $stored['path'];
+                $mediaMime   = $stored['mime'];
+                $mediaSize   = $stored['size'];
+            }
+        }
+    }
+
+    // Hitung first_response_sec bila ini balasan pertama setelah pesan inbound belum terbalas
+    $firstRespSec = null;
+    $lastIn  = $conv['last_inbound_at'] ?? null;
+    $lastOut = $conv['last_outbound_at'] ?? null;
+    if ($fromMe && $lastIn !== null && ($lastOut === null || $lastIn > $lastOut)) {
+        $diff = strtotime($msgTsStr) - strtotime($lastIn);
+        $firstRespSec = max(0, min(86400 * 30, $diff));
+    }
+
+    $ack = $fromMe ? 'sent' : 'delivered';
+    $nullUserId = null;
+    $wamidDb = $wamid !== '' ? $wamid : null;
+
+    $insM = $db->prepare('INSERT INTO wa_messages
+        (company_id, session_id, conversation_id, wa_message_id, direction, sender_type, sender_user_id, sender_name,
+         participant_jid, participant_name, msg_type, body, media_driver, media_blob_path, media_mime, media_name, media_size,
+         quoted_wa_msg_id, quoted_body, ack_status, first_response_sec, wa_timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $insM->bind_param(
+        'iiisssisssssssssisssis',
+        $cid,
+        $sid,
+        $convId,
+        $wamidDb,
+        $dir,
+        $senderType,
+        $nullUserId,
+        $senderName,
+        $partJid,
+        $partName,
+        $msgType,
+        $body,
+        $mediaDriver,
+        $mediaPath,
+        $mediaMime,
+        $mediaName,
+        $mediaSize,
+        $quotedId,
+        $quotedBody,
+        $ack,
+        $firstRespSec,
+        $msgTsStr
+    );
+    $insM->execute();
+    $msgId = (int) $db->insert_id;
+    $insM->close();
+
+    $preview = wa_omni_preview_text($msgType, $body, $mediaName);
+    if ($fromMe) {
+        $upC = $db->prepare("UPDATE wa_conversations
+            SET last_outbound_at = GREATEST(COALESCE(last_outbound_at, '1970-01-01'), ?),
+                last_message_at  = GREATEST(COALESCE(last_message_at, '1970-01-01'), ?),
+                last_message_preview = ?, last_sender_type = ?, unread_count = 0, modified_date = NOW()
+            WHERE id = ?");
+        $upC->bind_param('ssssi', $msgTsStr, $msgTsStr, $preview, $senderType, $convId);
+    } else {
+        $upC = $db->prepare("UPDATE wa_conversations
+            SET status = 'open',
+                unread_count = unread_count + 1,
+                last_inbound_at = GREATEST(COALESCE(last_inbound_at, '1970-01-01'), ?),
+                last_message_at = GREATEST(COALESCE(last_message_at, '1970-01-01'), ?),
+                last_message_preview = ?, last_sender_type = 'customer', modified_date = NOW()
+            WHERE id = ?");
+        $upC->bind_param('sssi', $msgTsStr, $msgTsStr, $preview, $convId);
+    }
+    $upC->execute();
+    $upC->close();
+
+    // Update heartbeat session
+    $db->query("UPDATE wa_sessions SET last_seen_at = NOW() WHERE id = {$sid}");
+
+    return ['ok' => true, 'event' => 'message', 'conversation_id' => $convId, 'message_id' => $msgId];
+}
+
+/**
+ * Kirim pesan atau Catatan Internal dari Inbox Web ke conversation_id.
+ * Otomatis auto-assign CS bila belum ada, hitung first_response_sec, simpan Azure Blob, & teruskan ke wa-gateway.
+ *
+ * @param array{msg_type?:string, quoted_wa_msg_id?:?string, media_binary?:?string, media_mime?:?string, media_name?:?string, sender_type?:string, sender_name?:string} $opts
+ * @return array{ok:bool, message_id?:int, error?:string}
+ */
+function wa_omni_send_message(int $convId, ?int $userId, string $body, array $opts = []): array
+{
+    wa_omni_ensure_schema();
+    $db = db();
+
+    $st = $db->prepare('SELECT wc.*, ws.session_key, ws.session_type, ws.company_id AS s_company_id
+        FROM wa_conversations wc
+        JOIN wa_sessions ws ON ws.id = wc.session_id
+        WHERE wc.id = ? LIMIT 1');
+    $st->bind_param('i', $convId);
+    $st->execute();
+    $conv = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$conv) {
+        return ['ok' => false, 'error' => 'Percakapan tidak ditemukan.'];
+    }
+
+    $cid        = (int) $conv['company_id'];
+    $sid        = (int) $conv['session_id'];
+    $sessionKey = (string) $conv['session_key'];
+    $isNote     = !empty($opts['is_note']) || (($opts['msg_type'] ?? '') === 'note');
+    $bodyClean  = trim($body);
+    $senderType = (string) ($opts['sender_type'] ?? 'agent');
+    $senderName = trim((string) ($opts['sender_name'] ?? ''));
+
+    if ($senderName === '' && $userId !== null && $userId > 0) {
+        $uSt = $db->prepare('SELECT full_name, username FROM users WHERE id = ? LIMIT 1');
+        $uSt->bind_param('i', $userId);
+        $uSt->execute();
+        $uRow = $uSt->get_result()->fetch_assoc();
+        $uSt->close();
+        $senderName = trim((string) ($uRow['full_name'] ?? $uRow['username'] ?? 'CS'));
+    }
+    if ($senderName === '') {
+        $senderName = $senderType === 'system' ? 'Sistem' : 'Admin';
+    }
+
+    // Simpan media bila ada
+    $mediaDriver = null;
+    $mediaPath   = null;
+    $mediaMime   = null;
+    $mediaName   = !empty($opts['media_name']) ? mb_substr((string) $opts['media_name'], 0, 180, 'UTF-8') : null;
+    $mediaSize   = null;
+    $mediaBinB64 = null;
+    $msgType     = $isNote ? 'note' : 'text';
+
+    if (!$isNote && !empty($opts['media_binary']) && !empty($opts['media_mime'])) {
+        $bin    = (string) $opts['media_binary'];
+        $stored = wa_omni_store_media($cid, $bin, (string) $opts['media_mime'], (string) ($mediaName ?? ''));
+        if (!$stored) {
+            return ['ok' => false, 'error' => 'Format file tidak didukung atau ukuran melebihi 15 MB.'];
+        }
+        $mediaDriver = $stored['driver'];
+        $mediaPath   = $stored['path'];
+        $mediaMime   = $stored['mime'];
+        $mediaSize   = $stored['size'];
+        $mediaBinB64 = base64_encode($bin);
+        if (str_starts_with($mediaMime, 'image/')) {
+            $msgType = 'image';
+        } elseif (str_starts_with($mediaMime, 'audio/')) {
+            $msgType = 'audio';
+        } elseif (str_starts_with($mediaMime, 'video/')) {
+            $msgType = 'video';
+        } else {
+            $msgType = 'document';
+        }
+    }
+
+    if ($bodyClean === '' && $mediaPath === null) {
+        return ['ok' => false, 'error' => 'Pesan atau lampiran wajib diisi.'];
+    }
+
+    $quotedId   = !empty($opts['quoted_wa_msg_id']) ? substr(trim((string) $opts['quoted_wa_msg_id']), 0, 128) : null;
+    $quotedBody = null;
+    if ($quotedId !== null) {
+        $qSt = $db->prepare('SELECT body, msg_type FROM wa_messages WHERE conversation_id = ? AND wa_message_id = ? LIMIT 1');
+        $qSt->bind_param('is', $convId, $quotedId);
+        $qSt->execute();
+        $qRow = $qSt->get_result()->fetch_assoc();
+        $qSt->close();
+        if ($qRow) {
+            $quotedBody = wa_omni_preview_text((string) $qRow['msg_type'], (string) $qRow['body']);
+        }
+    }
+
+    // Jika note internal, langsung simpan tanpa dikirim ke wa-gateway
+    $nowStr = date('Y-m-d H:i:s');
+    $firstRespSec = null;
+    if (!$isNote) {
+        $lastIn  = $conv['last_inbound_at'] ?? null;
+        $lastOut = $conv['last_outbound_at'] ?? null;
+        if ($lastIn !== null && ($lastOut === null || $lastIn > $lastOut)) {
+            $firstRespSec = max(0, min(86400 * 30, time() - strtotime($lastIn)));
+        }
+    }
+
+    $ackInit = $isNote ? 'read' : 'pending';
+    $dir     = 'out';
+    $uidBind = ($userId !== null && $userId > 0) ? $userId : null;
+    $nullStr = null;
+
+    $ins = $db->prepare('INSERT INTO wa_messages
+        (company_id, session_id, conversation_id, wa_message_id, direction, sender_type, sender_user_id, sender_name,
+         msg_type, body, media_driver, media_blob_path, media_mime, media_name, media_size,
+         quoted_wa_msg_id, quoted_body, ack_status, first_response_sec, wa_timestamp)
+        VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $ins->bind_param(
+        'iiississsssssisssis',
+        $cid,
+        $sid,
+        $convId,
+        $dir,
+        $senderType,
+        $uidBind,
+        $senderName,
+        $msgType,
+        $bodyClean,
+        $mediaDriver,
+        $mediaPath,
+        $mediaMime,
+        $mediaName,
+        $mediaSize,
+        $quotedId,
+        $quotedBody,
+        $ackInit,
+        $firstRespSec,
+        $nowStr
+    );
+    $ins->execute();
+    $msgId = (int) $db->insert_id;
+    $ins->close();
+
+    if ($isNote) {
+        $preview = wa_omni_preview_text('note', $bodyClean);
+        $up = $db->prepare('UPDATE wa_conversations SET last_message_at = ?, last_message_preview = ?, last_sender_type = \'system\', modified_date = NOW() WHERE id = ?');
+        $up->bind_param('ssi', $nowStr, $preview, $convId);
+        $up->execute();
+        $up->close();
+        return ['ok' => true, 'message_id' => $msgId];
+    }
+
+    // Kirim lewat wa-gateway
+    $gwPayload = [
+        'session_key' => $sessionKey,
+        'to'          => (string) $conv['remote_jid'],
+        'msg_type'    => $msgType,
+        'body'        => $bodyClean,
+    ];
+    if ($quotedId !== null) {
+        $gwPayload['quoted_wa_msg_id'] = $quotedId;
+    }
+    if ($mediaBinB64 !== null) {
+        $gwPayload['media_base64'] = $mediaBinB64;
+        $gwPayload['media_mime']   = $mediaMime;
+        $gwPayload['media_name']   = $mediaName ?: ('file.' . (wa_omni_allowed_mime((string) $mediaMime) ?? 'bin'));
+    }
+
+    $gwRes = wa_omni_gateway_request('POST', '/send', $gwPayload, 15);
+    if (!$gwRes['ok']) {
+        $err = substr((string) ($gwRes['error'] ?: 'Gagal mengirim via gateway'), 0, 500);
+        $upErr = $db->prepare("UPDATE wa_messages SET ack_status = 'failed', error_msg = ? WHERE id = ?");
+        $upErr->bind_param('si', $err, $msgId);
+        $upErr->execute();
+        $upErr->close();
+        return ['ok' => false, 'message_id' => $msgId, 'error' => $err];
+    }
+
+    $returnedWamid = trim((string) ($gwRes['data']['wa_message_id'] ?? ''));
+    $wamidSet = $returnedWamid !== '' ? $returnedWamid : null;
+    $upOk = $db->prepare("UPDATE wa_messages SET ack_status = 'sent', wa_message_id = ? WHERE id = ?");
+    $upOk->bind_param('si', $wamidSet, $msgId);
+    $upOk->execute();
+    $upOk->close();
+
+    // Update conversation: reset unread, auto-assign jika masih kosong & dikirim oleh agent manusia
+    $preview = wa_omni_preview_text($msgType, $bodyClean, $mediaName);
+    $assignId = $conv['assigned_user_id'] ? (int) $conv['assigned_user_id'] : (($senderType === 'agent' && $uidBind) ? $uidBind : null);
+    $upC = $db->prepare('UPDATE wa_conversations
+        SET unread_count = 0,
+            assigned_user_id = ?,
+            last_outbound_at = ?,
+            last_message_at  = ?,
+            last_message_preview = ?,
+            last_sender_type = ?,
+            modified_date = NOW()
+        WHERE id = ?');
+    $upC->bind_param('issssi', $assignId, $nowStr, $nowStr, $preview, $senderType, $convId);
+    $upC->execute();
+    $upC->close();
+
+    return ['ok' => true, 'message_id' => $msgId, 'wa_message_id' => $wamidSet];
+}
+
+/**
+ * Kirim pesan berdasarkan nomor HP (dipakai `includes/wa.php` untuk notifikasi booking/tiket).
+ * Otomatis mencatat percakapan ke Inbox Omnichannel.
+ */
+function wa_omni_send_by_phone(int $companyId, string $phone, string $body, ?string $sessionKey = null, array $opts = []): array
+{
+    wa_omni_ensure_schema();
+    $phone62 = wa_phone_normalize($phone);
+    if ($phone62 === '') {
+        return ['ok' => false, 'error' => 'Nomor tujuan tidak valid'];
+    }
+    $db = db();
+
+    if ($sessionKey !== null && $sessionKey !== '') {
+        $st = $db->prepare('SELECT * FROM wa_sessions WHERE company_id = ? AND session_key = ? AND is_active = 1 LIMIT 1');
+        $st->bind_param('is', $companyId, $sessionKey);
+    } else {
+        // Prioritaskan session connected tipe cs_hq / cs_branch
+        $st = $db->prepare("SELECT * FROM wa_sessions
+            WHERE company_id = ? AND is_active = 1 AND session_type <> 'bot_hermes'
+            ORDER BY (status = 'connected') DESC, FIELD(session_type, 'cs_hq', 'cs_branch'), id ASC LIMIT 1");
+        $st->bind_param('i', $companyId);
+    }
+    $st->execute();
+    $sess = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$sess) {
+        return ['ok' => false, 'error' => 'Belum ada session WA aktif untuk perusahaan #' . $companyId];
+    }
+
+    $sid       = (int) $sess['id'];
+    $remoteJid = $phone62 . '@s.whatsapp.net';
+    $stC = $db->prepare('SELECT id FROM wa_conversations WHERE session_id = ? AND (remote_jid = ? OR phone = ?) LIMIT 1');
+    $stC->bind_param('iss', $sid, $remoteJid, $phone62);
+    $stC->execute();
+    $convId = (int) ($stC->get_result()->fetch_column() ?: 0);
+    $stC->close();
+
+    if ($convId <= 0) {
+        $paxId = wa_omni_match_passenger($companyId, $phone62);
+        $cname = $phone62;
+        if ($paxId) {
+            $pSt = $db->prepare('SELECT name FROM passengers WHERE id = ? LIMIT 1');
+            $pSt->bind_param('i', $paxId);
+            $pSt->execute();
+            $pName = trim((string) ($pSt->get_result()->fetch_column() ?: ''));
+            $pSt->close();
+            if ($pName !== '') {
+                $cname = $pName;
+            }
+        }
+        $insC = $db->prepare('INSERT INTO wa_conversations
+            (company_id, session_id, remote_jid, is_group, phone, contact_name, passenger_id, status, unread_count)
+            VALUES (?, ?, ?, 0, ?, ?, ?, \'open\', 0)');
+        $insC->bind_param('iisssi', $companyId, $sid, $remoteJid, $phone62, $cname, $paxId);
+        $insC->execute();
+        $convId = (int) $db->insert_id;
+        $insC->close();
+    }
+
+    return wa_omni_send_message($convId, $_SESSION['user_id'] ?? null, $body, array_merge([
+        'sender_type' => 'system',
+        'sender_name' => 'Notifikasi Sistem',
+    ], $opts));
+}
+
+/**
+ * Ambil konteks CRM VSudoTrans (data penumpang + 8 booking terakhir + link E-Tiket/QRIS + info sopir)
+ * untuk ditampilkan pada kolom kanan Inbox Omnichannel.
+ */
+function wa_omni_crm_context(int $convId, int $companyId): array
+{
+    $db = db();
+    $st = $db->prepare('SELECT * FROM wa_conversations WHERE id = ? AND company_id = ? LIMIT 1');
+    $st->bind_param('ii', $convId, $companyId);
+    $st->execute();
+    $conv = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$conv) {
+        return ['is_group' => 0, 'passenger' => null, 'bookings' => []];
+    }
+
+    if ((int) $conv['is_group'] === 1) {
+        return ['is_group' => 1, 'passenger' => null, 'bookings' => []];
+    }
+
+    $paxId = $conv['passenger_id'] ? (int) $conv['passenger_id'] : null;
+    if ($paxId === null && !empty($conv['phone'])) {
+        $paxId = wa_omni_match_passenger($companyId, (string) $conv['phone']);
+        if ($paxId !== null) {
+            $u = $db->prepare('UPDATE wa_conversations SET passenger_id = ? WHERE id = ?');
+            $u->bind_param('ii', $paxId, $convId);
+            $u->execute();
+            $u->close();
+        }
+    }
+
+    if ($paxId === null) {
+        return ['is_group' => 0, 'passenger' => null, 'bookings' => []];
+    }
+
+    $pSt = $db->prepare('SELECT id, code, name, phone_number, email, note FROM passengers WHERE id = ? AND company_id = ? LIMIT 1');
+    $pSt->bind_param('ii', $paxId, $companyId);
+    $pSt->execute();
+    $pax = $pSt->get_result()->fetch_assoc();
+    $pSt->close();
+    if (!$pax) {
+        return ['is_group' => 0, 'passenger' => null, 'bookings' => []];
+    }
+
+    $cSt = $db->prepare('SELECT code FROM companies WHERE id = ? LIMIT 1');
+    $cSt->bind_param('i', $companyId);
+    $cSt->execute();
+    $compCode = (string) ($cSt->get_result()->fetch_column() ?: '');
+    $cSt->close();
+
+    $sql = "SELECT * FROM (
+        SELECT 'travel' AS btype, b.id, b.document_number, b.date AS sort_date, b.date, NULL AS end_date, b.time,
+               b.total_price, b.total_payment,
+               COALESCE((SELECT bsh.to_status FROM booking_status_history bsh
+                          WHERE bsh.booking_type = 'travel' AND bsh.booking_id = b.id
+                          ORDER BY bsh.id DESC LIMIT 1), 'draft') AS current_status,
+               d1.name AS asal, d2.name AS tujuan,
+               v.vehicle_number,
+               (SELECT e.name FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
+                 WHERE ta.booking_type = 'travel' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name
+          FROM travel_ticket_bookings b
+          LEFT JOIN districts d1 ON d1.id = b.pickup_point_district_id
+          LEFT JOIN districts d2 ON d2.id = b.delivery_point_district_id
+          LEFT JOIN vehicles v ON v.id = b.vehicle_id
+         WHERE b.company_id = ?
+           AND (b.passenger_id = ? OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_type = 'travel' AND bp.booking_id = b.id AND bp.passenger_id = ?))
+        UNION ALL
+        SELECT 'rental' AS btype, b.id, b.document_number, b.start_date AS sort_date, b.start_date AS date, b.end_date, b.time,
+               b.total_price, b.total_payment,
+               COALESCE((SELECT bsh.to_status FROM booking_status_history bsh
+                          WHERE bsh.booking_type = 'rental' AND bsh.booking_id = b.id
+                          ORDER BY bsh.id DESC LIMIT 1), 'draft') AS current_status,
+               d1.name AS asal, d2.name AS tujuan,
+               v.vehicle_number,
+               (SELECT e.name FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
+                 WHERE ta.booking_type = 'rental' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name
+          FROM rental_car_bookings b
+          LEFT JOIN districts d1 ON d1.id = b.pickup_point_district_id
+          LEFT JOIN districts d2 ON d2.id = b.delivery_point_district_id
+          LEFT JOIN vehicles v ON v.id = b.vehicle_id
+         WHERE b.company_id = ?
+           AND (b.passenger_id = ? OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_type = 'rental' AND bp.booking_id = b.id AND bp.passenger_id = ?))
+    ) u
+    ORDER BY sort_date DESC, id DESC
+    LIMIT 8";
+
+    $bSt = $db->prepare($sql);
+    $bSt->bind_param('iiiiii', $companyId, $paxId, $paxId, $companyId, $paxId, $paxId);
+    $bSt->execute();
+    $rawBookings = $bSt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $bSt->close();
+
+    $bookings = [];
+    foreach ($rawBookings as $rb) {
+        $doc   = (string) $rb['document_number'];
+        $btype = (string) $rb['btype'];
+        $bid   = (int) $rb['id'];
+        $price = (float) $rb['total_price'];
+        $paid  = (float) $rb['total_payment'];
+        $rem   = max(0.0, $price - $paid);
+        $verUrl = APP_URL . '/verifikasi.php?no=' . rawurlencode($doc) . ($compCode !== '' ? ('&company=' . rawurlencode($compCode)) : '');
+        $qrisUrl = ($rem > 0.01 && ($rb['current_status'] ?? '') !== 'cancelled')
+            ? (APP_URL . '/pages/finance/invoices/gateway_pay.php?no=' . rawurlencode($doc))
+            : '';
+        $detUrl = APP_URL . '/pages/' . ($btype === 'rental' ? 'rental' : 'travel') . '/bookings/detail.php?id=' . $bid;
+
+        $tglLbl = !empty($rb['end_date']) && $rb['end_date'] !== $rb['date']
+            ? (tanggal_indo((string) $rb['date']) . ' s/d ' . tanggal_indo((string) $rb['end_date']))
+            : tanggal_indo((string) $rb['date']);
+        $jamLbl = !empty($rb['time']) ? substr((string) $rb['time'], 0, 5) : '-';
+        $routeLbl = trim((string) ($rb['asal'] ?? '-') . ' -> ' . (string) ($rb['tujuan'] ?? '-'));
+
+        $tplTicket = "*E-Tiket VSudoTrans ({$doc})*\n"
+            . "Nama: {$pax['name']}\n"
+            . "Rute: {$routeLbl}\n"
+            . "Jadwal: {$tglLbl} pukul {$jamLbl} WIB\n"
+            . "Status Pembayaran: " . ($rem <= 0.01 ? 'Lunas' : ('Kurang ' . rupiah($rem))) . "\n"
+            . "Cek E-Tiket: {$verUrl}";
+
+        $tplBill = "*Tagihan Booking {$doc}*\n"
+            . "Total: " . rupiah($price) . "\n"
+            . "Terbayar: " . rupiah($paid) . "\n"
+            . "Sisa Tagihan: *" . rupiah($rem) . "*\n"
+            . ($qrisUrl !== '' ? "Bayar via QRIS: {$qrisUrl}" : "Status: Lunas");
+
+        $tplDriver = "*Info Penjemputan ({$doc})*\n"
+            . "Rute: {$routeLbl}\n"
+            . "Jadwal: {$tglLbl} pukul {$jamLbl} WIB\n"
+            . "Armada: " . ($rb['vehicle_number'] ?: 'Menunggu konfirmasi') . "\n"
+            . "Sopir: " . ($rb['driver_name'] ?: 'Menunggu penugasan');
+
+        $bookings[] = [
+            'id'              => $bid,
+            'type'            => $btype,
+            'document_number' => $doc,
+            'date_label'      => $tglLbl,
+            'time_label'      => $jamLbl,
+            'route'           => $routeLbl,
+            'total_price'     => $price,
+            'total_payment'   => $paid,
+            'remaining'       => $rem,
+            'status'          => (string) ($rb['current_status'] ?? 'draft'),
+            'vehicle_number'  => (string) ($rb['vehicle_number'] ?? ''),
+            'driver_name'     => (string) ($rb['driver_name'] ?? ''),
+            'detail_url'      => $detUrl,
+            'verifikasi_url'  => $verUrl,
+            'qris_url'        => $qrisUrl,
+            'tpl_ticket'      => $tplTicket,
+            'tpl_bill'        => $tplBill,
+            'tpl_driver'      => $tplDriver,
+        ];
+    }
+
+    return [
+        'is_group'  => 0,
+        'passenger' => $pax,
+        'bookings'  => $bookings,
+    ];
+}
+
+/**
+ * Laporan SLA & Performa CS (Fase 2).
+ *
+ * @return array{summary:array<string,mixed>, sessions:array<int,array<string,mixed>>, agents:array<int,array<string,mixed>>}
+ */
+function wa_omni_sla_report(int $companyId, string $fromYmd, string $toYmd, array $sessionIds = []): array
+{
+    wa_omni_ensure_schema();
+    $db = db();
+    $fromDt = $fromYmd . ' 00:00:00';
+    $toDt   = date('Y-m-d', strtotime($toYmd . ' +1 day')) . ' 00:00:00';
+
+    $sessFilter = '';
+    $sTypes = 'iss';
+    $sParams = [$companyId, $fromDt, $toDt];
+    if ($sessionIds) {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $sessionIds), static fn($v) => $v > 0)));
+        if ($ids) {
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $sessFilter = " AND m.session_id IN ({$ph})";
+            $sTypes .= str_repeat('i', count($ids));
+            $sParams = array_merge($sParams, $ids);
+        }
+    }
+
+    // Ringkasan global pesan & response time
+    $sqlSum = "SELECT
+        COUNT(CASE WHEN m.direction = 'in' THEN 1 END) AS msg_in,
+        COUNT(CASE WHEN m.direction = 'out' AND m.msg_type <> 'note' THEN 1 END) AS msg_out,
+        COUNT(CASE WHEN m.sender_type = 'agent' AND m.msg_type <> 'note' THEN 1 END) AS msg_agent,
+        COUNT(CASE WHEN m.sender_type = 'bot_hermes' THEN 1 END) AS msg_bot,
+        COUNT(CASE WHEN m.sender_type = 'phone_device' THEN 1 END) AS msg_phone,
+        COUNT(CASE WHEN m.first_response_sec IS NOT NULL THEN 1 END) AS resp_count,
+        COUNT(CASE WHEN m.first_response_sec IS NOT NULL AND m.first_response_sec <= 300 THEN 1 END) AS resp_sla_ok,
+        ROUND(AVG(m.first_response_sec), 1) AS avg_resp_sec,
+        COUNT(DISTINCT m.conversation_id) AS active_convs
+      FROM wa_messages m
+      WHERE m.company_id = ? AND m.wa_timestamp >= ? AND m.wa_timestamp < ? {$sessFilter}";
+    $st = $db->prepare($sqlSum);
+    $st->bind_param($sTypes, ...$sParams);
+    $st->execute();
+    $sum = $st->get_result()->fetch_assoc() ?: [];
+    $st->close();
+
+    $respCnt = (int) ($sum['resp_count'] ?? 0);
+    $slaOk   = (int) ($sum['resp_sla_ok'] ?? 0);
+    $sum['sla_pct'] = $respCnt > 0 ? round(($slaOk / $respCnt) * 100, 1) : 100.0;
+
+    // Breakdown per Session (4 nomor)
+    $sqlSess = "SELECT ws.id, ws.label, ws.session_type, ws.phone_number, ws.status,
+        COUNT(CASE WHEN m.direction = 'in' THEN 1 END) AS msg_in,
+        COUNT(CASE WHEN m.direction = 'out' AND m.msg_type <> 'note' THEN 1 END) AS msg_out,
+        COUNT(CASE WHEN m.sender_type = 'agent' AND m.msg_type <> 'note' THEN 1 END) AS msg_agent,
+        COUNT(CASE WHEN m.sender_type = 'bot_hermes' THEN 1 END) AS msg_bot,
+        COUNT(CASE WHEN m.sender_type = 'phone_device' THEN 1 END) AS msg_phone,
+        COUNT(CASE WHEN m.first_response_sec IS NOT NULL THEN 1 END) AS resp_count,
+        COUNT(CASE WHEN m.first_response_sec IS NOT NULL AND m.first_response_sec <= 300 THEN 1 END) AS resp_sla_ok,
+        ROUND(AVG(m.first_response_sec), 1) AS avg_resp_sec
+      FROM wa_sessions ws
+      LEFT JOIN wa_messages m
+        ON m.session_id = ws.id AND m.wa_timestamp >= ? AND m.wa_timestamp < ?
+      WHERE ws.company_id = ?
+      GROUP BY ws.id, ws.label, ws.session_type, ws.phone_number, ws.status
+      ORDER BY FIELD(ws.session_type, 'cs_hq', 'cs_branch', 'bot_hermes'), ws.id ASC";
+    $stS = $db->prepare($sqlSess);
+    $stS->bind_param('ssi', $fromDt, $toDt, $companyId);
+    $stS->execute();
+    $sessRows = $stS->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stS->close();
+    foreach ($sessRows as &$sr) {
+        $rc = (int) ($sr['resp_count'] ?? 0);
+        $ok = (int) ($sr['resp_sla_ok'] ?? 0);
+        $sr['sla_pct'] = $rc > 0 ? round(($ok / $rc) * 100, 1) : null;
+    }
+    unset($sr);
+
+    // Breakdown per Agent CS (termasuk membalas di nomor cabang lain / backup)
+    $sqlAg = "SELECT u.id AS user_id, u.full_name, u.username,
+        COUNT(*) AS total_replies,
+        COUNT(DISTINCT m.conversation_id) AS convs_handled,
+        COUNT(DISTINCT m.session_id) AS sessions_handled,
+        COUNT(CASE WHEN ws.session_type = 'cs_branch' THEN 1 END) AS branch_replies,
+        COUNT(CASE WHEN m.first_response_sec IS NOT NULL THEN 1 END) AS resp_count,
+        COUNT(CASE WHEN m.first_response_sec IS NOT NULL AND m.first_response_sec <= 300 THEN 1 END) AS resp_sla_ok,
+        ROUND(AVG(m.first_response_sec), 1) AS avg_resp_sec
+      FROM wa_messages m
+      JOIN users u ON u.id = m.sender_user_id
+      JOIN wa_sessions ws ON ws.id = m.session_id
+      WHERE m.company_id = ? AND m.wa_timestamp >= ? AND m.wa_timestamp < ?
+        AND m.direction = 'out' AND m.sender_type = 'agent' AND m.msg_type <> 'note' {$sessFilter}
+      GROUP BY u.id, u.full_name, u.username
+      ORDER BY total_replies DESC, u.full_name ASC";
+    $stA = $db->prepare($sqlAg);
+    $stA->bind_param($sTypes, ...$sParams);
+    $stA->execute();
+    $agRows = $stA->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stA->close();
+    foreach ($agRows as &$ar) {
+        $rc = (int) ($ar['resp_count'] ?? 0);
+        $ok = (int) ($ar['resp_sla_ok'] ?? 0);
+        $ar['sla_pct'] = $rc > 0 ? round(($ok / $rc) * 100, 1) : null;
+    }
+    unset($ar);
+
+    return [
+        'summary'  => $sum,
+        'sessions' => $sessRows,
+        'agents'   => $agRows,
+    ];
+}

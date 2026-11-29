@@ -1,0 +1,861 @@
+<?php
+/**
+ * Inbox Omnichannel WhatsApp Web (Multi-Nomor 3 Kolom + CRM + AI Extract + WS/Delta Polling).
+ */
+require_once __DIR__ . '/../../config/config.php';
+require_permission('wa.view');
+require_once __DIR__ . '/../../includes/wa_omni.php';
+
+wa_omni_ensure_schema();
+$uid = (int) ($_SESSION['user_id'] ?? 0);
+$cid = active_company_id();
+$allowedSessions = wa_omni_user_sessions($uid, $cid, true);
+$canManage = can('wa.manage');
+$canReplyGlobal = can('wa.reply');
+$canTravelForm = can('travel.manage');
+$canRentalForm = can('rental.manage');
+
+$active = 'wa_inbox';
+$title  = 'Inbox WhatsApp Omnichannel';
+require __DIR__ . '/../../includes/header.php';
+?>
+<style>
+.wa-omni-wrap { display: flex; flex-direction: column; height: calc(100vh - 64px); min-height: 540px; }
+.wa-omni-grid { flex: 1 1 auto; display: flex; min-height: 0; border: 1px solid var(--bs-border-color); border-radius: .5rem; overflow: hidden; background: var(--bs-body-bg); }
+.wa-col-list { width: 325px; min-width: 280px; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); }
+.wa-col-chat { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; background: var(--bs-tertiary-bg); position: relative; }
+.wa-col-crm  { width: 315px; min-width: 270px; border-left: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); overflow-y: auto; }
+.wa-list-scroll { flex: 1 1 auto; overflow-y: auto; }
+.wa-chat-scroll { flex: 1 1 auto; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .45rem; }
+.wa-conv-item { cursor: pointer; border-bottom: 1px solid var(--bs-border-color-translucent); padding: .6rem .75rem; transition: background .12s; }
+.wa-conv-item:hover { background: var(--bs-tertiary-bg); }
+.wa-conv-item.active { background: rgba(13, 110, 253, .10); border-left: 3px solid var(--bs-primary); }
+.wa-bubble-row { display: flex; flex-direction: column; max-width: 78%; }
+.wa-bubble-row.in  { align-self: flex-start; }
+.wa-bubble-row.out { align-self: flex-end; align-items: flex-end; }
+.wa-bubble-row.note { align-self: center; max-width: 88%; }
+.wa-bubble { padding: .48rem .72rem; border-radius: .65rem; font-size: .87rem; line-height: 1.42; word-break: break-word; white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0,0,0,.05); position: relative; }
+.wa-bubble.in   { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color-translucent); border-top-left-radius: .15rem; }
+.wa-bubble.out  { background: #d9fdd3; color: #111b21; border-top-right-radius: .15rem; }
+.wa-bubble.note { background: #fff3cd; color: #664d03; border: 1px dashed #ffc107; }
+[data-bs-theme="dark"] .wa-bubble.out  { background: #005c4b; color: #e9edef; }
+[data-bs-theme="dark"] .wa-bubble.note { background: #332701; color: #ffda6a; border-color: #997404; }
+.wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .25rem .45rem; margin-bottom: .35rem; font-size: .76rem; background: rgba(0,0,0,.05); border-radius: .25rem; }
+.wa-quick-pop { position: absolute; bottom: 100%; left: .75rem; right: .75rem; max-height: 220px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .5rem; box-shadow: 0 6px 24px rgba(0,0,0,.15); z-index: 30; }
+.wa-composer-note { background: rgba(255, 193, 7, .14) !important; }
+@media (max-width: 1199.98px) {
+  .wa-col-crm { position: fixed; right: 0; top: 56px; bottom: 0; z-index: 1040; display: none; box-shadow: -4px 0 20px rgba(0,0,0,.18); }
+  .wa-col-crm.show-mobile { display: flex; }
+}
+@media (max-width: 767.98px) {
+  .wa-col-list { width: 100%; }
+  .wa-col-chat { display: none; width: 100%; }
+  .wa-omni-grid.mobile-chat-open .wa-col-list { display: none; }
+  .wa-omni-grid.mobile-chat-open .wa-col-chat { display: flex; }
+}
+</style>
+
+<main class="p-2 p-lg-3 w-100 flex-grow-1 wa-omni-wrap">
+    <!-- Top Owner Status & SLA Strip -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 px-1">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h5 class="fw-bold mb-0"><i class="bi bi-whatsapp text-success me-2"></i>Inbox Omnichannel</h5>
+            <span class="badge bg-body-secondary text-body-secondary border small" id="waRtModeBadge">Polling 2.5d</span>
+            <div class="d-flex flex-wrap align-items-center gap-1" id="waSessionStrip">
+                <?php if (!$allowedSessions): ?>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border">Belum ada nomor WA yang dapat diakses</span>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a href="<?= e(APP_URL) ?>/pages/wa/sla.php" class="btn btn-sm btn-outline-secondary py-1"><i class="bi bi-graph-up me-1"></i>SLA CS</a>
+            <?php if ($canManage): ?>
+                <a href="<?= e(APP_URL) ?>/pages/wa/sessions.php" class="btn btn-sm btn-outline-primary py-1"><i class="bi bi-qr-code me-1"></i>Perangkat &amp; Akses</a>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <?php if (!$allowedSessions): ?>
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle me-1"></i>
+            Belum ada nomor WhatsApp aktif untuk akun Anda.
+            <?php if ($canManage): ?>
+                Silakan buka <a href="<?= e(APP_URL) ?>/pages/wa/sessions.php" class="fw-semibold">Perangkat &amp; Akses WA</a> untuk membuat/menautkan 4 nomor WhatsApp (Pusat, Cabang, Bot Hermes).
+            <?php else: ?>
+                Hubungi Owner / Admin Pusat untuk mencentang akses nomor WhatsApp Anda.
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <div class="wa-omni-grid" id="waOmniGrid">
+        <!-- KOLOM 1: DAFTAR PERCAKAPAN -->
+        <div class="wa-col-list">
+            <div class="p-2 border-bottom">
+                <div class="d-flex flex-wrap gap-1 mb-2" id="waChannelTabs">
+                    <button type="button" class="btn btn-sm btn-primary py-0 px-2 wa-sess-tab active" data-sid="0">Semua</button>
+                </div>
+                <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control" id="waSearchInput" placeholder="Cari nama, nomor, isi chat...">
+                </div>
+                <div class="d-flex gap-1 align-items-center">
+                    <select class="form-select form-select-sm" id="waFilterSelect">
+                        <option value="all">Semua Chat</option>
+                        <option value="sla_overdue">Belum Dibalas (&gt; 5 mnt)</option>
+                        <option value="unread">Belum Dibaca</option>
+                        <option value="mine">Milik Saya</option>
+                        <option value="unassigned">Belum Di-assign</option>
+                        <option value="group">Grup WhatsApp</option>
+                        <option value="resolved">Sudah Selesai</option>
+                    </select>
+                </div>
+            </div>
+            <div class="wa-list-scroll" id="waConvList">
+                <div class="text-center text-muted small py-5">Memuat percakapan...</div>
+            </div>
+        </div>
+
+        <!-- KOLOM 2: RUANG CHAT -->
+        <div class="wa-col-chat">
+            <!-- Header Chat -->
+            <div class="p-2 px-3 bg-body border-bottom d-flex align-items-center justify-content-between gap-2 d-none" id="waChatHeader">
+                <div class="d-flex align-items-center gap-2 min-width-0">
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-md-none" id="waBackMobile"><i class="bi bi-arrow-left"></i></button>
+                    <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width:36px;height:36px" id="waHdrAvatar">WA</div>
+                    <div class="min-width-0">
+                        <div class="fw-bold text-truncate d-flex align-items-center gap-2" style="font-size:.95rem">
+                            <span id="waHdrName">-</span>
+                            <span class="badge bg-secondary-subtle text-secondary border" style="font-size:.68rem" id="waHdrSess"></span>
+                        </div>
+                        <div class="text-muted small text-truncate" id="waHdrSub">-</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <select class="form-select form-select-sm d-none d-sm-block" id="waAssignSelect" style="max-width:165px" title="Assign ke CS">
+                        <option value="0">— Belum Assign —</option>
+                    </select>
+                    <button type="button" class="btn btn-sm btn-outline-success" id="waResolveBtn" title="Tandai Selesai">
+                        <i class="bi bi-check2-circle me-1"></i><span>Selesai</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary d-xl-none" id="waToggleCrmBtn" title="Panel Penumpang & Booking">
+                        <i class="bi bi-person-lines-fill"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pola B Notice (khusus Bot Hermes) -->
+            <div class="alert alert-info py-1 px-3 mb-0 rounded-0 border-0 border-bottom small d-none" id="waHermesNotice">
+                <i class="bi bi-robot me-1"></i>
+                <strong>Pola B (Mirror Hermes):</strong> Bot Hermes tetap menjawab otomatis di nomor ini. Anda dapat memantau penuh dan ikut membalas bila dibutuhkan.
+            </div>
+
+            <!-- Empty State -->
+            <div class="m-auto text-center text-muted p-4" id="waEmptyState">
+                <i class="bi bi-chat-square-dots fs-1 d-block mb-2 opacity-50"></i>
+                <div class="fw-semibold">Pilih percakapan di sebelah kiri</div>
+                <div class="small">Semua pesan dari 4 nomor WhatsApp (Pusat, Cabang, &amp; Bot Hermes) terpusat di sini.</div>
+            </div>
+
+            <!-- Messages Stream -->
+            <div class="wa-chat-scroll d-none" id="waMsgScroll">
+                <div class="text-center mb-2 d-none" id="waLoadOlderWrap">
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-3" id="waLoadOlderBtn">Muat pesan sebelumnya</button>
+                </div>
+                <div id="waMsgContainer" class="d-flex flex-column gap-2"></div>
+            </div>
+
+            <!-- Composer Footer -->
+            <div class="bg-body border-top p-2 position-relative d-none" id="waComposerWrap">
+                <div class="wa-quick-pop d-none" id="waQuickPop"></div>
+                <div class="d-flex align-items-center justify-content-between bg-body-tertiary border rounded px-2 py-1 mb-2 small d-none" id="waQuoteBar">
+                    <div class="text-truncate"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
+                    <button type="button" class="btn-close btn-sm" id="waQuoteClear"></button>
+                </div>
+                <div class="d-flex align-items-center gap-2 mb-1 small d-none" id="waFileChip">
+                    <span class="badge bg-primary-subtle text-primary-emphasis border"><i class="bi bi-paperclip me-1"></i><span id="waFileName"></span></span>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" id="waFileClear">Batal</button>
+                </div>
+                <div id="waReadonlyWarn" class="alert alert-secondary py-1 px-2 small mb-0 d-none">
+                    <i class="bi bi-eye me-1"></i>Akses Anda pada nomor ini adalah <strong>Pantau Saja (Read-only)</strong>.
+                </div>
+                <form id="waSendForm" class="d-flex align-items-end gap-2">
+                    <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-warning text-dark" id="waNoteToggleBtn" title="Mode Catatan Internal (tidak terkirim ke WA customer)">
+                        <i class="bi bi-sticky"></i>
+                    </button>
+                    <textarea class="form-control form-control-sm" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut... (Enter kirim, Shift+Enter baris baru)" style="resize:none;max-height:110px"></textarea>
+                    <button type="submit" class="btn btn-sm btn-success px-3" id="waSendBtn"><i class="bi bi-send-fill"></i></button>
+                </form>
+            </div>
+        </div>
+
+        <!-- KOLOM 3: PANEL CRM VSUDOTRANS & AI EXTRACT -->
+        <div class="wa-col-crm p-3" id="waCrmPanel">
+            <div class="d-flex justify-content-between align-items-center mb-2 d-xl-none">
+                <strong class="small">Info Penumpang &amp; Booking</strong>
+                <button type="button" class="btn-close btn-sm" id="waCloseCrmMobile"></button>
+            </div>
+            <div id="waCrmBody" class="small text-muted">
+                Pilih percakapan untuk melihat profil penumpang &amp; histori booking VSudoTrans.
+            </div>
+        </div>
+    </div>
+</main>
+<?php require __DIR__ . '/../../includes/footer.php'; ?>
+<script>
+(function () {
+  var APP = <?= json_encode(APP_URL) ?>;
+  var CSRF = <?= json_encode(csrf_token()) ?>;
+  var CAN_REPLY_GLOBAL = <?= json_encode($canReplyGlobal) ?>;
+  var CAN_TRAVEL_FORM = <?= json_encode($canTravelForm) ?>;
+  var CAN_RENTAL_FORM = <?= json_encode($canRentalForm) ?>;
+  var POLL_URL = APP + '/api/wa/poll.php';
+  var SEND_URL = APP + '/api/wa/send.php';
+  var ACT_URL  = APP + '/api/wa/action.php';
+  var AI_URL   = APP + '/api/wa/ai_extract.php';
+  var WS_TOK_URL = APP + '/api/wa/ws_token.php';
+
+  var state = {
+    sessionId: 0,
+    filter: 'all',
+    q: '',
+    convId: 0,
+    activeConv: null,
+    lastMsgId: 0,
+    firstMsgId: 0,
+    hasOlder: false,
+    sessions: [],
+    quickReplies: [],
+    agents: [],
+    isNoteMode: false,
+    quotedWamid: '',
+    isSending: false,
+    pollTimer: null,
+    ws: null,
+    wsConnected: false
+  };
+
+  var elGrid = document.getElementById('waOmniGrid');
+  var elStrip = document.getElementById('waSessionStrip');
+  var elTabs = document.getElementById('waChannelTabs');
+  var elConvList = document.getElementById('waConvList');
+  var elChatHdr = document.getElementById('waChatHeader');
+  var elHermesNotice = document.getElementById('waHermesNotice');
+  var elEmpty = document.getElementById('waEmptyState');
+  var elMsgScroll = document.getElementById('waMsgScroll');
+  var elMsgContainer = document.getElementById('waMsgContainer');
+  var elLoadOlderWrap = document.getElementById('waLoadOlderWrap');
+  var elCompWrap = document.getElementById('waComposerWrap');
+  var elSendForm = document.getElementById('waSendForm');
+  var elReadonlyWarn = document.getElementById('waReadonlyWarn');
+  var elMsgInput = document.getElementById('waMsgInput');
+  var elFileInput = document.getElementById('waFileInput');
+  var elFileChip = document.getElementById('waFileChip');
+  var elFileName = document.getElementById('waFileName');
+  var elQuoteBar = document.getElementById('waQuoteBar');
+  var elQuoteText = document.getElementById('waQuoteText');
+  var elQuickPop = document.getElementById('waQuickPop');
+  var elCrmBody = document.getElementById('waCrmBody');
+  var elCrmPanel = document.getElementById('waCrmPanel');
+  var elAssignSel = document.getElementById('waAssignSelect');
+  var elResolveBtn = document.getElementById('waResolveBtn');
+  var elRtBadge = document.getElementById('waRtModeBadge');
+
+  function esc(s) {
+    var d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+  }
+
+  function fmtTime(dtStr) {
+    if (!dtStr) return '';
+    var p = String(dtStr).split(' ');
+    if (p.length < 2) return dtStr;
+    return p[1].slice(0, 5);
+  }
+
+  function statusDotClass(st) {
+    if (st === 'connected') return 'bg-success';
+    if (st === 'qr' || st === 'connecting') return 'bg-warning';
+    return 'bg-danger';
+  }
+
+  function postAction(payload) {
+    payload.csrf_token = CSRF;
+    return fetch(ACT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); });
+  }
+
+  function renderSessionsUI() {
+    var stripHtml = '';
+    var tabHtml = '<button type="button" class="btn btn-sm ' + (state.sessionId === 0 ? 'btn-primary active' : 'btn-outline-secondary') + ' py-0 px-2 wa-sess-tab" data-sid="0">Semua</button>';
+    var totalSla = 0;
+
+    state.sessions.forEach(function (s) {
+      var sid = Number(s.id);
+      var sla = Number(s.sla_overdue || 0);
+      var unr = Number(s.unread_total || 0);
+      totalSla += sla;
+      stripHtml += '<span class="badge bg-body border text-body d-inline-flex align-items-center gap-1">'
+        + '<span class="rounded-circle d-inline-block ' + statusDotClass(s.status) + '" style="width:8px;height:8px"></span>'
+        + esc(s.label)
+        + (unr > 0 ? '<span class="badge text-bg-primary ms-1">' + unr + '</span>' : '')
+        + (sla > 0 ? '<span class="badge text-bg-danger ms-1" title="Belum dibalas >5 menit">' + sla + '&gt;5m</span>' : '')
+        + '</span>';
+
+      var activeCls = state.sessionId === sid ? 'btn-primary active' : 'btn-outline-secondary';
+      tabHtml += '<button type="button" class="btn btn-sm ' + activeCls + ' py-0 px-2 wa-sess-tab" data-sid="' + sid + '">'
+        + esc(s.label)
+        + (unr > 0 ? ' <span class="badge text-bg-light text-dark">' + unr + '</span>' : '')
+        + (sla > 0 ? ' <span class="badge text-bg-danger">' + sla + '</span>' : '')
+        + '</button>';
+    });
+
+    if (state.sessions.length) {
+      elStrip.innerHTML = stripHtml;
+      elTabs.innerHTML = tabHtml;
+    }
+
+    var slaOpt = document.querySelector('#waFilterSelect option[value="sla_overdue"]');
+    if (slaOpt) {
+      slaOpt.textContent = totalSla > 0 ? ('Belum Dibalas > 5 mnt (' + totalSla + ')') : 'Belum Dibalas (> 5 mnt)';
+    }
+
+    document.querySelectorAll('.wa-sess-tab').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.sessionId = Number(btn.getAttribute('data-sid'));
+        renderSessionsUI();
+        pollNow(false);
+      });
+    });
+  }
+
+  function renderConversations(convs) {
+    if (!convs.length) {
+      elConvList.innerHTML = '<div class="text-center text-muted small py-5">Tidak ada percakapan cocok.</div>';
+      return;
+    }
+    var html = '';
+    convs.forEach(function (c) {
+      var isAct = Number(c.id) === state.convId;
+      var iconBadge = c.is_group ? '<i class="bi bi-people-fill text-primary me-1" title="Grup WA"></i>' : '';
+      var botIcon = c.session_type === 'bot_hermes' ? '<i class="bi bi-robot text-info me-1" title="Nomor Hermes"></i>' : '';
+      html += '<div class="wa-conv-item' + (isAct ? ' active' : '') + '" data-cid="' + c.id + '">'
+        + '<div class="d-flex justify-content-between align-items-start gap-1">'
+        + '<div class="fw-semibold text-truncate small">' + iconBadge + botIcon + esc(c.contact_name || c.phone) + '</div>'
+        + '<span class="text-muted flex-shrink-0" style="font-size:.7rem">' + esc(fmtTime(c.last_message_at)) + '</span>'
+        + '</div>'
+        + '<div class="d-flex justify-content-between align-items-center gap-1 mt-1">'
+        + '<div class="text-muted text-truncate" style="font-size:.77rem">' + esc(c.last_message_preview || '') + '</div>'
+        + '<div class="d-flex align-items-center gap-1 flex-shrink-0">'
+        + (c.sla_overdue ? '<span class="badge text-bg-danger" style="font-size:.65rem">' + c.wait_minutes + 'm</span>' : '')
+        + (c.unread_count > 0 ? '<span class="badge rounded-pill text-bg-success" style="font-size:.68rem">' + c.unread_count + '</span>' : '')
+        + '</div></div>'
+        + '<div class="d-flex justify-content-between align-items-center gap-1 mt-1" style="font-size:.68rem">'
+        + '<span class="text-muted text-truncate">' + esc(c.session_label) + (c.assigned_name ? (' · ' + esc(c.assigned_name)) : '') + '</span>'
+        + (c.viewing_name ? '<span class="badge bg-info-subtle text-info-emphasis">Dilihat: ' + esc(c.viewing_name) + '</span>' : '')
+        + '</div></div>';
+    });
+    elConvList.innerHTML = html;
+    elConvList.querySelectorAll('.wa-conv-item').forEach(function (row) {
+      row.addEventListener('click', function () {
+        selectConversation(Number(row.getAttribute('data-cid')));
+      });
+    });
+  }
+
+  function ackIcon(ack) {
+    if (ack === 'pending') return '<i class="bi bi-clock text-muted ms-1"></i>';
+    if (ack === 'sent') return '<i class="bi bi-check text-muted ms-1"></i>';
+    if (ack === 'delivered') return '<i class="bi bi-check-all text-muted ms-1"></i>';
+    if (ack === 'read') return '<i class="bi bi-check-all text-primary ms-1"></i>';
+    if (ack === 'failed') return '<i class="bi bi-exclamation-circle-fill text-danger ms-1" title="Gagal kirim"></i>';
+    return '';
+  }
+
+  function senderBadge(m) {
+    if (m.msg_type === 'note') {
+      return '<span class="badge text-bg-warning me-1">Catatan Internal · ' + esc(m.sender_name || 'CS') + '</span>';
+    }
+    if (m.direction !== 'out') return '';
+    if (m.sender_type === 'bot_hermes') return '<span class="badge bg-info-subtle text-info-emphasis border me-1">Bot Hermes</span>';
+    if (m.sender_type === 'phone_device') return '<span class="badge bg-secondary-subtle text-secondary border me-1">Via HP</span>';
+    if (m.sender_type === 'system') return '<span class="badge bg-primary-subtle text-primary-emphasis border me-1">Sistem</span>';
+    return '<span class="text-muted me-1">' + esc(m.sender_name || 'CS') + '</span>';
+  }
+
+  function renderBubbleHtml(m) {
+    var rowCls = m.msg_type === 'note' ? 'note' : (m.direction === 'out' ? 'out' : 'in');
+    var partHtml = '';
+    if (m.direction === 'in' && m.participant_name) {
+      partHtml = '<div class="fw-semibold text-primary mb-1" style="font-size:.73rem">' + esc(m.participant_name) + '</div>';
+    }
+    var quoteHtml = '';
+    if (m.quoted_body) {
+      quoteHtml = '<div class="wa-quote-box text-truncate">' + esc(m.quoted_body) + '</div>';
+    }
+    var mediaHtml = '';
+    if (m.media_url) {
+      if (m.msg_type === 'image' || m.msg_type === 'sticker') {
+        mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" target="_blank" rel="noopener"><img src="' + esc(m.media_url) + '" alt="Media" class="rounded img-fluid" style="max-height:240px"></a></div>';
+      } else if (m.msg_type === 'audio') {
+        mediaHtml = '<audio controls class="mb-1" style="max-width:250px"><source src="' + esc(m.media_url) + '"></audio>';
+      } else if (m.msg_type === 'video') {
+        mediaHtml = '<video controls class="mb-1 rounded" style="max-width:260px;max-height:220px"><source src="' + esc(m.media_url) + '"></video>';
+      } else {
+        mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="bi bi-file-earmark-arrow-down me-1"></i>' + esc(m.media_name || 'Unduh Dokumen') + '</a></div>';
+      }
+    }
+    var replyBtn = (m.wa_message_id && m.msg_type !== 'note')
+      ? '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted text-decoration-none wa-btn-quote" data-wamid="' + esc(m.wa_message_id) + '" data-qtxt="' + esc((m.body || '[' + m.msg_type + ']').slice(0, 80)) + '" title="Balas pesan ini"><i class="bi bi-reply"></i></button>'
+      : '';
+
+    return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '">'
+      + '<div class="wa-bubble ' + rowCls + '">'
+      + partHtml + quoteHtml + mediaHtml
+      + (m.body ? '<div>' + esc(m.body) + '</div>' : '')
+      + '<div class="d-flex justify-content-end align-items-center mt-1" style="font-size:.67rem;opacity:.8">'
+      + senderBadge(m)
+      + '<span>' + esc(fmtTime(m.wa_timestamp)) + '</span>'
+      + (m.direction === 'out' && m.msg_type !== 'note' ? ackIcon(m.ack_status) : '')
+      + replyBtn
+      + '</div>'
+      + (m.error_msg ? '<div class="text-danger small mt-1">' + esc(m.error_msg) + '</div>' : '')
+      + '</div></div>';
+  }
+
+  function attachQuoteHandlers(scopeEl) {
+    (scopeEl || elMsgContainer).querySelectorAll('.wa-btn-quote').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.quotedWamid = b.getAttribute('data-wamid') || '';
+        elQuoteText.textContent = b.getAttribute('data-qtxt') || 'Pesan';
+        elQuoteBar.classList.remove('d-none');
+        elMsgInput.focus();
+      });
+    });
+  }
+
+  function renderCrm(crm) {
+    if (!crm) return;
+    if (crm.is_group) {
+      elCrmBody.innerHTML = '<div class="alert alert-light border py-2 px-3 small">'
+        + '<i class="bi bi-people-fill text-primary me-1"></i><strong>Grup WhatsApp Kerja</strong>'
+        + '<div class="text-muted mt-1">Riwayat grup tampil terpusat di website bersama nama masing-masing pengirim.</div></div>';
+      return;
+    }
+
+    var aiBtns = '';
+    if (CAN_TRAVEL_FORM || CAN_RENTAL_FORM) {
+      aiBtns = '<div class="d-grid gap-1 mb-3">'
+        + (CAN_TRAVEL_FORM ? '<button type="button" class="btn btn-sm btn-outline-primary wa-ai-extract" data-type="travel"><i class="bi bi-stars me-1"></i>Ekstrak ke Booking Travel (AI)</button>' : '')
+        + (CAN_RENTAL_FORM ? '<button type="button" class="btn btn-sm btn-outline-secondary wa-ai-extract" data-type="rental"><i class="bi bi-stars me-1"></i>Ekstrak ke Booking Rental (AI)</button>' : '')
+        + '</div>';
+    }
+
+    var pax = crm.passenger;
+    var html = aiBtns;
+    if (!pax) {
+      html += '<div class="alert alert-warning py-2 px-2 small mb-2">'
+        + 'Nomor ini belum tertaut ke data Penumpang VSudoTrans.'
+        + '<div class="mt-2"><a href="' + esc(APP + '/pages/transport/passengers/form.php') + '" target="_blank" class="btn btn-sm btn-success py-0 px-2"><i class="bi bi-person-plus me-1"></i>Tambah Penumpang</a></div>'
+        + '</div>';
+    } else {
+      html += '<div class="card border mb-3"><div class="card-body p-2">'
+        + '<div class="fw-bold">' + esc(pax.name) + '</div>'
+        + '<div class="text-muted small">' + esc(pax.code || '') + ' · ' + esc(pax.phone_number || '') + '</div>'
+        + (pax.note ? '<div class="text-muted small mt-1">' + esc(pax.note) + '</div>' : '')
+        + '</div></div>';
+    }
+
+    var bks = crm.bookings || [];
+    html += '<div class="fw-semibold mb-2">Riwayat Booking (' + bks.length + ')</div>';
+    if (!bks.length) {
+      html += '<div class="text-muted small">Belum ada booking tercatat untuk kontak ini.</div>';
+    } else {
+      bks.forEach(function (b) {
+        var stBadge = b.status === 'cancelled' ? 'danger' : (b.status === 'done' ? 'success' : 'primary');
+        html += '<div class="card border mb-2"><div class="card-body p-2">'
+          + '<div class="d-flex justify-content-between align-items-center">'
+          + '<a href="' + esc(b.detail_url) + '" target="_blank" class="fw-bold text-decoration-none">' + esc(b.document_number) + '</a>'
+          + '<span class="badge text-bg-' + stBadge + '">' + esc(b.status) + '</span>'
+          + '</div>'
+          + '<div class="small text-muted">' + esc(b.date_label) + ' · ' + esc(b.time_label) + '</div>'
+          + '<div class="small">' + esc(b.route) + '</div>'
+          + '<div class="small mt-1">Tagihan: <strong>Rp ' + Number(b.total_price).toLocaleString('id-ID') + '</strong>'
+          + (b.remaining > 0.01 ? ' <span class="text-danger">(Sisa Rp ' + Number(b.remaining).toLocaleString('id-ID') + ')</span>' : ' <span class="text-success">(Lunas)</span>')
+          + '</div>'
+          + '<div class="d-flex flex-wrap gap-1 mt-2">'
+          + '<button type="button" class="btn btn-sm btn-outline-success py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_ticket) + '">E-Tiket</button>'
+          + (b.remaining > 0.01 ? '<button type="button" class="btn btn-sm btn-outline-warning text-dark py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_bill) + '">Tagihan/QRIS</button>' : '')
+          + '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_driver) + '">Info Sopir</button>'
+          + '</div></div></div>';
+      });
+    }
+    elCrmBody.innerHTML = html;
+
+    elCrmBody.querySelectorAll('.wa-insert-tpl').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        elMsgInput.value = btn.getAttribute('data-tpl') || '';
+        elMsgInput.focus();
+      });
+    });
+    elCrmBody.querySelectorAll('.wa-ai-extract').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var bType = btn.getAttribute('data-type');
+        btn.disabled = true;
+        fetch(AI_URL + '?conv_id=' + encodeURIComponent(state.convId))
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            btn.disabled = false;
+            if (d.ok && d.text) {
+              sessionStorage.setItem('vst_wa_ai_prefill', d.text);
+              window.open(APP + '/pages/' + bType + '/bookings/form.php?from_wa=1', '_blank');
+            }
+          });
+      });
+    });
+  }
+
+  function applyActiveConvHeader(conv) {
+    state.activeConv = conv;
+    if (!conv) {
+      elChatHdr.classList.add('d-none');
+      elHermesNotice.classList.add('d-none');
+      elMsgScroll.classList.add('d-none');
+      elCompWrap.classList.add('d-none');
+      elEmpty.classList.remove('d-none');
+      return;
+    }
+    elEmpty.classList.add('d-none');
+    elChatHdr.classList.remove('d-none');
+    elMsgScroll.classList.remove('d-none');
+    elCompWrap.classList.remove('d-none');
+
+    document.getElementById('waHdrName').textContent = conv.contact_name || conv.phone || conv.remote_jid;
+    document.getElementById('waHdrSess').textContent = conv.session_label || '';
+    document.getElementById('waHdrSub').textContent = conv.is_group == 1 ? 'Grup WhatsApp' : (conv.phone || conv.remote_jid);
+    document.getElementById('waHdrAvatar').textContent = conv.is_group == 1 ? 'GR' : String(conv.contact_name || 'WA').slice(0, 2).toUpperCase();
+
+    if (conv.session_type === 'bot_hermes') {
+      elHermesNotice.classList.remove('d-none');
+    } else {
+      elHermesNotice.classList.add('d-none');
+    }
+
+    elAssignSel.value = String(conv.assigned_user_id || 0);
+    if (conv.status === 'resolved') {
+      elResolveBtn.className = 'btn btn-sm btn-outline-warning text-dark';
+      elResolveBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i><span>Buka Lagi</span>';
+    } else {
+      elResolveBtn.className = 'btn btn-sm btn-outline-success';
+      elResolveBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i><span>Selesai</span>';
+    }
+
+    var canReply = CAN_REPLY_GLOBAL && Number(conv.can_reply || 0) === 1;
+    elSendForm.classList.toggle('d-none', !canReply);
+    elReadonlyWarn.classList.toggle('d-none', canReply);
+  }
+
+  function selectConversation(cid) {
+    state.convId = cid;
+    state.lastMsgId = 0;
+    state.firstMsgId = 0;
+    state.hasOlder = false;
+    elMsgContainer.innerHTML = '';
+    elGrid.classList.add('mobile-chat-open');
+    pollNow(true, true, true);
+  }
+
+  function pollNow(includeMeta, includeCrm, markSeen) {
+    var params = new URLSearchParams({
+      session_id: String(state.sessionId),
+      filter: state.filter,
+      q: state.q,
+      conv_id: String(state.convId),
+      since_msg_id: String(state.lastMsgId),
+      include_meta: includeMeta ? '1' : '0',
+      include_crm: includeCrm ? '1' : '0',
+      mark_seen: markSeen ? '1' : '0'
+    });
+    return fetch(POLL_URL + '?' + params.toString())
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) return;
+        state.sessions = d.sessions || [];
+        if (includeMeta) {
+          state.quickReplies = d.quickReplies || d.quick_replies || [];
+          state.agents = d.agents || [];
+          var opts = '<option value="0">— Belum Assign —</option>';
+          state.agents.forEach(function (a) {
+            opts += '<option value="' + a.id + '">' + esc(a.full_name) + '</option>';
+          });
+          elAssignSel.innerHTML = opts;
+        }
+        renderSessionsUI();
+        renderConversations(d.conversations || []);
+
+        if (d.active_conv) {
+          applyActiveConvHeader(d.active_conv);
+        }
+        if (d.crm) {
+          renderCrm(d.crm);
+        }
+
+        var msgs = d.messages || [];
+        if (msgs.length) {
+          var wasNearBottom = (elMsgScroll.scrollHeight - elMsgScroll.scrollTop - elMsgScroll.clientHeight) < 120;
+          var isInitial = state.lastMsgId === 0;
+          var frag = '';
+          msgs.forEach(function (m) {
+            if (!elMsgContainer.querySelector('[data-mid="' + m.id + '"]')) {
+              frag += renderBubbleHtml(m);
+            }
+            if (m.id > state.lastMsgId) state.lastMsgId = m.id;
+            if (state.firstMsgId === 0 || m.id < state.firstMsgId) state.firstMsgId = m.id;
+          });
+          if (frag) {
+            elMsgContainer.insertAdjacentHTML('beforeend', frag);
+            attachQuoteHandlers(elMsgContainer);
+            if (isInitial || wasNearBottom) {
+              elMsgScroll.scrollTop = elMsgScroll.scrollHeight;
+            }
+          }
+          if (isInitial) {
+            state.hasOlder = Boolean(d.has_older);
+            elLoadOlderWrap.classList.toggle('d-none', !state.hasOlder);
+          }
+        }
+      })
+      .catch(function () {});
+  }
+
+  // Load older cursor messages
+  document.getElementById('waLoadOlderBtn').addEventListener('click', function () {
+    if (!state.convId || !state.firstMsgId) return;
+    var params = new URLSearchParams({
+      conv_id: String(state.convId),
+      before_msg_id: String(state.firstMsgId)
+    });
+    fetch(POLL_URL + '?' + params.toString())
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) return;
+        var msgs = d.messages || [];
+        var prevH = elMsgScroll.scrollHeight;
+        var frag = '';
+        msgs.forEach(function (m) {
+          if (!elMsgContainer.querySelector('[data-mid="' + m.id + '"]')) {
+            frag += renderBubbleHtml(m);
+          }
+          if (state.firstMsgId === 0 || m.id < state.firstMsgId) state.firstMsgId = m.id;
+        });
+        if (frag) {
+          elMsgContainer.insertAdjacentHTML('afterbegin', frag);
+          attachQuoteHandlers(elMsgContainer);
+          elMsgScroll.scrollTop = elMsgScroll.scrollHeight - prevH;
+        }
+        state.hasOlder = Boolean(d.has_older);
+        elLoadOlderWrap.classList.toggle('d-none', !state.hasOlder);
+      });
+  });
+
+  // Send message / Note
+  function sendCurrentMessage() {
+    if (state.isSending || !state.convId) return;
+    var txt = elMsgInput.value.trim();
+    var file = elFileInput.files && elFileInput.files[0];
+    if (!txt && !file) return;
+
+    state.isSending = true;
+    var fd = new FormData();
+    fd.append('csrf_token', CSRF);
+    fd.append('conv_id', String(state.convId));
+    fd.append('body', txt);
+    fd.append('is_note', state.isNoteMode ? '1' : '0');
+    if (state.quotedWamid) fd.append('quoted_wa_msg_id', state.quotedWamid);
+    if (file && !state.isNoteMode) fd.append('media', file);
+
+    fetch(SEND_URL, { method: 'POST', body: fd })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        state.isSending = false;
+        if (!res.ok) {
+          alert(res.error || 'Gagal mengirim pesan');
+          return;
+        }
+        elMsgInput.value = '';
+        elFileInput.value = '';
+        elFileChip.classList.add('d-none');
+        state.quotedWamid = '';
+        elQuoteBar.classList.add('d-none');
+        elQuickPop.classList.add('d-none');
+        pollNow(false, false, true);
+      })
+      .catch(function () {
+        state.isSending = false;
+      });
+  }
+
+  elSendForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    sendCurrentMessage();
+  });
+  elMsgInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendCurrentMessage();
+    }
+  });
+
+  // Quick Reply popover (/shortcut)
+  function showQuickPop(filterStr) {
+    var q = String(filterStr || '').toLowerCase();
+    var matched = state.quickReplies.filter(function (qr) {
+      return !q || qr.shortcut.toLowerCase().includes(q) || qr.title.toLowerCase().includes(q);
+    });
+    if (!matched.length) {
+      elQuickPop.classList.add('d-none');
+      return;
+    }
+    var h = '';
+    matched.forEach(function (qr) {
+      h += '<button type="button" class="btn btn-sm w-100 text-start border-bottom rounded-0 py-2 px-3 wa-qr-pick" data-body="' + esc(qr.body) + '">'
+        + '<code>/' + esc(qr.shortcut) + '</code> <strong class="ms-1">' + esc(qr.title) + '</strong>'
+        + '<div class="text-muted small text-truncate">' + esc(qr.body) + '</div></button>';
+    });
+    elQuickPop.innerHTML = h;
+    elQuickPop.classList.remove('d-none');
+    elQuickPop.querySelectorAll('.wa-qr-pick').forEach(function (b) {
+      b.addEventListener('click', function () {
+        elMsgInput.value = b.getAttribute('data-body') || '';
+        elQuickPop.classList.add('d-none');
+        elMsgInput.focus();
+      });
+    });
+  }
+  elMsgInput.addEventListener('input', function () {
+    var val = elMsgInput.value;
+    if (val.startsWith('/')) {
+      showQuickPop(val.slice(1).split(/\s/)[0]);
+    } else {
+      elQuickPop.classList.add('d-none');
+    }
+  });
+  document.getElementById('waQuickBtn').addEventListener('click', function () {
+    if (elQuickPop.classList.contains('d-none')) showQuickPop('');
+    else elQuickPop.classList.add('d-none');
+  });
+
+  // Note mode, File attach, Quote clear
+  document.getElementById('waNoteToggleBtn').addEventListener('click', function () {
+    state.isNoteMode = !state.isNoteMode;
+    elCompWrap.classList.toggle('wa-composer-note', state.isNoteMode);
+    elMsgInput.placeholder = state.isNoteMode
+      ? 'Tulis CATATAN INTERNAL (hanya terlihat oleh CS/Owner, tidak dikirim ke WA)...'
+      : 'Ketik pesan atau /shortcut... (Enter kirim, Shift+Enter baris baru)';
+  });
+  document.getElementById('waAttachBtn').addEventListener('click', function () { elFileInput.click(); });
+  elFileInput.addEventListener('change', function () {
+    var f = elFileInput.files && elFileInput.files[0];
+    if (f) {
+      elFileName.textContent = f.name;
+      elFileChip.classList.remove('d-none');
+    } else {
+      elFileChip.classList.add('d-none');
+    }
+  });
+  document.getElementById('waFileClear').addEventListener('click', function () {
+    elFileInput.value = '';
+    elFileChip.classList.add('d-none');
+  });
+  document.getElementById('waQuoteClear').addEventListener('click', function () {
+    state.quotedWamid = '';
+    elQuoteBar.classList.add('d-none');
+  });
+
+  // Assign / Resolve / Search / Filters / Mobile UI
+  elAssignSel.addEventListener('change', function () {
+    if (!state.convId) return;
+    postAction({ action: 'assign', conv_id: state.convId, user_id: Number(elAssignSel.value) }).then(function () {
+      pollNow(false, false, false);
+    });
+  });
+  elResolveBtn.addEventListener('click', function () {
+    if (!state.convId || !state.activeConv) return;
+    var act = state.activeConv.status === 'resolved' ? 'reopen' : 'resolve';
+    postAction({ action: act, conv_id: state.convId }).then(function () {
+      pollNow(false, false, false);
+    });
+  });
+  document.getElementById('waFilterSelect').addEventListener('change', function (e) {
+    state.filter = e.target.value;
+    pollNow(false, false, false);
+  });
+  var searchTimer = null;
+  document.getElementById('waSearchInput').addEventListener('input', function (e) {
+    state.q = e.target.value.trim();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () { pollNow(false, false, false); }, 250);
+  });
+  document.getElementById('waBackMobile').addEventListener('click', function () {
+    elGrid.classList.remove('mobile-chat-open');
+  });
+  document.getElementById('waToggleCrmBtn').addEventListener('click', function () {
+    elCrmPanel.classList.add('show-mobile');
+  });
+  document.getElementById('waCloseCrmMobile').addEventListener('click', function () {
+    elCrmPanel.classList.remove('show-mobile');
+  });
+
+  // Adaptive Smart Polling + Fase 2 WebSocket upgrade
+  function schedulePoll() {
+    clearTimeout(state.pollTimer);
+    var ms = state.wsConnected ? 15000 : (document.hidden ? 10000 : 2500);
+    state.pollTimer = setTimeout(function () {
+      pollNow(false, false, state.convId > 0 && !document.hidden).finally(schedulePoll);
+    }, ms);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      pollNow(false, false, state.convId > 0);
+    }
+    schedulePoll();
+  });
+
+  function connectWebSocket() {
+    fetch(WS_TOK_URL)
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok || !d.enabled || !d.ws_url || !d.token) return;
+        var sep = d.ws_url.indexOf('?') === -1 ? '?' : '&';
+        var ws = new WebSocket(d.ws_url + sep + 'token=' + encodeURIComponent(d.token));
+        ws.addEventListener('open', function () {
+          state.ws = ws;
+          state.wsConnected = true;
+          elRtBadge.textContent = 'WebSocket Live';
+          elRtBadge.className = 'badge bg-success-subtle text-success border border-success-subtle small';
+        });
+        ws.addEventListener('message', function () {
+          pollNow(false, false, state.convId > 0 && !document.hidden);
+        });
+        ws.addEventListener('close', function () {
+          state.wsConnected = false;
+          elRtBadge.textContent = 'Polling 2.5d';
+          elRtBadge.className = 'badge bg-body-secondary text-body-secondary border small';
+          setTimeout(connectWebSocket, 10000);
+        });
+      })
+      .catch(function () {});
+  }
+
+  pollNow(true, false, false).then(function () {
+    schedulePoll();
+    connectWebSocket();
+  });
+})();
+</script>

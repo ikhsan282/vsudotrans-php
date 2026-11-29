@@ -301,5 +301,17 @@ if ($ai_endpoint === '') {
     });
 
     cancel.addEventListener('click', function () { prev.classList.add('d-none'); });
+
+    try {
+        var qs = new URLSearchParams(window.location.search || '');
+        if (qs.get('from_wa') === '1') {
+            var prefill = sessionStorage.getItem('vst_wa_ai_prefill');
+            if (prefill) {
+                sessionStorage.removeItem('vst_wa_ai_prefill');
+                inp.value = prefill.slice(0, 1000);
+                btn.click();
+            }
+        }
+    } catch (e) {}
 })();
 </script>
