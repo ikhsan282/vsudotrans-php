@@ -1396,6 +1396,38 @@ function wa_omni_crm_context(int $convId, int $companyId): array
     require_once __DIR__ . '/payment_gateway.php';
     $hasActiveQris = gateway_active_channel($companyId) !== null;
 
+    $hasTourTbl = false;
+    $chkTourTbl = $db->query("SHOW TABLES LIKE 'tour_bookings'");
+    if ($chkTourTbl && $chkTourTbl->num_rows > 0) {
+        $hasTourTbl = true;
+    }
+    if ($chkTourTbl) {
+        $chkTourTbl->close();
+    }
+
+    $tourUnion = $hasTourTbl
+        ? " UNION ALL
+        SELECT 'tour' AS btype, tb.id, tb.document_number, tb.date AS sort_date, tb.date, tb.end_date, tb.time,
+               COALESCE(NULLIF(tb.meeting_point, ''), tb.pickup_address, '-') AS pickup_address, tb.total_price, tb.total_payment,
+               COALESCE((SELECT bsh.to_status FROM booking_status_history bsh
+                          WHERE bsh.booking_type = 'tour' AND bsh.booking_id = tb.id
+                          ORDER BY bsh.id DESC LIMIT 1), 'draft') AS current_status,
+               COALESCE(NULLIF(tb.meeting_point, ''), 'Start Point') AS asal,
+               COALESCE(NULLIF(tp.destination, ''), tp.name) AS tujuan,
+               tp.name AS city_from, '' AS city_to,
+               v.vehicle_number, bv.name AS brand_name, mu.name AS model_name,
+               COALESCE(NULLIF(tb.guide_name, ''), e.name, '') AS driver_name,
+               COALESCE(NULLIF(tb.guide_phone, ''), e.phone_number, '') AS driver_phone
+          FROM tour_bookings tb
+          JOIN tour_packages tp ON tp.id = tb.package_id
+          LEFT JOIN vehicles v ON v.id = tb.vehicle_id
+          LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id
+          LEFT JOIN model_units mu ON mu.id = v.model_unit_id
+          LEFT JOIN employees e ON e.id = tb.driver_id
+         WHERE tb.company_id = ?
+           AND (tb.passenger_id = ? OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_type = 'tour' AND bp.booking_id = tb.id AND bp.passenger_id = ?))"
+        : '';
+
     $sql = "SELECT * FROM (
         SELECT 'travel' AS btype, b.id, b.document_number, b.date AS sort_date, b.date, NULL AS end_date, b.time,
                b.pickup_address, b.total_price, b.total_payment,
@@ -1441,13 +1473,17 @@ function wa_omni_crm_context(int $convId, int $companyId): array
           LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id
           LEFT JOIN model_units mu ON mu.id = v.model_unit_id
          WHERE b.company_id = ?
-           AND (b.passenger_id = ? OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_type = 'rental' AND bp.booking_id = b.id AND bp.passenger_id = ?))
+           AND (b.passenger_id = ? OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_type = 'rental' AND bp.booking_id = b.id AND bp.passenger_id = ?)){$tourUnion}
     ) u
     ORDER BY sort_date DESC, id DESC
     LIMIT 8";
 
     $bSt = $db->prepare($sql);
-    $bSt->bind_param('iiiiii', $companyId, $paxId, $paxId, $companyId, $paxId, $paxId);
+    if ($hasTourTbl) {
+        $bSt->bind_param('iiiiiiiii', $companyId, $paxId, $paxId, $companyId, $paxId, $paxId, $companyId, $paxId, $paxId);
+    } else {
+        $bSt->bind_param('iiiiii', $companyId, $paxId, $paxId, $companyId, $paxId, $paxId);
+    }
     $bSt->execute();
     $rawBookings = $bSt->get_result()->fetch_all(MYSQLI_ASSOC);
     $bSt->close();
@@ -1464,7 +1500,12 @@ function wa_omni_crm_context(int $convId, int $companyId): array
         $qrisUrl = ($rem > 0.01 && ($rb['current_status'] ?? '') !== 'cancelled')
             ? (APP_URL . '/pages/finance/invoices/gateway_pay.php?no=' . rawurlencode($doc))
             : '';
-        $detUrl = APP_URL . '/pages/' . ($btype === 'rental' ? 'rental' : 'travel') . '/bookings/detail.php?id=' . $bid;
+        $detSlug = match ($btype) {
+            'rental' => 'rental',
+            'tour'   => 'tour',
+            default  => 'travel',
+        };
+        $detUrl = APP_URL . '/pages/' . $detSlug . '/bookings/detail.php?id=' . $bid;
 
         $tglLbl = !empty($rb['end_date']) && $rb['end_date'] !== $rb['date']
             ? (tanggal_indo((string) $rb['date']) . ' s/d ' . tanggal_indo((string) $rb['end_date']))
@@ -1783,7 +1824,9 @@ function wa_omni_build_ticket_pdf(string $btype, int $bookingId, int $companyId)
     $verUrl  = (string) $ctx['ver_link'];
 
     try {
-        $html   = ticket_render_official_pdf_html($ctx);
+        $html   = ($ctx['type'] === 'tour')
+            ? tour_render_voucher_pdf_html($ctx)
+            : ticket_render_official_pdf_html($ctx);
         $pdfBin = pdf_render($html, 'A4', 'portrait');
     } catch (Throwable $e) {
         return ['ok' => false, 'error' => 'Gagal render PDF: ' . $e->getMessage()];
@@ -1791,17 +1834,19 @@ function wa_omni_build_ticket_pdf(string $btype, int $bookingId, int $companyId)
 
     $safeDoc   = preg_replace('/[^a-zA-Z0-9_-]/', '-', $doc);
     $compWeb   = trim((string) ($row['website'] ?? ''));
-    $caption = "*E-Tiket Resmi — {$row['company_name']}*\n"
+    $docTitle  = ($ctx['type'] === 'tour') ? 'Voucher Wisata Resmi' : 'E-Tiket Resmi';
+    $caption = "*{$docTitle} — {$row['company_name']}*\n"
         . "No. Resi : *{$doc}*\n"
+        . (!empty($row['package_name']) ? "Paket : {$row['package_name']}\n" : '')
         . "Penumpang : {$paxName}\n"
         . "Jadwal : {$tglLbl}, {$jamLbl}\n\n"
-        . 'Silakan simpan dokumen E-Tiket PDF terlampir sebagai bukti perjalanan resmi Anda.'
+        . "Silakan simpan dokumen PDF terlampir sebagai bukti resmi perjalanan Anda."
         . ($compWeb !== '' ? "\nCek keaslian: {$verUrl}" : '');
 
     return [
         'ok'         => true,
         'pdf_binary' => $pdfBin,
-        'filename'   => 'E-Tiket-' . $safeDoc . '.pdf',
+        'filename'   => ($ctx['type'] === 'tour' ? 'Voucher-Wisata-' : 'E-Tiket-') . $safeDoc . '.pdf',
         'caption'    => $caption,
     ];
 }

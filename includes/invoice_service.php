@@ -211,8 +211,8 @@ function invoice_payments(int $invoice_id): array
  */
 function booking_payments_sync(string $type, int $booking_id, int $invoice_id, int $company_id, array $pay_rows, ?string $user): float
 {
-    $type   = ($type === 'travel') ? 'travel' : 'rental';
-    $bTable = ($type === 'travel') ? 'travel_ticket_bookings' : 'rental_car_bookings';
+    $type   = in_array($type, ['travel', 'rental', 'tour'], true) ? $type : 'rental';
+    $bTable = booking_table($type);
     $db     = db();
     $desc   = 'INV#' . $invoice_id;
 

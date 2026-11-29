@@ -14,6 +14,7 @@ $canManage = can('wa.manage');
 $canReplyGlobal = can('wa.reply');
 $canTravelForm = can('travel.manage');
 $canRentalForm = can('rental.manage');
+$canTourForm   = can('tour.manage');
 
 $active = 'wa_inbox';
 $title  = 'Inbox WhatsApp Omnichannel';
@@ -302,6 +303,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var CAN_REPLY_GLOBAL = <?= json_encode($canReplyGlobal) ?>;
   var CAN_TRAVEL_FORM = <?= json_encode($canTravelForm) ?>;
   var CAN_RENTAL_FORM = <?= json_encode($canRentalForm) ?>;
+  var CAN_TOUR_FORM   = <?= json_encode($canTourForm) ?>;
   var POLL_URL = APP + '/api/wa/poll.php';
   var SEND_URL = APP + '/api/wa/send.php';
   var ACT_URL  = APP + '/api/wa/action.php';
@@ -919,10 +921,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }
 
     var aiBtns = '';
-    if (CAN_TRAVEL_FORM || CAN_RENTAL_FORM) {
+    if (CAN_TRAVEL_FORM || CAN_RENTAL_FORM || CAN_TOUR_FORM) {
       aiBtns = '<div class="d-grid gap-1 mb-3">'
         + (CAN_TRAVEL_FORM ? '<button type="button" class="btn btn-sm btn-outline-primary wa-ai-extract" data-type="travel"><i class="bi bi-stars me-1"></i>Ekstrak ke Booking Travel (AI)</button>' : '')
         + (CAN_RENTAL_FORM ? '<button type="button" class="btn btn-sm btn-outline-secondary wa-ai-extract" data-type="rental"><i class="bi bi-stars me-1"></i>Ekstrak ke Booking Rental (AI)</button>' : '')
+        + (CAN_TOUR_FORM ? '<a href="' + esc(APP + '/pages/tour/bookings/form.php') + '" target="_blank" class="btn btn-sm btn-outline-success"><i class="bi bi-compass me-1"></i>Buat Booking Paket Wisata</a>' : '')
         + '</div>';
     }
 
@@ -967,7 +970,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                   ? '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 wa-send-qris" data-btype="' + esc(b.type) + '" data-bid="' + b.id + '"' + disAttr + '><i class="bi bi-qr-code me-1"></i>Kirim QRIS</button>'
                   : '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_bill) + '"' + disAttr + '><i class="bi bi-receipt me-1"></i>Tagihan</button>')
               : '')
-          + '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_driver) + '"' + disAttr + '><i class="bi bi-person-vcard me-1"></i>Info Sopir</button>'
+          + '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_driver) + '"' + disAttr + '><i class="bi bi-person-vcard me-1"></i>' + (b.type === 'tour' ? 'Info Trip' : 'Info Sopir') + '</button>'
           + '</div></div></div>';
       });
     }

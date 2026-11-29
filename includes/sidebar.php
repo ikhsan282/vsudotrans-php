@@ -64,6 +64,12 @@ $menu = [
     ['key' => 'rental', 'section' => 'Operasional & Armada', 'label' => 'Rental', 'icon' => 'car-front', 'perm' => 'rental.view', 'sub' => [
         ['label' => 'Pemesanan Sewa Kendaraan', 'href' => 'pages/rental/bookings/index.php',    'perms' => 'rental.view'],
     ]],
+    ['key' => 'tour', 'keys' => ['tour', 'tour_bookings', 'tour_packages', 'tour_schedules', 'tour_partners'], 'section' => 'Operasional & Armada', 'label' => 'Paket Wisata', 'icon' => 'compass', 'perm' => 'tour.view', 'sub' => [
+        ['key' => 'tour_bookings',  'label' => 'Pemesanan Wisata',     'href' => 'pages/tour/bookings/index.php',  'perms' => 'tour.view'],
+        ['key' => 'tour_packages',  'label' => 'Katalog Paket Wisata', 'href' => 'pages/tour/packages/index.php',  'perms' => 'tour.view'],
+        ['key' => 'tour_schedules', 'label' => 'Jadwal Open Trip',     'href' => 'pages/tour/schedules/index.php', 'perms' => 'tour.view'],
+        ['key' => 'tour_partners',  'label' => 'Mitra & HPP Wisata',   'href' => 'pages/tour/partners/index.php',  'perms' => 'tour.view'],
+    ]],
     ['key' => 'transport', 'keys' => ['transport', 'passengers', 'categories', 'rutes', 'regulations'], 'section' => 'Operasional & Armada', 'label' => 'Transportasi', 'icon' => 'signpost-split', 'perm' => ['travel.view', 'rental.view', 'vehicles.view'], 'sub' => [
         ['key' => 'passengers',  'label' => 'Penumpang',        'href' => 'pages/transport/passengers/index.php',  'perms' => ['travel.view', 'rental.view']],
         ['key' => 'categories',  'label' => 'Kategori Layanan', 'href' => 'pages/transport/categories/index.php',  'perms' => ['travel.view', 'rental.view', 'vehicles.view']],
@@ -97,8 +103,9 @@ $menu = [
     ['key' => 'reports', 'section' => 'Laporan', 'label' => 'Laporan', 'icon' => 'file-earmark-bar-graph', 'perm' => 'reports.view', 'sub' => [
         ['label' => 'Laporan Booking',     'href' => 'pages/reports/bookings.php',   'perms' => 'reports.view'],
         ['label' => 'Laporan Keuangan',    'href' => 'pages/reports/finance.php',    'perms' => 'finance.view'],
-        ['label' => 'Laporan Operasional', 'href' => 'pages/reports/operations.php', 'perms' => 'reports.view'],
-        ['label' => 'Laporan Driver',      'href' => 'pages/reports/dispatch.php',   'perms' => 'reports.view'],
+        ['label' => 'Laporan Operasional',   'href' => 'pages/reports/operations.php',   'perms' => 'reports.view'],
+        ['label' => 'Laporan Driver',        'href' => 'pages/reports/dispatch.php',     'perms' => 'reports.view'],
+        ['key' => 'tour_profit', 'label' => 'Laporan Profit Wisata', 'href' => 'pages/tour/reports/profit.php', 'perms' => 'tour.view'],
     ]],
 
     // ── MASTER DATA & ORGANISASI ────────────────────────────────────────────

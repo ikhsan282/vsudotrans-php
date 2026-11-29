@@ -40,7 +40,12 @@ if (!$inv || $inv['status'] === 'cancelled') {
 
 $companyId = (int) $inv['company_id'];
 $remaining = max(0.0, round((float) $inv['total'] - (float) $inv['paid_total'], 2));
-$bookingPayRel = 'pages/' . (($inv['booking_type'] ?? '') === 'rental' ? 'rental' : 'travel')
+$bookingTypeSlug = match ($inv['booking_type'] ?? '') {
+    'rental' => 'rental',
+    'tour'   => 'tour',
+    default  => 'travel',
+};
+$bookingPayRel = 'pages/' . $bookingTypeSlug
     . '/bookings/detail.php?id=' . (int) ($inv['booking_id'] ?? 0) . '&tab=payment#tab-payment';
 if ($remaining <= 0) {
     if ($no !== '') {

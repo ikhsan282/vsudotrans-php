@@ -1,0 +1,146 @@
+<?php
+require_once __DIR__ . '/../../../config/config.php';
+require_permission('tour.view');
+require_once __DIR__ . '/../_helpers.php';
+
+tour_ensure_schema();
+$cid       = active_company_id();
+$canManage = can('tour.manage');
+
+[$wSql, $wTypes, $wParams] = company_scope('ts.company_id');
+$statusF = trim((string) ($_GET['status'] ?? ''));
+$where   = [$wSql !== '' ? $wSql : '1=1'];
+$types   = $wTypes;
+$params  = $wParams;
+
+if ($statusF !== '' && isset(tour_schedule_statuses()[$statusF])) {
+    $where[]  = 'ts.status = ?';
+    $types   .= 's';
+    $params[] = $statusF;
+}
+
+$sql = "SELECT ts.*, tp.name AS package_name, tp.destination, tp.open_trip_price,
+        v.vehicle_number, e.name AS driver_name, c.code AS company_code,
+        COALESCE((SELECT SUM(tb.pax_count) FROM tour_bookings tb
+                   WHERE tb.schedule_id = ts.id
+                     AND COALESCE((SELECT h.to_status FROM booking_status_history h
+                                    WHERE h.booking_type = 'tour' AND h.booking_id = tb.id
+                                    ORDER BY h.id DESC LIMIT 1), 'draft') <> 'cancelled'), 0) AS booked_pax,
+        COALESCE((SELECT COUNT(*) FROM tour_bookings tb
+                   WHERE tb.schedule_id = ts.id
+                     AND COALESCE((SELECT h.to_status FROM booking_status_history h
+                                    WHERE h.booking_type = 'tour' AND h.booking_id = tb.id
+                                    ORDER BY h.id DESC LIMIT 1), 'draft') <> 'cancelled'), 0) AS booking_cnt
+    FROM tour_schedules ts
+    JOIN tour_packages tp ON tp.id = ts.package_id
+    JOIN companies c ON c.id = ts.company_id
+    LEFT JOIN vehicles v ON v.id = ts.vehicle_id
+    LEFT JOIN employees e ON e.id = ts.driver_id
+    WHERE " . implode(' AND ', $where) . "
+    ORDER BY ts.start_date DESC, ts.id DESC
+    LIMIT 100";
+
+$st = db()->prepare($sql);
+if ($types !== '') {
+    $st->bind_param($types, ...$params);
+}
+$st->execute();
+$schedules = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+$st->close();
+
+$actions = [];
+if ($canManage && $cid !== null) {
+    $actions[] = ['label' => 'Buat Jadwal Open Trip', 'href' => 'pages/tour/schedules/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-primary'];
+}
+
+$active = 'tour_schedules';
+$title  = 'Jadwal Open Trip (Batch)';
+require __DIR__ . '/../../../includes/header.php';
+?>
+<main class="p-3 p-lg-4 w-100 flex-grow-1">
+    <?= ui_page_header(
+        'Jadwal Open Trip (Batch)',
+        ['Dashboard' => 'pages/dashboard/index.php', 'Jadwal Open Trip' => null],
+        [],
+        $actions,
+        'Pantau kuota peserta gabungan, batas minimal keberangkatan, armada/guide, dan manifest per batch Open Trip.'
+    ) ?>
+
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+                <select name="status" class="form-select form-select-sm" style="width:200px">
+                    <option value="">Semua Status Batch</option>
+                    <?php foreach (tour_schedule_statuses() as $k => $v): ?>
+                        <option value="<?= e($k) ?>" <?= $statusF === $k ? 'selected' : '' ?>><?= e($v) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+                <?php if ($statusF !== ''): ?><a href="index.php" class="btn btn-sm btn-outline-secondary">Reset</a><?php endif; ?>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Kode Batch</th>
+                            <th>Paket &amp; Tanggal</th>
+                            <th>Kuota Terisi</th>
+                            <th>Tarif / Pax</th>
+                            <th>Armada &amp; Guide</th>
+                            <th>Status</th>
+                            <th class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php if (!$schedules): ?>
+                        <tr><td colspan="7" class="text-center text-muted py-4">Belum ada jadwal Open Trip.</td></tr>
+                    <?php else: foreach ($schedules as $s):
+                        $qMax  = max(1, (int) $s['quota_max']);
+                        $booked = (int) $s['booked_pax'];
+                        $pct   = min(100, (int) round(($booked / $qMax) * 100));
+                        $price = ($s['price_per_pax_override'] !== null && (float) $s['price_per_pax_override'] > 0)
+                            ? (float) $s['price_per_pax_override']
+                            : (float) $s['open_trip_price'];
+                    ?>
+                        <tr>
+                            <td><a href="detail.php?id=<?= (int) $s['id'] ?>" class="fw-bold text-decoration-none"><?= e((string) $s['code']) ?></a></td>
+                            <td>
+                                <div class="fw-semibold"><?= e((string) $s['package_name']) ?></div>
+                                <div class="text-muted"><?= e(tanggal_indo((string) $s['start_date'])) ?> s/d <?= e(tanggal_indo((string) $s['end_date'])) ?> · <?= (int) $s['booking_cnt'] ?> booking</div>
+                            </td>
+                            <td style="min-width:155px">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span><strong><?= $booked ?></strong> / <?= $qMax ?> pax</span>
+                                    <span class="text-muted">Min <?= (int) $s['min_pax_go'] ?></span>
+                                </div>
+                                <div class="progress" style="height:6px">
+                                    <div class="progress-bar <?= $pct >= 100 ? 'bg-warning' : ($booked >= (int) $s['min_pax_go'] ? 'bg-success' : 'bg-info') ?>" style="width:<?= $pct ?>%"></div>
+                                </div>
+                            </td>
+                            <td class="fw-semibold"><?= e(rupiah($price)) ?></td>
+                            <td>
+                                <div><?= e((string) ($s['vehicle_number'] ?: 'Non-armada')) ?><?= !empty($s['driver_name']) ? ' · ' . e((string) $s['driver_name']) : '' ?></div>
+                                <div class="text-muted"><?= !empty($s['guide_name']) ? ('Guide: ' . e((string) $s['guide_name'])) : 'Guide belum diset' ?></div>
+                            </td>
+                            <td><?= tour_schedule_status_badge((string) $s['status']) ?></td>
+                            <td class="text-end text-nowrap">
+                                <a href="detail.php?id=<?= (int) $s['id'] ?>" class="btn btn-sm btn-outline-primary py-0 px-2">Manifest &amp; Laba</a>
+                                <?php if ($canManage): ?>
+                                    <a href="<?= e(APP_URL) ?>/pages/tour/bookings/form.php?package_id=<?= (int) $s['package_id'] ?>&schedule_id=<?= (int) $s['id'] ?>" class="btn btn-sm btn-success py-0 px-2" title="Daftarkan Peserta">+ Peserta</a>
+                                    <a href="form.php?id=<?= (int) $s['id'] ?>" class="btn btn-sm btn-outline-secondary py-0 px-2"><i class="bi bi-pencil"></i></a>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+<?php require __DIR__ . '/../../../includes/footer.php'; ?>

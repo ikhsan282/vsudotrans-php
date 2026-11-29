@@ -21,6 +21,44 @@ $passengers = [];
 $canPayQris = false;
 if (booking_doc_valid($no)) {
     $type = booking_resolve_type_by_doc($no, $companyCode);
+    if ($type === 'tour') {
+        require_once __DIR__ . '/includes/ticket_render.php';
+        $stTid = db()->prepare("SELECT tb.id, tb.company_id FROM tour_bookings tb JOIN companies c ON c.id = tb.company_id WHERE tb.document_number = ?" . ($companyCode !== '' ? ' AND c.code = ?' : '') . " LIMIT 1");
+        if ($companyCode !== '') {
+            $stTid->bind_param('ss', $no, $companyCode);
+        } else {
+            $stTid->bind_param('s', $no);
+        }
+        $stTid->execute();
+        $tMatch = $stTid->get_result()->fetch_assoc();
+        $stTid->close();
+        if ($tMatch) {
+            $ctx = tour_voucher_fetch_by_id((int) $tMatch['id'], (int) $tMatch['company_id']);
+            if ($ctx) {
+                $vHtml = tour_render_voucher_pdf_html($ctx);
+                if ($pdf) {
+                    require_once __DIR__ . '/includes/pdf.php';
+                    pdf_send_or_html($vHtml, 'Voucher-Wisata-' . ($ctx['row']['document_number'] ?? $no));
+                    exit;
+                }
+                if ($print) {
+                    $vHtml = str_replace('</body>', '<script>window.addEventListener("load",function(){window.print();});</script></body>', $vHtml);
+                } else {
+                    $qrisBtn = $ctx['canPayQris']
+                        ? '<a href="' . e(APP_URL . '/pages/finance/invoices/gateway_pay.php?no=' . urlencode($no)) . '" style="background:#0d6efd;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:12px;">Bayar via QRIS</a> '
+                        : '';
+                    $bar = '<div class="no-print" style="background:#f8fafc;border-bottom:1px solid #e2e8f0;padding:10px 16px;text-align:right;font-family:sans-serif;">'
+                        . $qrisBtn
+                        . '<a href="?no=' . urlencode($no) . ($companyCode !== '' ? '&company=' . urlencode($companyCode) : '') . '&format=pdf" style="background:#dc3545;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:12px;">Unduh PDF</a> '
+                        . '<button onclick="window.print()" style="background:#212529;color:#fff;border:0;padding:6px 12px;border-radius:6px;font-size:12px;cursor:pointer;">Cetak / PDF</button></div>'
+                        . '<style>@media print{.no-print{display:none!important;}}</style>';
+                    $vHtml = preg_replace('/<body[^>]*>/', '$0' . $bar, $vHtml, 1);
+                }
+                echo $vHtml;
+                exit;
+            }
+        }
+    }
     $table = $type === 'rental' ? 'rental_car_bookings' : 'travel_ticket_bookings';
     $extraCols = $type === 'rental'
         ? 'b.start_date, b.end_date, b.trip,'

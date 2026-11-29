@@ -408,14 +408,16 @@ function finance_ensure_global_cash_categories(?string $user = 'system'): void
     $db = db();
 
     $defaults = [
-        // Pemasukan (4 inti)
+        // Pemasukan
         ['code' => 'PDTRV',   'name' => 'Pendapatan Travel',           'direction' => 'in',  'sort' => 10, 'note' => 'Pemasukan tiket / charter travel'],
         ['code' => 'PDRNT',   'name' => 'Pendapatan Rental',           'direction' => 'in',  'sort' => 20, 'note' => 'Pemasukan sewa kendaraan'],
+        ['code' => 'PDWST',   'name' => 'Pendapatan Paket Wisata',     'direction' => 'in',  'sort' => 25, 'note' => 'Pemasukan paket wisata (private trip, open trip & overland)'],
         ['code' => 'CROPGK',  'name' => 'Pengembalian Gaji Karyawan',  'direction' => 'in',  'sort' => 30, 'note' => 'Pengembalian gaji karyawan'],
         ['code' => 'PMSL',    'name' => 'Pemasukan Lainnya',           'direction' => 'in',  'sort' => 40, 'note' => 'Pemasukan lain-lain'],
-        // Pengeluaran (5 inti)
+        // Pengeluaran
         ['code' => 'CROKARY', 'name' => 'Biaya Komisi Karyawan',       'direction' => 'out', 'sort' => 50, 'note' => 'Biaya komisi karyawan / sopir & kru'],
         ['code' => 'BBM',     'name' => 'BBM',                         'direction' => 'out', 'sort' => 60, 'note' => 'BBM / solar / bensin'],
+        ['code' => 'HPPWST',  'name' => 'Biaya HPP & Mitra Wisata',    'direction' => 'out', 'sort' => 65, 'note' => 'Pembayaran modal mitra / HPP operasional paket wisata'],
         ['code' => 'PGSP',    'name' => 'Pengeluaran Sparepart',       'direction' => 'out', 'sort' => 70, 'note' => 'Pembelian sparepart & perawatan armada'],
         ['code' => 'GJKRY',   'name' => 'Biaya Gaji Karyawan',         'direction' => 'out', 'sort' => 80, 'note' => 'Biaya gaji, tunjangan & bonus karyawan'],
         ['code' => 'PGSL',    'name' => 'Pengeluaran Lainnya',         'direction' => 'out', 'sort' => 90, 'note' => 'Pengeluaran lain-lain'],
@@ -850,7 +852,11 @@ function finance_sync_invoice_payments_to_cash(
     }
     $stEx->close();
 
-    $category = 'Pendapatan ' . ($booking_type === 'travel' ? 'Travel' : 'Rental');
+    $category = match ($booking_type) {
+        'travel' => 'Pendapatan Travel',
+        'tour'   => 'Pendapatan Paket Wisata',
+        default  => 'Pendapatan Rental',
+    };
     $invLabel = $invoice_no !== '' ? $invoice_no : $descKey;
     $docPart  = $document_number !== '' ? ' (' . $document_number . ')' : '';
 

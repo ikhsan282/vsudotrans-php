@@ -13,7 +13,13 @@ if ($companyId === null && !is_super_admin()) {
 
 $travelAllowed = can('travel.view');
 $rentalAllowed = can('rental.view');
-if (!$travelAllowed && !$rentalAllowed) {
+$chkTourCal    = db()->query("SHOW TABLES LIKE 'tour_bookings'");
+$tourTblOk     = (bool) ($chkTourCal && $chkTourCal->num_rows > 0);
+if ($chkTourCal) {
+    $chkTourCal->close();
+}
+$tourAllowed = can('tour.view') && $tourTblOk;
+if (!$travelAllowed && !$rentalAllowed && !$tourAllowed) {
     http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['error' => 'Tidak memiliki izin melihat booking.']);
@@ -50,12 +56,12 @@ if ($from === null || $to === null || $from >= $to || (strtotime($to) - strtotim
 }
 
 $kindFilter = strtolower(trim((string) ($_GET['kind'] ?? 'all')));
-if (!in_array($kindFilter, ['all', 'travel', 'rental', ''], true)) {
+if (!in_array($kindFilter, ['all', 'travel', 'rental', 'tour', ''], true)) {
     $kindFilter = 'all';
 }
 $categoryId = max(0, (int) ($_GET['category_id'] ?? 0));
 $categoryGroup = strtolower(trim((string) ($_GET['category_group'] ?? '')));
-if (!in_array($categoryGroup, ['', 'regular', 'package', 'carter', 'rental'], true)) {
+if (!in_array($categoryGroup, ['', 'regular', 'package', 'carter', 'rental', 'tour'], true)) {
     $categoryGroup = '';
 }
 $validStatuses = array_keys(booking_status_options());
@@ -125,6 +131,9 @@ $formatIndoDate = static function (string $ymd): string {
 };
 
 $classifyServiceGroup = static function (string $kind, string $pricingUnit, string $catCode, string $catName): string {
+    if ($kind === 'tour') {
+        return 'tour';
+    }
     if ($kind === 'rental') {
         return 'rental';
     }
@@ -140,7 +149,15 @@ $classifyServiceGroup = static function (string $kind, string $pricingUnit, stri
 
 $eventStyle = static function (string $kind, string $status, string $serviceGroup = 'regular'): array {
     $isRental = $kind === 'rental';
-    if ($isRental) {
+    if ($kind === 'tour') {
+        $palette = [
+            'draft'     => ['bg' => '#2b8a7e', 'border' => '#115e59'],
+            'scheduled' => ['bg' => '#0d9488', 'border' => '#0f766e'],
+            'on_trip'   => ['bg' => '#0f766e', 'border' => '#f59e0b'],
+            'done'      => ['bg' => '#115e59', 'border' => '#134e4a'],
+            'cancelled' => ['bg' => '#6c757d', 'border' => '#495057'],
+        ];
+    } elseif ($isRental) {
         $palette = [
             'draft'     => ['bg' => '#4b8b6b', 'border' => '#166534'],
             'scheduled' => ['bg' => '#198754', 'border' => '#146c43'],
@@ -182,12 +199,73 @@ $eventStyle = static function (string $kind, string $status, string $serviceGrou
     ];
 };
 
-$travelVisibility = ($travelAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'travel') && $categoryGroup !== 'rental') ? '1=1' : '1=0';
-$rentalVisibility = ($rentalAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'rental') && !in_array($categoryGroup, ['regular', 'package', 'carter'], true)) ? '1=1' : '1=0';
+$travelVisibility = ($travelAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'travel') && !in_array($categoryGroup, ['rental', 'tour'], true)) ? '1=1' : '1=0';
+$rentalVisibility = ($rentalAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'rental') && !in_array($categoryGroup, ['regular', 'package', 'carter', 'tour'], true)) ? '1=1' : '1=0';
+$tourVisibility   = ($tourAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'tour') && in_array($categoryGroup, ['', 'tour'], true) && $categoryId === 0) ? '1=1' : '1=0';
 $companySql = $companyId === null ? '' : ' AND b.company_id = ?';
 $companyTypes = $companyId === null ? '' : 'i';
 $travelFilter = $buildBranchFilter('travel');
 $rentalFilter = $buildBranchFilter('rental');
+
+$tourSql = '';
+$tourTypes = '';
+$tourParams = [];
+if ($tourAllowed) {
+    $tCond = '1=1';
+    if ($driverId > 0) {
+        $tCond .= ' AND b.driver_id = ?';
+        $tourTypes .= 'i';
+        $tourParams[] = $driverId;
+    }
+    if ($vehicleId > 0) {
+        $tCond .= ' AND b.vehicle_id = ?';
+        $tourTypes .= 'i';
+        $tourParams[] = $vehicleId;
+    }
+    $tStatExpr = "COALESCE((SELECT h.to_status FROM booking_status_history h WHERE h.booking_type='tour' AND h.booking_id=b.id ORDER BY h.id DESC LIMIT 1), 'draft')";
+    if ($statusFilter !== '') {
+        $tCond .= " AND {$tStatExpr} = ?";
+        $tourTypes .= 's';
+        $tourParams[] = $statusFilter;
+    } elseif ($hideCancelled) {
+        $tCond .= " AND {$tStatExpr} <> 'cancelled'";
+    }
+    if ($q !== '') {
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        $tCond .= " AND (b.document_number LIKE ? OR comp.code LIKE ? OR p.name LIKE ? OR tp.name LIKE ? OR tp.destination LIKE ? OR COALESCE(b.guide_name, '') LIKE ? OR COALESCE(v.vehicle_number, '') LIKE ?)";
+        $tourTypes .= str_repeat('s', 7);
+        array_push($tourParams, $like, $like, $like, $like, $like, $like, $like);
+    }
+    $tourSql = " UNION ALL
+        SELECT 'tour' AS kind, b.id, b.company_id, comp.code AS company_code, comp.name AS company_name,
+               b.document_number, b.date AS starts_on, COALESCE(b.time, '07:00:00') AS starts_at,
+               DATE_ADD(b.end_date, INTERVAL 1 DAY) AS ends_on, NULL AS ends_at,
+               b.date AS raw_start_date, b.end_date AS raw_end_date, DATEDIFF(b.end_date, b.date) + 1 AS trip_days,
+               p.name AS passenger, COALESCE(p.phone_number, '') AS passenger_phone,
+               GREATEST(0, b.pax_count - 1) AS extra_pax,
+               {$tStatExpr} AS status,
+               v.id AS vehicle_id, COALESCE(v.vehicle_number, '') AS vehicle_number,
+               tp.name AS vehicle_category,
+               COALESCE(bv.name, '') AS brand_name,
+               tp.code AS category_code, CONCAT('Wisata ', IF(b.trip_mode='open_trip','Open Trip','Private')) AS category_name, 'per_package' AS pricing_unit,
+               0 AS assignment_id, COALESCE(b.driver_id, 0) AS driver_id,
+               COALESCE(NULLIF(b.guide_name, ''), e.name, '') AS driver, COALESCE(NULLIF(b.guide_phone, ''), e.phone_number, '') AS driver_phone,
+               COALESCE(NULLIF(b.meeting_point, ''), 'Start') AS orig_city, COALESCE(NULLIF(tp.destination, ''), tp.name) AS dest_city,
+               '' AS orig_city_short, '' AS dest_city_short,
+               COALESCE(b.meeting_point, '') AS pickup_address, COALESCE(tp.destination, '') AS delivery_address,
+               COALESCE(b.total_price, 0) AS total_price, COALESCE(b.total_payment, 0) AS total_payment,
+               COALESCE(inv.status, '') AS invoice_status, COALESCE(inv.total, b.total_price, 0) AS invoice_total,
+               COALESCE(b.note, '') AS note
+        FROM tour_bookings b
+        JOIN tour_packages tp ON tp.id=b.package_id
+        JOIN companies comp ON comp.id=b.company_id
+        JOIN passengers p ON p.id=b.passenger_id
+        LEFT JOIN vehicles v ON v.id=b.vehicle_id
+        LEFT JOIN brand_vehicles bv ON bv.id=v.brand_id
+        LEFT JOIN employees e ON e.id=b.driver_id
+        LEFT JOIN invoices inv ON inv.id=(SELECT i2.id FROM invoices i2 WHERE i2.booking_type='tour' AND i2.booking_id=b.id AND i2.company_id=b.company_id ORDER BY i2.id DESC LIMIT 1)
+        WHERE {$tourVisibility} AND b.date < ? AND b.end_date >= ?{$companySql} AND {$tCond}";
+}
 
 $sql = "SELECT 'travel' AS kind, b.id, b.company_id, comp.code AS company_code, comp.name AS company_name,
                b.document_number, b.date AS starts_on, b.time AS starts_at,
@@ -251,18 +329,20 @@ $sql = "SELECT 'travel' AS kind, b.id, b.company_id, comp.code AS company_code, 
         LEFT JOIN trip_assignments ta ON ta.id=(SELECT t2.id FROM trip_assignments t2 WHERE t2.booking_type='rental' AND t2.booking_id=b.id ORDER BY (t2.ended_at IS NULL) DESC, t2.id DESC LIMIT 1)
         LEFT JOIN employees e ON e.id=ta.employee_id
         LEFT JOIN invoices inv ON inv.id=(SELECT i2.id FROM invoices i2 WHERE i2.booking_type='rental' AND i2.booking_id=b.id AND i2.company_id=b.company_id ORDER BY i2.id DESC LIMIT 1)
-        WHERE {$rentalVisibility} AND b.start_date < ? AND b.end_date >= ?{$companySql}{$rentalFilter['sql']}
+        WHERE {$rentalVisibility} AND b.start_date < ? AND b.end_date >= ?{$companySql}{$rentalFilter['sql']}{$tourSql}
         ORDER BY starts_on, starts_at";
 
 $st = db()->prepare($sql);
-$types = 'ss' . $companyTypes . $travelFilter['types'] . 'ss' . $companyTypes . $rentalFilter['types'];
+$types = 'ss' . $companyTypes . $travelFilter['types'] . 'ss' . $companyTypes . $rentalFilter['types']
+    . ($tourAllowed ? ('ss' . $companyTypes . $tourTypes) : '');
 $params = array_merge(
     [$from, $to],
     $companyId === null ? [] : [$companyId],
     $travelFilter['params'],
     [$to, $from],
     $companyId === null ? [] : [$companyId],
-    $rentalFilter['params']
+    $rentalFilter['params'],
+    $tourAllowed ? array_merge([$to, $from], $companyId === null ? [] : [$companyId], $tourParams) : []
 );
 $st->bind_param($types, ...$params);
 $st->execute();
@@ -270,8 +350,8 @@ $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
 $st->close();
 
 // Fallback kru sopir dari biaya booking & jumlah penumpang tambahan (batch)
-$missingDrivers = ['travel' => [], 'rental' => []];
-$byKindIds = ['travel' => [], 'rental' => []];
+$missingDrivers = ['travel' => [], 'rental' => [], 'tour' => []];
+$byKindIds = ['travel' => [], 'rental' => [], 'tour' => []];
 foreach ($rows as $row) {
     $bid = (int) $row['id'];
     $byKindIds[$row['kind']][] = $bid;
@@ -282,17 +362,20 @@ foreach ($rows as $row) {
 $driverFallbacks = [
     'travel' => $missingDrivers['travel'] ? booking_driver_summaries('travel', $missingDrivers['travel']) : [],
     'rental' => $missingDrivers['rental'] ? booking_driver_summaries('rental', $missingDrivers['rental']) : [],
+    'tour'   => [],
 ];
 $extraPaxMap = [
     'travel' => $byKindIds['travel'] ? booking_extra_passenger_counts('travel', $byKindIds['travel']) : [],
     'rental' => $byKindIds['rental'] ? booking_extra_passenger_counts('rental', $byKindIds['rental']) : [],
+    'tour'   => [],
 ];
 
 $multiCompany = $companyId === null;
 $travelCanManage = can('travel.manage');
 $rentalCanManage = can('rental.manage');
+$tourCanManage   = can('tour.manage');
 $payLabels = ['unpaid' => 'Belum Bayar', 'partial' => 'Sebagian / DP', 'paid' => 'Lunas', 'cancelled' => 'Dibatalkan'];
-$serviceGroupLabels = ['regular' => 'Reguler', 'package' => 'Paket', 'carter' => 'Carter', 'rental' => 'Rental'];
+$serviceGroupLabels = ['regular' => 'Reguler', 'package' => 'Paket', 'carter' => 'Carter', 'rental' => 'Rental', 'tour' => 'Wisata'];
 $events = [];
 
 foreach ($rows as $row) {
@@ -343,7 +426,7 @@ foreach ($rows as $row) {
 
     $rawStart = (string) ($row['raw_start_date'] ?: $row['starts_on']);
     $rawEnd = (string) ($row['raw_end_date'] ?: $row['starts_on']);
-    if ($kind === 'rental') {
+    if ($kind === 'rental' || $kind === 'tour') {
         $daysCalc = max(1, (int) ((strtotime($rawEnd) - strtotime($rawStart)) / 86400) + 1);
         $tripDays = max($daysCalc, (int) ($row['trip_days'] ?? 0));
         $periodLabel = $rawStart === $rawEnd
@@ -362,7 +445,11 @@ foreach ($rows as $row) {
         : invoice_pay_status(['total' => $invTotal, 'paid_total' => $paidTotal, 'status' => ($row['invoice_status'] ?: 'issued')]);
 
     $statusLabel = booking_status_label($status);
-    $kindLabel = $kind === 'rental' ? 'Rental' : 'Travel';
+    $kindLabel = match ($kind) {
+        'rental' => 'Rental',
+        'tour'   => 'Wisata',
+        default  => 'Travel',
+    };
     $compCode = trim((string) ($row['company_code'] ?? ''));
     $plate = trim((string) ($row['vehicle_number'] ?? ''));
     $vehCategory = trim((string) ($row['vehicle_category'] ?? ''));
@@ -399,21 +486,25 @@ foreach ($rows as $row) {
     $style = $eventStyle($kind, $status, $serviceGroup);
     $detailUrl = APP_URL . '/pages/' . $kind . '/bookings/detail.php?id=' . $id;
     $assignmentId = (int) ($row['assignment_id'] ?? 0);
-    $manifestUrl = $status !== 'cancelled'
+    $manifestUrl = ($status !== 'cancelled' && $kind !== 'tour')
         ? ($assignmentId > 0
             ? APP_URL . '/pages/dispatch/manifest.php?id=' . $assignmentId
             : APP_URL . '/pages/dispatch/manifest.php?type=' . $kind . '&booking_id=' . $id)
         : null;
     $vehIdInt = (int) ($row['vehicle_id'] ?? 0);
-    $rowCanManage = $kind === 'rental' ? $rentalCanManage : $travelCanManage;
+    $rowCanManage = match ($kind) {
+        'rental' => $rentalCanManage,
+        'tour'   => $tourCanManage,
+        default  => $travelCanManage,
+    };
 
     $events[] = [
         'id'               => $kind . '-' . $id,
         'title'            => $title,
-        'start'            => $kind === 'rental' ? $row['starts_on'] : ($row['starts_on'] . 'T' . $timeFull),
-        'end'              => $kind === 'rental' ? $row['ends_on'] : null,
-        'allDay'           => $kind === 'rental',
-        'startEditable'    => $rowCanManage && !in_array($status, ['done', 'cancelled'], true),
+        'start'            => ($kind === 'rental' || ($kind === 'tour' && $rawEnd > $rawStart)) ? $row['starts_on'] : ($row['starts_on'] . 'T' . $timeFull),
+        'end'              => ($kind === 'rental' || ($kind === 'tour' && $rawEnd > $rawStart)) ? $row['ends_on'] : null,
+        'allDay'           => ($kind === 'rental' || ($kind === 'tour' && $rawEnd > $rawStart)),
+        'startEditable'    => $kind !== 'tour' && $rowCanManage && !in_array($status, ['done', 'cancelled'], true),
         'durationEditable' => false,
         'display'          => 'block',
         'url'              => $detailUrl,

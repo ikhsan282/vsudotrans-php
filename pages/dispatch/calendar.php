@@ -9,9 +9,11 @@ $cidInt = (int) ($activeCid ?? 0);
 $companyIds = $activeCid !== null ? [$cidInt] : accessible_company_ids(0);
 $canCreateTravel = $activeCid !== null && can('travel.manage');
 $canCreateRental = $activeCid !== null && can('rental.manage');
+$canCreateTour   = $activeCid !== null && can('tour.manage');
 $canCreateAny = $canCreateTravel || $canCreateRental;
 $canTravelView = can('travel.view');
 $canRentalView = can('rental.view');
+$canTourView   = can('tour.view');
 
 // Preload opsi sopir (LIMIT 50 + dukung Driver/Sopir; remote search via Tom Select menampung jutaan baris)
 $driverOptions = [];
@@ -71,6 +73,9 @@ if ($canCreateTravel) {
 }
 if ($canCreateRental) {
     $headerActions[] = ['label' => 'Pemesanan Sewa Kendaraan', 'href' => 'pages/rental/bookings/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-success'];
+}
+if ($canCreateTour) {
+    $headerActions[] = ['label' => 'Pemesanan Paket Wisata', 'href' => 'pages/tour/bookings/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-info text-white'];
 }
 
 $headerBadges = [];
@@ -162,6 +167,11 @@ $csrfToken = csrf_token();
                     <?php if ($canRentalView): ?>
                         <button type="button" class="ops-cal-chip" data-cal-group="rental" aria-pressed="false">
                             <span class="ops-calendar-legend-swatch" style="background:#198754"></span> Rental
+                        </button>
+                    <?php endif; ?>
+                    <?php if ($canTourView): ?>
+                        <button type="button" class="ops-cal-chip" data-cal-group="tour" aria-pressed="false">
+                            <span class="ops-calendar-legend-swatch" style="background:#0d9488"></span> Wisata
                         </button>
                     <?php endif; ?>
                     <span class="text-body-tertiary d-none d-sm-inline px-1" aria-hidden="true">|</span>
@@ -561,7 +571,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const STORAGE_HIDE_CANCELLED = 'vst_cal_hide_cancelled';
     const allowedViews = ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listWeek', 'listMonth'];
-    const allowedGroups = ['regular', 'package', 'carter', 'rental'];
+    const allowedGroups = ['regular', 'package', 'carter', 'rental', 'tour'];
     const allowedAttention = ['', 'on_trip', 'unassigned', 'unpaid'];
 
     const elQ = document.getElementById('cal-filter-q');
@@ -653,7 +663,8 @@ document.addEventListener('DOMContentLoaded', function () {
         regular: 'badge rounded-pill px-2 bg-primary-subtle text-primary-emphasis border border-primary-subtle',
         package: 'badge rounded-pill px-2 ops-cal-cat-package',
         carter: 'badge rounded-pill px-2 bg-info-subtle text-info-emphasis border border-info-subtle',
-        rental: 'badge rounded-pill px-2 bg-success-subtle text-success-emphasis border border-success-subtle'
+        rental: 'badge rounded-pill px-2 bg-success-subtle text-success-emphasis border border-success-subtle',
+        tour: 'badge rounded-pill px-2 bg-info text-white'
     };
 
     const statusIconHtml = (status) => {
@@ -947,7 +958,7 @@ document.addEventListener('DOMContentLoaded', function () {
         kindBadge.textContent = p.kind_label || 'Travel';
         kindBadge.className = p.kind === 'rental'
             ? 'badge rounded-pill px-2 bg-success'
-            : 'badge rounded-pill px-2 bg-primary';
+            : (p.kind === 'tour' ? 'badge rounded-pill px-2 bg-info text-dark' : 'badge rounded-pill px-2 bg-primary');
 
         const catBadge = document.getElementById('calModalCategoryBadge');
         if (catBadge) {

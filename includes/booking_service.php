@@ -11,20 +11,28 @@ require_once __DIR__ . '/finance_sync.php';
 
 function booking_prefix(string $type): string
 {
-    return $type === 'rental' ? 'RNT' : 'TRV';
+    return match ($type) {
+        'rental' => 'RNT',
+        'tour'   => 'WST',
+        default  => 'TRV',
+    };
 }
 
 function booking_table(string $type): string
 {
-    if (!in_array($type, ['travel', 'rental'], true)) {
+    if (!in_array($type, ['travel', 'rental', 'tour'], true)) {
         throw new InvalidArgumentException('booking_type tidak dikenal');
     }
-    return $type === 'rental' ? 'rental_car_bookings' : 'travel_ticket_bookings';
+    return match ($type) {
+        'rental' => 'rental_car_bookings',
+        'tour'   => 'tour_bookings',
+        default  => 'travel_ticket_bookings',
+    };
 }
 
 /**
- * Deteksi tipe booking ('rental' | 'travel') berdasarkan nomor dokumen.
- * Mendukung format numerik ERP (10000720261110) maupun prefix legacy (RNT-/TRV-).
+ * Deteksi tipe booking ('rental' | 'travel' | 'tour') berdasarkan nomor dokumen.
+ * Mendukung format numerik ERP (10000720261110) maupun prefix legacy (RNT-/TRV-/WST-).
  */
 function booking_resolve_type_by_doc(string $no, string $company_code = ''): string
 {
@@ -32,11 +40,22 @@ function booking_resolve_type_by_doc(string $no, string $company_code = ''): str
     if (str_starts_with($no, 'RNT-')) {
         return 'rental';
     }
+    if (str_starts_with($no, 'WST-')) {
+        return 'tour';
+    }
     if (str_starts_with($no, 'TRV-')) {
         return 'travel';
     }
     $db = db();
-    foreach (['rental' => 'rental_car_bookings', 'travel' => 'travel_ticket_bookings'] as $t => $tbl) {
+    $tables = ['rental' => 'rental_car_bookings', 'travel' => 'travel_ticket_bookings'];
+    $chkTour = $db->query("SHOW TABLES LIKE 'tour_bookings'");
+    if ($chkTour && $chkTour->num_rows > 0) {
+        $tables['tour'] = 'tour_bookings';
+    }
+    if ($chkTour) {
+        $chkTour->close();
+    }
+    foreach ($tables as $t => $tbl) {
         if ($company_code !== '') {
             $st = $db->prepare("SELECT 1 FROM {$tbl} b JOIN companies c ON c.id = b.company_id WHERE b.document_number = ? AND c.code = ? LIMIT 1");
             $st->bind_param('ss', $no, $company_code);
@@ -56,12 +75,30 @@ function booking_resolve_type_by_doc(string $no, string $company_code = ''): str
 
 /**
  * Nomor dokumen numerik unik (12 digit: 4 digit urutan mulai 1001 + YYYYMMDD),
- * contoh: 100120261113. Dicek agar unik di tabel travel maupun rental.
+ * contoh: 100120261113. Dicek agar unik di tabel travel, rental, maupun wisata.
  */
 function booking_unique_doc(string $type, int $company_id, ?string $date = null): string
 {
-    $table = booking_table($type);
+    booking_table($type);
     $db = db();
+    $hasTour = false;
+    $chkTour = $db->query("SHOW TABLES LIKE 'tour_bookings'");
+    if ($chkTour && $chkTour->num_rows > 0) {
+        $hasTour = true;
+    }
+    if ($chkTour) {
+        $chkTour->close();
+    }
+
+    $tourUnion = $hasTour
+        ? " UNION ALL
+            SELECT CAST(LEFT(document_number, 4) AS UNSIGNED) AS seq
+              FROM tour_bookings
+             WHERE company_id = ?
+               AND CHAR_LENGTH(document_number) = 12
+               AND document_number BETWEEN '000000000000' AND '999999999999'
+               AND document_number REGEXP '^[0-9]{12}$'"
+        : '';
 
     $stMax = $db->prepare(
         "SELECT COALESCE(MAX(seq), 1000) AS max_seq FROM (
@@ -77,15 +114,20 @@ function booking_unique_doc(string $type, int $company_id, ?string $date = null)
              WHERE company_id = ?
                AND CHAR_LENGTH(document_number) = 12
                AND document_number BETWEEN '000000000000' AND '999999999999'
-               AND document_number REGEXP '^[0-9]{12}$'
+               AND document_number REGEXP '^[0-9]{12}$'{$tourUnion}
         ) u"
     );
-    $stMax->bind_param('ii', $company_id, $company_id);
+    if ($hasTour) {
+        $stMax->bind_param('iii', $company_id, $company_id, $company_id);
+    } else {
+        $stMax->bind_param('ii', $company_id, $company_id);
+    }
     $stMax->execute();
     $maxSeq = (int) ($stMax->get_result()->fetch_assoc()['max_seq'] ?? 1000);
     $stMax->close();
 
     $baseSeq = max(1000, $maxSeq) + 1;
+    $tourCheckSql = $hasTour ? ' UNION ALL SELECT 1 FROM tour_bookings WHERE document_number = ?' : '';
 
     for ($i = 0; $i < 200; $i++) {
         $doc = booking_numeric_doc_number($baseSeq + $i, $date);
@@ -94,10 +136,14 @@ function booking_unique_doc(string $type, int $company_id, ?string $date = null)
              UNION ALL
              SELECT 1 FROM travel_ticket_bookings WHERE document_number = ?
              UNION ALL
-             SELECT 1 FROM invoices WHERE document_number = ?
+             SELECT 1 FROM invoices WHERE document_number = ?{$tourCheckSql}
              LIMIT 1"
         );
-        $st->bind_param('sss', $doc, $doc, $doc);
+        if ($hasTour) {
+            $st->bind_param('ssss', $doc, $doc, $doc, $doc);
+        } else {
+            $st->bind_param('sss', $doc, $doc, $doc);
+        }
         $st->execute();
         $exists = $st->get_result()->num_rows > 0;
         $st->close();

@@ -12,6 +12,30 @@ $companyCode = strtoupper(trim((string) ($_GET['company'] ?? '')));
 $row = null;
 if (booking_doc_valid($no)) {
     $type = booking_resolve_type_by_doc($no, $companyCode);
+    if ($type === 'tour') {
+        $sql = "SELECT b.document_number, b.date, b.end_date AS end_date, b.time, c.code AS company_code, c.name AS company_name, c.logo AS company_logo,
+                i.status AS invoice_status, b.meeting_point AS city_from, tp.destination AS city_to,
+                COALESCE((SELECT h.to_status FROM booking_status_history h
+                           WHERE h.booking_type = ? AND h.booking_id = b.id
+                           ORDER BY h.id DESC LIMIT 1), 'draft') AS booking_status
+            FROM tour_bookings b
+            JOIN tour_packages tp ON tp.id = b.package_id
+            JOIN companies c ON c.id = b.company_id
+            LEFT JOIN invoices i ON i.document_number = b.document_number
+            WHERE b.document_number = ?";
+        if ($companyCode !== '') {
+            $sql .= ' AND c.code = ? LIMIT 1';
+            $st = db()->prepare($sql);
+            $st->bind_param('sss', $type, $no, $companyCode);
+        } else {
+            $sql .= ' LIMIT 1';
+            $st = db()->prepare($sql);
+            $st->bind_param('ss', $type, $no);
+        }
+        $st->execute();
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+    } else {
     $table = $type === 'rental' ? 'rental_car_bookings' : 'travel_ticket_bookings';
     $extraCols = $type === 'rental' ? 'b.start_date, b.end_date,' : 'NULL AS start_date, NULL AS end_date,';
     $sql = "SELECT b.document_number, b.date, b.time, {$extraCols} c.code AS company_code, c.name AS company_name, c.logo AS company_logo,
@@ -37,6 +61,7 @@ if (booking_doc_valid($no)) {
     $st->execute();
     $row = $st->get_result()->fetch_assoc();
     $st->close();
+    }
 }
 ?><!DOCTYPE html>
 <html lang="id">
@@ -84,6 +109,10 @@ if (booking_doc_valid($no)) {
                 <?php if ($type === 'rental'): ?>
                     <tr><th>Layanan</th><td>Sewa Kendaraan</td></tr>
                     <tr><th>Periode Sewa</th><td><?= e(tanggal_indo((string) ($row['start_date'] ?: $row['date']))) ?> s/d <?= e(tanggal_indo((string) ($row['end_date'] ?: $row['date']))) ?></td></tr>
+                <?php elseif ($type === 'tour'): ?>
+                    <tr><th>Layanan</th><td>Paket Wisata</td></tr>
+                    <tr><th>Trip / Rute</th><td><?= e(trim(($row['city_from'] ?? '') . ' -> ' . ($row['city_to'] ?? ''), ' ->') ?: '—') ?></td></tr>
+                    <tr><th>Jadwal Trip</th><td><?= e(tanggal_indo((string) $row['date'])) ?><?= !empty($row['end_date']) && $row['end_date'] !== $row['date'] ? ' s/d ' . e(tanggal_indo((string) $row['end_date'])) : '' ?></td></tr>
                 <?php else: ?>
                     <tr><th>Rute</th><td><?= e(trim(($row['city_from'] ?? '') . ' - ' . ($row['city_to'] ?? ''), ' -') ?: '—') ?></td></tr>
                     <tr><th>Tanggal</th><td><?= e(tanggal_indo((string) $row['date'])) ?></td></tr>

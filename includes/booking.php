@@ -61,5 +61,5 @@ function booking_numeric_doc_number(int $seq, ?string $date = null): string
  */
 function booking_doc_valid(string $no): bool
 {
-    return (bool) preg_match('/^(\d{10,20}|(TRV|RNT)-[A-Z2-9]{8})$/', strtoupper(trim($no)));
+    return (bool) preg_match('/^(\d{10,20}|(TRV|RNT|WST)-[A-Z2-9]{8})$/', strtoupper(trim($no)));
 }

@@ -21,7 +21,7 @@ if (!is_string($token) || !hash_equals(csrf_token(), $token)) {
 }
 
 $kind = strtolower(trim((string) ($_POST['kind'] ?? '')));
-if (!in_array($kind, ['travel', 'rental'], true)) {
+if (!in_array($kind, ['travel', 'rental', 'tour'], true)) {
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'Jenis pemesanan tidak valid.']);
     exit;
@@ -42,7 +42,11 @@ if (!in_array($toStatus, $validStatuses, true)) {
     exit;
 }
 
-$requiredPerm = $kind === 'rental' ? 'rental.manage' : 'travel.manage';
+$requiredPerm = match ($kind) {
+    'rental' => 'rental.manage',
+    'tour'   => 'tour.manage',
+    default  => 'travel.manage',
+};
 if (!can($requiredPerm)) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'Anda tidak memiliki izin mengubah status pemesanan ini.']);
