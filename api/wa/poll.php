@@ -224,16 +224,17 @@ if ($activeConv !== null) {
             $messages = $stM->get_result()->fetch_all(MYSQLI_ASSOC);
             $stM->close();
 
-            $stAck = $db->prepare("SELECT id, ack_status, error_msg FROM wa_messages
+            $stAck = $db->prepare("SELECT id, wa_message_id, ack_status, error_msg FROM wa_messages
                 WHERE conversation_id = ? AND direction = 'out' AND msg_type <> 'note'
                 ORDER BY id DESC LIMIT 30");
             $stAck->bind_param('i', $activeConvId);
             $stAck->execute();
             foreach ($stAck->get_result()->fetch_all(MYSQLI_ASSOC) as $ak) {
                 $ackUpdates[] = [
-                    'id'         => (int) $ak['id'],
-                    'ack_status' => (string) $ak['ack_status'],
-                    'error_msg'  => $ak['error_msg'] !== null ? (string) $ak['error_msg'] : null,
+                    'id'            => (int) $ak['id'],
+                    'wa_message_id' => $ak['wa_message_id'] !== null ? (string) $ak['wa_message_id'] : null,
+                    'ack_status'    => (string) $ak['ack_status'],
+                    'error_msg'     => $ak['error_msg'] !== null ? (string) $ak['error_msg'] : null,
                 ];
             }
             $stAck->close();

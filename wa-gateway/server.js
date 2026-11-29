@@ -290,6 +290,26 @@ function unwrapMessage(m) {
   return m;
 }
 
+function normalizeJidUser(jid) {
+  return String(jid || '').trim().replace(/:\d+@/, '@');
+}
+
+function isUsableQuotedMessage(m) {
+  const um = unwrapMessage(m);
+  if (!um || typeof um !== 'object') return false;
+  return Boolean(
+    typeof um.conversation === 'string'
+    || um.extendedTextMessage
+    || um.imageMessage
+    || um.videoMessage
+    || um.documentMessage
+    || um.documentWithCaptionMessage?.message?.documentMessage
+    || um.audioMessage
+    || um.stickerMessage
+    || um.locationMessage
+  );
+}
+
 function extractMessageDetails(rawMsg) {
   const msg = unwrapMessage(rawMsg.message);
   if (!msg) return null;
@@ -360,7 +380,25 @@ function extractMessageDetails(rawMsg) {
     quotedWaMsgId = String(contextInfo.stanzaId);
     const qm = unwrapMessage(contextInfo.quotedMessage);
     if (qm) {
-      quotedBody = qm.conversation || qm.extendedTextMessage?.text || qm.imageMessage?.caption || '';
+      if (typeof qm.conversation === 'string' && qm.conversation) {
+        quotedBody = qm.conversation;
+      } else if (qm.extendedTextMessage?.text) {
+        quotedBody = qm.extendedTextMessage.text;
+      } else if (qm.imageMessage) {
+        quotedBody = qm.imageMessage.caption || '[Foto]';
+      } else if (qm.videoMessage) {
+        quotedBody = qm.videoMessage.caption || '[Video]';
+      } else if (qm.documentMessage || qm.documentWithCaptionMessage?.message?.documentMessage) {
+        const qdoc = qm.documentMessage || qm.documentWithCaptionMessage.message.documentMessage;
+        quotedBody = qdoc.caption || (qdoc.fileName ? `[Dokumen] ${qdoc.fileName}` : '[Dokumen]');
+      } else if (qm.audioMessage) {
+        quotedBody = '[Pesan Suara]';
+      } else if (qm.stickerMessage) {
+        quotedBody = '[Stiker]';
+      } else if (qm.locationMessage) {
+        const qLoc = qm.locationMessage.name || qm.locationMessage.address || '';
+        quotedBody = `[Lokasi]${qLoc ? ` ${qLoc}` : ''}`;
+      }
     }
   }
 
@@ -777,6 +815,7 @@ app.post('/send', verifyHmacReq, async (req, res) => {
       quoted_wa_msg_id: quotedId = '',
       quoted_from_me: quotedFromMe = false,
       quoted_participant: quotedParticipant = '',
+      quoted_body: quotedBody = '',
       media_base64: mediaB64 = '',
       media_mime: mediaMime = '',
       media_name: mediaName = 'file',
@@ -835,15 +874,20 @@ app.post('/send', verifyHmacReq, async (req, res) => {
       const sendOpts = {};
       if (quotedId) {
         const cachedQuoted = lookupMessage(st, { id: quotedId });
+        const fallbackQuotedMsg = { conversation: String(quotedBody || '').trim() || ' ' };
+        const quotedMsgObj = isUsableQuotedMessage(cachedQuoted) ? cachedQuoted : fallbackQuotedMsg;
         sendOpts.quoted = {
           key: {
             remoteJid: targetJid,
             id: String(quotedId),
             fromMe: Boolean(quotedFromMe),
-            ...(quotedParticipant ? { participant: String(quotedParticipant) } : {}),
+            ...(quotedParticipant && targetJid.endsWith('@g.us') ? { participant: String(quotedParticipant) } : {}),
           },
-          message: cachedQuoted || { conversation: '' },
+          message: quotedMsgObj,
         };
+        if (Boolean(quotedFromMe) && targetJid.endsWith('@lid') && st.sock?.user?.lid) {
+          sendOpts.userJid = normalizeJidUser(st.sock.user.lid);
+        }
       }
       let result;
       try {
@@ -853,6 +897,9 @@ app.post('/send', verifyHmacReq, async (req, res) => {
           logger.warn({ err: String(sendErr), targetJid, fallbackJid }, 'Send via @lid failed, falling back to canonical JID');
           if (sendOpts.quoted?.key) {
             sendOpts.quoted.key.remoteJid = fallbackJid;
+            if (!fallbackJid.endsWith('@lid')) {
+              delete sendOpts.userJid;
+            }
           }
           result = await st.sock.sendMessage(fallbackJid, msgPayload, sendOpts);
         } else {

@@ -416,6 +416,46 @@ try {
     wa_ok(!str_contains((string) ($pdfRes['caption'] ?? ''), APP_URL)
         && !str_contains($omniSrc, 'Atau buka halaman pembayaran:'),
         'Caption E-Tiket PDF (tanpa website PT) & caption QRIS bebas dari link APP_URL');
+
+    echo "=== 9. Reply Own Message & Click-to-Jump Quote Check ===\n";
+    // Buat pesan outbound dengan wa_message_id lalu simulasi reply dari HP/self tanpa quoted_body eksplisit
+    $c->query("INSERT INTO wa_messages (company_id, session_id, conversation_id, wa_message_id, direction, sender_type, sender_name, msg_type, body, ack_status, wa_timestamp)
+        VALUES ({$CID}, {$sids['test992_caba']}, " . (int) $convRow['id'] . ", 'WAMID_SELF_OWN_1', 'out', 'agent', 'CS Cabang A', 'text', 'Harga tiket Rp 250.000 ya Kak', 'sent', NOW())");
+    $resSelfReply = wa_omni_ingest_webhook([
+        'event'            => 'message',
+        'session_key'      => 'test992_caba',
+        'wa_message_id'    => 'WAMID_SELF_REPLY_1',
+        'remote_jid'       => '6281299988777@s.whatsapp.net',
+        'from_me'          => true,
+        'msg_type'         => 'text',
+        'body'             => 'Tipe armada Hiace Premio Kak',
+        'quoted_wa_msg_id' => 'WAMID_SELF_OWN_1',
+        'quoted_body'      => '',
+        'timestamp'        => time(),
+    ]);
+    $rowSelfReply = $c->query("SELECT quoted_wa_msg_id, quoted_body FROM wa_messages WHERE wa_message_id = 'WAMID_SELF_REPLY_1' LIMIT 1")->fetch_assoc();
+    wa_ok(!empty($resSelfReply['ok'])
+        && ($rowSelfReply['quoted_wa_msg_id'] ?? '') === 'WAMID_SELF_OWN_1'
+        && str_contains((string) ($rowSelfReply['quoted_body'] ?? ''), 'Harga tiket Rp 250.000'),
+        'Webhook reply dengan quoted_body kosong otomatis mengisi quoted_body dari pesan outbound asli');
+
+    $pollSrc = (string) file_get_contents(__DIR__ . '/../api/wa/poll.php');
+    wa_ok(str_contains($pollSrc, 'SELECT id, wa_message_id, ack_status, error_msg')
+        && str_contains($pollSrc, "'wa_message_id'"),
+        'api/wa/poll.php mengembalikan wa_message_id di ack_updates agar bubble pending segera punya tombol Reply');
+
+    wa_ok(str_contains($inboxSrc, 'wa-quote-jump')
+        && str_contains($inboxSrc, 'data-jump-wamid')
+        && str_contains($inboxSrc, 'data-wamid')
+        && str_contains($inboxSrc, 'wa-reply-slot')
+        && str_contains($inboxSrc, 'wa-jump-highlight')
+        && str_contains($inboxSrc, 'hydrateBubbleWamid'),
+        'pages/wa/inbox.php mendukung hydrate tombol Reply & klik-untuk-menuju pesan yang dibalas');
+
+    wa_ok(str_contains($gwSrc, 'quoted_body: quotedBody')
+        && str_contains($gwSrc, 'isUsableQuotedMessage')
+        && str_contains($gwSrc, 'normalizeJidUser'),
+        'wa-gateway/server.js mendukung fallback quoted_body & @lid self-reply userJid normalization');
 } finally {
     $cleanup();
 }

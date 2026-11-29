@@ -66,10 +66,23 @@ html[data-bs-theme="dark"] .wa-ghost-btn:hover { background: rgba(255,255,255,.0
 [data-bs-theme="dark"] .wa-bubble.out  { background: #005c4b; color: #e9edef; }
 .wa-bubble.note { background: #fff3cd; color: #664d03; border: 1px dashed #ffc107; }
 [data-bs-theme="dark"] .wa-bubble.note { background: #332701; color: #ffda6a; border-color: #997404; }
-.wa-btn-quote { opacity: 0; transition: opacity .15s; }
-.wa-bubble-row:hover .wa-btn-quote, .wa-btn-quote:focus { opacity: .85; }
-@media (hover: none) { .wa-btn-quote { opacity: .75; } }
-.wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .25rem .5rem; margin-bottom: .35rem; font-size: .75rem; background: rgba(0,0,0,.05); border-radius: 4px; }
+.wa-btn-quote { opacity: .45; color: inherit; transition: opacity .15s; }
+.wa-bubble-row:hover .wa-btn-quote, .wa-btn-quote:focus { opacity: 1; }
+@media (hover: none) { .wa-btn-quote { opacity: .82; } }
+.wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .28rem .55rem; margin-bottom: .35rem; font-size: .75rem; background: rgba(0,0,0,.06); border-radius: 5px; }
+.wa-quote-box.wa-quote-jump { cursor: pointer; transition: background-color .15s, transform .1s; user-select: none; }
+.wa-quote-box.wa-quote-jump:hover, .wa-quote-box.wa-quote-jump:focus-visible { background: rgba(0,0,0,.11); outline: none; }
+.wa-quote-box.wa-quote-jump:active { transform: scale(.99); }
+[data-bs-theme="dark"] .wa-quote-box { background: rgba(255,255,255,.08); }
+[data-bs-theme="dark"] .wa-quote-box.wa-quote-jump:hover, [data-bs-theme="dark"] .wa-quote-box.wa-quote-jump:focus-visible { background: rgba(255,255,255,.15); }
+@keyframes waJumpFlash {
+  0%   { box-shadow: 0 0 0 3px rgba(13,110,253,.7), 0 4px 16px rgba(13,110,253,.28); }
+  70%  { box-shadow: 0 0 0 3px rgba(13,110,253,.45), 0 2px 10px rgba(13,110,253,.15); }
+  100% { box-shadow: 0 1px 1.5px rgba(0,0,0,.07); }
+}
+.wa-bubble.wa-jump-highlight { animation: waJumpFlash 1.6s ease-out; outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+.wa-jump-toast { position: absolute; left: 50%; bottom: 78px; transform: translateX(-50%); background: rgba(17,27,33,.88); color: #fff; font-size: .78rem; padding: .35rem .85rem; border-radius: 999px; box-shadow: 0 4px 16px rgba(0,0,0,.22); z-index: 25; pointer-events: none; max-width: 90%; text-align: center; }
+[data-bs-theme="dark"] .wa-jump-toast { background: rgba(32,44,51,.95); border: 1px solid rgba(255,255,255,.12); }
 .wa-msg-body { white-space: normal; }
 .wa-msg-body .wa-md-line { white-space: pre-wrap; }
 .wa-msg-body .wa-md-empty { height: .45em; }
@@ -218,6 +231,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                 <div class="small mt-1">Pesan dari Pusat, Cabang, &amp; Bot Hermes terpusat di sini.</div>
             </div>
 
+            <div class="wa-jump-toast d-none" id="waJumpToast"></div>
+
             <!-- Messages Stream -->
             <div class="wa-chat-scroll d-none" id="waMsgScroll">
                 <div class="text-center mb-2 d-none" id="waLoadOlderWrap">
@@ -237,7 +252,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <span><i class="bi bi-sticky-fill me-1"></i>Mode Catatan Internal (tidak terkirim ke WhatsApp pelanggan)</span>
                     </div>
                     <div class="d-flex align-items-center justify-content-between bg-body-tertiary rounded px-2 py-1 mb-1 small d-none" id="waQuoteBar">
-                        <div class="text-truncate"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
+                        <div class="text-truncate flex-grow-1" id="waQuotePreviewClick" style="cursor:pointer" title="Klik untuk melihat pesan yang dibalas"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
                         <button type="button" class="btn-close btn-sm" id="waQuoteClear"></button>
                     </div>
                     <div class="d-flex align-items-center gap-2 px-1 pb-1 small d-none" id="waFileChip">
@@ -313,6 +328,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     isNoteMode: false,
     quotedWamid: '',
     isSending: false,
+    isLoadingOlder: false,
+    jumpToastTimer: null,
     pollTimer: null,
     pollSeq: 0,
     pollCtrl: null,
@@ -343,6 +360,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elFileName = document.getElementById('waFileName');
   var elQuoteBar = document.getElementById('waQuoteBar');
   var elQuoteText = document.getElementById('waQuoteText');
+  var elQuotePreviewClick = document.getElementById('waQuotePreviewClick');
+  var elJumpToast = document.getElementById('waJumpToast');
   var elQuickPop = document.getElementById('waQuickPop');
   var elCrmBody = document.getElementById('waCrmBody');
   var elCrmPanel = document.getElementById('waCrmPanel');
@@ -686,6 +705,25 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return '<span class="text-muted me-1">' + esc(m.sender_name || 'CS') + '</span>';
   }
 
+  function buildReplyBtnHtml(wamid, qtxt, qauthor) {
+    if (!wamid) return '';
+    return '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-decoration-none wa-btn-quote" data-wamid="' + esc(wamid) + '" data-qtxt="' + esc(qtxt || 'Pesan') + '" data-qauthor="' + esc(qauthor || '') + '" title="Balas pesan ini"><i class="bi bi-reply"></i></button>';
+  }
+
+  function hydrateBubbleWamid(msgId, wamid) {
+    var cleanWamid = String(wamid || '').trim();
+    if (!msgId || !cleanWamid || !elMsgContainer) return;
+    var row = elMsgContainer.querySelector('[data-mid="' + msgId + '"]');
+    if (!row) return;
+    if (!row.getAttribute('data-wamid')) {
+      row.setAttribute('data-wamid', cleanWamid);
+    }
+    var slot = row.querySelector('.wa-reply-slot');
+    if (slot && !slot.querySelector('.wa-btn-quote') && !row.classList.contains('note')) {
+      slot.innerHTML = buildReplyBtnHtml(cleanWamid, row.getAttribute('data-qtxt') || 'Pesan', row.getAttribute('data-qauthor') || 'Anda');
+    }
+  }
+
   function renderBubbleHtml(m) {
     var rowCls = m.msg_type === 'note' ? 'note' : (m.direction === 'out' ? 'out' : 'in');
     var partHtml = '';
@@ -693,8 +731,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       partHtml = '<div class="fw-semibold text-primary mb-1" style="font-size:.73rem">' + esc(m.participant_name) + '</div>';
     }
     var quoteHtml = '';
-    if (m.quoted_body) {
-      quoteHtml = '<div class="wa-quote-box text-truncate">' + esc(m.quoted_body) + '</div>';
+    if (m.quoted_body || m.quoted_wa_msg_id) {
+      var qLabel = m.quoted_body || 'Pesan dibalas';
+      var qJumpAttr = m.quoted_wa_msg_id
+        ? (' wa-quote-jump" data-jump-wamid="' + esc(m.quoted_wa_msg_id) + '" role="button" tabindex="0" title="Klik untuk menuju pesan yang dibalas"')
+        : '"';
+      quoteHtml = '<div class="wa-quote-box text-truncate' + qJumpAttr + '><i class="bi bi-reply-fill me-1 opacity-75"></i>' + esc(qLabel) + '</div>';
     }
     var mediaHtml = '';
     if (m.media_url) {
@@ -708,8 +750,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="bi bi-file-earmark-arrow-down me-1"></i>' + esc(m.media_name || 'Unduh Dokumen') + '</a></div>';
       }
     }
-    var replyBtn = (m.wa_message_id && m.msg_type !== 'note')
-      ? '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted text-decoration-none wa-btn-quote" data-wamid="' + esc(m.wa_message_id) + '" data-qtxt="' + esc((m.body || '[' + m.msg_type + ']').slice(0, 80)) + '" title="Balas pesan ini"><i class="bi bi-reply"></i></button>'
+    var qPreviewTxt = (m.body || (m.media_name ? ('[' + m.msg_type + '] ' + m.media_name) : ('[' + m.msg_type + ']'))).slice(0, 80);
+    var qAuthor = m.direction === 'out'
+      ? 'Anda'
+      : (m.participant_name || (state.activeConv && (state.activeConv.contact_name || state.activeConv.phone)) || 'Pelanggan');
+    var replySlotHtml = m.msg_type !== 'note'
+      ? ('<span class="wa-reply-slot">' + buildReplyBtnHtml(m.wa_message_id || '', qPreviewTxt, qAuthor) + '</span>')
       : '';
 
     var bodyHtml = '';
@@ -730,27 +776,137 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       }
     }
 
-    return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '" data-day="' + esc(msgDayKey(m.wa_timestamp)) + '">'
+    var wamidAttr = m.wa_message_id ? (' data-wamid="' + esc(m.wa_message_id) + '"') : '';
+    return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '"' + wamidAttr + ' data-day="' + esc(msgDayKey(m.wa_timestamp)) + '" data-qtxt="' + esc(qPreviewTxt) + '" data-qauthor="' + esc(qAuthor) + '">'
       + '<div class="wa-bubble ' + rowCls + '">'
       + partHtml + quoteHtml + mediaHtml
       + bodyHtml
-      + '<div class="d-flex justify-content-end align-items-center mt-1" style="font-size:.67rem;opacity:.8">'
+      + '<div class="d-flex justify-content-end align-items-center mt-1" style="font-size:.67rem;opacity:.85">'
       + senderBadge(m)
       + '<span>' + esc(fmtTime(m.wa_timestamp)) + '</span>'
       + '<span class="wa-ack-slot">' + (m.direction === 'out' && m.msg_type !== 'note' ? ackIcon(m.ack_status) : '') + '</span>'
-      + replyBtn
+      + replySlotHtml
       + '</div>'
       + '<div class="wa-err-slot">' + (m.error_msg ? '<div class="text-danger small mt-1">' + esc(m.error_msg) + '</div>' : '') + '</div>'
       + '</div></div>';
   }
 
-  elMsgContainer.addEventListener('click', function (ev) {
-    var b = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-quote') : null;
+  function showJumpToast(text, autoHideMs) {
+    if (!elJumpToast) return;
+    clearTimeout(state.jumpToastTimer);
+    if (!text) {
+      elJumpToast.classList.add('d-none');
+      elJumpToast.textContent = '';
+      return;
+    }
+    elJumpToast.textContent = text;
+    elJumpToast.classList.remove('d-none');
+    if (autoHideMs && autoHideMs > 0) {
+      state.jumpToastTimer = setTimeout(function () {
+        elJumpToast.classList.add('d-none');
+      }, autoHideMs);
+    }
+  }
+
+  function findBubbleByWamid(wamid) {
+    if (!wamid || !elMsgContainer) return null;
+    var rows = elMsgContainer.querySelectorAll('.wa-bubble-row[data-wamid]');
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].getAttribute('data-wamid') === wamid) return rows[i];
+    }
+    return null;
+  }
+
+  function scrollAndHighlightBubble(row) {
+    if (!row) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var bubble = row.querySelector('.wa-bubble') || row;
+    bubble.classList.remove('wa-jump-highlight');
+    void bubble.offsetWidth;
+    bubble.classList.add('wa-jump-highlight');
+    clearTimeout(bubble._jumpHighlightTimer);
+    bubble._jumpHighlightTimer = setTimeout(function () {
+      bubble.classList.remove('wa-jump-highlight');
+    }, 1800);
+  }
+
+  function jumpToWaMessage(wamid) {
+    var targetId = String(wamid || '').trim();
+    if (!targetId) return;
+    var direct = findBubbleByWamid(targetId);
+    if (direct) {
+      showJumpToast('');
+      scrollAndHighlightBubble(direct);
+      return;
+    }
+    if (!state.hasOlder) {
+      showJumpToast('Pesan asli tidak ditemukan di riwayat Inbox ini.', 2800);
+      return;
+    }
+    var startConvId = state.convId;
+    var tries = 0;
+    showJumpToast('Mencari pesan yang dibalas...');
+    function step() {
+      if (state.convId !== startConvId) {
+        showJumpToast('');
+        return;
+      }
+      var found = findBubbleByWamid(targetId);
+      if (found) {
+        showJumpToast('');
+        scrollAndHighlightBubble(found);
+        return;
+      }
+      if (!state.hasOlder || tries >= 6) {
+        showJumpToast('Pesan asli belum tersimpan di riwayat Inbox ini.', 2800);
+        return;
+      }
+      tries++;
+      loadOlderMessagesBatch().then(function (loaded) {
+        if (!loaded && state.convId === startConvId && !findBubbleByWamid(targetId)) {
+          showJumpToast('Pesan asli belum tersimpan di riwayat Inbox ini.', 2800);
+          return;
+        }
+        step();
+      });
+    }
+    step();
+  }
+
+  function activateReplyFromBtn(b) {
     if (!b) return;
     state.quotedWamid = b.getAttribute('data-wamid') || '';
-    elQuoteText.textContent = b.getAttribute('data-qtxt') || 'Pesan';
+    var qAuthor = b.getAttribute('data-qauthor') || '';
+    var qTxt = b.getAttribute('data-qtxt') || 'Pesan';
+    elQuoteText.textContent = qAuthor ? (qAuthor + ': ' + qTxt) : qTxt;
+    elQuoteBar.setAttribute('data-jump-wamid', state.quotedWamid);
     elQuoteBar.classList.remove('d-none');
     elMsgInput.focus();
+  }
+
+  elMsgContainer.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-quote') : null;
+    if (b) {
+      activateReplyFromBtn(b);
+      return;
+    }
+    var qBox = ev.target && ev.target.closest ? ev.target.closest('.wa-quote-jump') : null;
+    if (qBox) {
+      jumpToWaMessage(qBox.getAttribute('data-jump-wamid') || '');
+    }
+  });
+  elMsgContainer.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    var qBox = ev.target && ev.target.closest ? ev.target.closest('.wa-quote-jump') : null;
+    if (!qBox) return;
+    ev.preventDefault();
+    jumpToWaMessage(qBox.getAttribute('data-jump-wamid') || '');
+  });
+  window.__vstWaDebug = Object.assign(window.__vstWaDebug || {}, {
+    renderBubbleHtml: renderBubbleHtml,
+    hydrateBubbleWamid: hydrateBubbleWamid,
+    jumpToWaMessage: jumpToWaMessage,
+    getState: function () { return state; }
   });
 
   function renderCrm(crm) {
@@ -1012,6 +1168,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     state.lastMsgId = 0;
     state.firstMsgId = 0;
     state.hasOlder = false;
+    state.quotedWamid = '';
+    elQuoteBar.classList.add('d-none');
+    elQuoteBar.removeAttribute('data-jump-wamid');
+    showJumpToast('');
     elMsgContainer.innerHTML = '';
     elGrid.classList.add('mobile-chat-open');
     document.body.classList.add('wa-mobile-chat-open');
@@ -1091,6 +1251,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           ackUpdates.forEach(function (ak) {
             var row = elMsgContainer.querySelector('[data-mid="' + ak.id + '"]');
             if (!row) return;
+            hydrateBubbleWamid(ak.id, ak.wa_message_id);
             var slot = row.querySelector('.wa-ack-slot');
             if (slot) slot.innerHTML = ackIcon(ak.ack_status);
             var errSlot = row.querySelector('.wa-err-slot');
@@ -1129,17 +1290,21 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   }
 
   // Load older cursor messages
-  document.getElementById('waLoadOlderBtn').addEventListener('click', function () {
-    if (!state.convId || !state.firstMsgId) return;
+  function loadOlderMessagesBatch() {
+    if (!state.convId || !state.firstMsgId || state.isLoadingOlder) {
+      return Promise.resolve(false);
+    }
+    state.isLoadingOlder = true;
     var reqCid = state.convId;
     var params = new URLSearchParams({
       conv_id: String(reqCid),
       before_msg_id: String(state.firstMsgId)
     });
-    fetch(POLL_URL + '?' + params.toString())
+    return fetch(POLL_URL + '?' + params.toString())
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (!d.ok || reqCid !== state.convId) return;
+        state.isLoadingOlder = false;
+        if (!d.ok || reqCid !== state.convId) return false;
         var msgs = d.messages || [];
         var prevH = elMsgScroll.scrollHeight;
         var frag = '';
@@ -1156,7 +1321,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         }
         state.hasOlder = Boolean(d.has_older);
         elLoadOlderWrap.classList.toggle('d-none', !state.hasOlder);
+        return msgs.length > 0;
+      })
+      .catch(function () {
+        state.isLoadingOlder = false;
+        return false;
       });
+  }
+  document.getElementById('waLoadOlderBtn').addEventListener('click', function () {
+    loadOlderMessagesBatch();
   });
 
   // Send message / Note
@@ -1183,12 +1356,16 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           alert(res.error || 'Gagal mengirim pesan');
           return;
         }
+        if (res.message_id && res.wa_message_id) {
+          hydrateBubbleWamid(res.message_id, res.wa_message_id);
+        }
         elMsgInput.value = '';
         elMsgInput.style.height = 'auto';
         elFileInput.value = '';
         elFileChip.classList.add('d-none');
         state.quotedWamid = '';
         elQuoteBar.classList.add('d-none');
+        elQuoteBar.removeAttribute('data-jump-wamid');
         elQuickPop.classList.add('d-none');
         pollNow(false, false, true);
       })
@@ -1355,7 +1532,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   document.getElementById('waQuoteClear').addEventListener('click', function () {
     state.quotedWamid = '';
     elQuoteBar.classList.add('d-none');
+    elQuoteBar.removeAttribute('data-jump-wamid');
   });
+  if (elQuotePreviewClick) {
+    elQuotePreviewClick.addEventListener('click', function () {
+      var targetWamid = state.quotedWamid || elQuoteBar.getAttribute('data-jump-wamid') || '';
+      if (targetWamid) jumpToWaMessage(targetWamid);
+    });
+  }
 
   // Assign / Resolve / Search / Filters / Mobile UI
   elAssignSel.addEventListener('change', function () {

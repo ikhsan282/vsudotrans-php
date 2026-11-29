@@ -946,6 +946,21 @@ function wa_omni_ingest_webhook(array $event): array
     $body       = isset($event['body']) ? (string) $event['body'] : '';
     $quotedId   = !empty($event['quoted_wa_msg_id']) ? substr((string) $event['quoted_wa_msg_id'], 0, 128) : null;
     $quotedBody = !empty($event['quoted_body']) ? mb_substr((string) $event['quoted_body'], 0, 240, 'UTF-8') : null;
+    if ($quotedId !== null && ($quotedBody === null || trim($quotedBody) === '')) {
+        $qRefSt = $db->prepare('SELECT msg_type, body, media_name FROM wa_messages WHERE conversation_id = ? AND wa_message_id = ? LIMIT 1');
+        $qRefSt->bind_param('is', $convId, $quotedId);
+        $qRefSt->execute();
+        $qRefRow = $qRefSt->get_result()->fetch_assoc();
+        $qRefSt->close();
+        if ($qRefRow) {
+            $quotedBody = mb_substr(
+                wa_omni_preview_text((string) $qRefRow['msg_type'], (string) $qRefRow['body'], $qRefRow['media_name'] ?? null),
+                0,
+                240,
+                'UTF-8'
+            );
+        }
+    }
 
     // Simpan media (jika gateway melampirkan base64 valid)
     $mediaDriver = null;
@@ -1124,13 +1139,13 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
     $quotedFromMe      = false;
     $quotedParticipant = '';
     if ($quotedId !== null) {
-        $qSt = $db->prepare('SELECT direction, participant_jid, body, msg_type FROM wa_messages WHERE conversation_id = ? AND wa_message_id = ? LIMIT 1');
+        $qSt = $db->prepare('SELECT direction, participant_jid, body, msg_type, media_name FROM wa_messages WHERE conversation_id = ? AND wa_message_id = ? LIMIT 1');
         $qSt->bind_param('is', $convId, $quotedId);
         $qSt->execute();
         $qRow = $qSt->get_result()->fetch_assoc();
         $qSt->close();
         if ($qRow) {
-            $quotedBody        = wa_omni_preview_text((string) $qRow['msg_type'], (string) $qRow['body']);
+            $quotedBody        = wa_omni_preview_text((string) $qRow['msg_type'], (string) $qRow['body'], $qRow['media_name'] ?? null);
             $quotedFromMe      = (($qRow['direction'] ?? '') === 'out');
             $quotedParticipant = trim((string) ($qRow['participant_jid'] ?? ''));
         }
@@ -1211,6 +1226,7 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
     if ($quotedId !== null) {
         $gwPayload['quoted_wa_msg_id'] = $quotedId;
         $gwPayload['quoted_from_me']   = $quotedFromMe;
+        $gwPayload['quoted_body']      = (string) ($quotedBody ?? '');
         if ($quotedParticipant !== '') {
             $gwPayload['quoted_participant'] = $quotedParticipant;
         }
