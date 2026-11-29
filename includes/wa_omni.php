@@ -1367,42 +1367,61 @@ function wa_omni_crm_context(int $convId, int $companyId): array
         return ['is_group' => 0, 'passenger' => null, 'bookings' => []];
     }
 
-    $cSt = $db->prepare('SELECT code FROM companies WHERE id = ? LIMIT 1');
+    $cSt = $db->prepare('SELECT code, name FROM companies WHERE id = ? LIMIT 1');
     $cSt->bind_param('i', $companyId);
     $cSt->execute();
-    $compCode = (string) ($cSt->get_result()->fetch_column() ?: '');
+    $compRow  = $cSt->get_result()->fetch_assoc() ?: [];
+    $compCode = (string) ($compRow['code'] ?? '');
+    $compName = trim((string) ($compRow['name'] ?? '')) ?: APP_NAME;
     $cSt->close();
+
+    require_once __DIR__ . '/payment_gateway.php';
+    $hasActiveQris = gateway_active_channel($companyId) !== null;
 
     $sql = "SELECT * FROM (
         SELECT 'travel' AS btype, b.id, b.document_number, b.date AS sort_date, b.date, NULL AS end_date, b.time,
-               b.total_price, b.total_payment,
+               b.pickup_address, b.total_price, b.total_payment,
                COALESCE((SELECT bsh.to_status FROM booking_status_history bsh
                           WHERE bsh.booking_type = 'travel' AND bsh.booking_id = b.id
                           ORDER BY bsh.id DESC LIMIT 1), 'draft') AS current_status,
                d1.name AS asal, d2.name AS tujuan,
-               v.vehicle_number,
+               cp1.name AS city_from, cp2.name AS city_to,
+               v.vehicle_number, bv.name AS brand_name, mu.name AS model_name,
                (SELECT e.name FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
-                 WHERE ta.booking_type = 'travel' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name
+                 WHERE ta.booking_type = 'travel' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name,
+               (SELECT e.phone_number FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
+                 WHERE ta.booking_type = 'travel' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_phone
           FROM travel_ticket_bookings b
           LEFT JOIN districts d1 ON d1.id = b.pickup_point_district_id
           LEFT JOIN districts d2 ON d2.id = b.delivery_point_district_id
+          LEFT JOIN cities cp1 ON cp1.id = b.pickup_point_city_id
+          LEFT JOIN cities cp2 ON cp2.id = b.delivery_point_city_id
           LEFT JOIN vehicles v ON v.id = b.vehicle_id
+          LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id
+          LEFT JOIN model_units mu ON mu.id = v.model_unit_id
          WHERE b.company_id = ?
            AND (b.passenger_id = ? OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_type = 'travel' AND bp.booking_id = b.id AND bp.passenger_id = ?))
         UNION ALL
         SELECT 'rental' AS btype, b.id, b.document_number, b.start_date AS sort_date, b.start_date AS date, b.end_date, b.time,
-               b.total_price, b.total_payment,
+               b.pickup_address, b.total_price, b.total_payment,
                COALESCE((SELECT bsh.to_status FROM booking_status_history bsh
                           WHERE bsh.booking_type = 'rental' AND bsh.booking_id = b.id
                           ORDER BY bsh.id DESC LIMIT 1), 'draft') AS current_status,
                d1.name AS asal, d2.name AS tujuan,
-               v.vehicle_number,
+               cp1.name AS city_from, cp2.name AS city_to,
+               v.vehicle_number, bv.name AS brand_name, mu.name AS model_name,
                (SELECT e.name FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
-                 WHERE ta.booking_type = 'rental' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name
+                 WHERE ta.booking_type = 'rental' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name,
+               (SELECT e.phone_number FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
+                 WHERE ta.booking_type = 'rental' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_phone
           FROM rental_car_bookings b
           LEFT JOIN districts d1 ON d1.id = b.pickup_point_district_id
           LEFT JOIN districts d2 ON d2.id = b.delivery_point_district_id
+          LEFT JOIN cities cp1 ON cp1.id = b.pickup_point_city_id
+          LEFT JOIN cities cp2 ON cp2.id = b.delivery_point_city_id
           LEFT JOIN vehicles v ON v.id = b.vehicle_id
+          LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id
+          LEFT JOIN model_units mu ON mu.id = v.model_unit_id
          WHERE b.company_id = ?
            AND (b.passenger_id = ? OR EXISTS (SELECT 1 FROM booking_passengers bp WHERE bp.booking_type = 'rental' AND bp.booking_id = b.id AND bp.passenger_id = ?))
     ) u
@@ -1417,12 +1436,12 @@ function wa_omni_crm_context(int $convId, int $companyId): array
 
     $bookings = [];
     foreach ($rawBookings as $rb) {
-        $doc   = (string) $rb['document_number'];
-        $btype = (string) $rb['btype'];
-        $bid   = (int) $rb['id'];
-        $price = (float) $rb['total_price'];
-        $paid  = (float) $rb['total_payment'];
-        $rem   = max(0.0, $price - $paid);
+        $doc    = (string) $rb['document_number'];
+        $btype  = (string) $rb['btype'];
+        $bid    = (int) $rb['id'];
+        $price  = (float) $rb['total_price'];
+        $paid   = (float) $rb['total_payment'];
+        $rem    = max(0.0, $price - $paid);
         $verUrl = APP_URL . '/verifikasi.php?no=' . rawurlencode($doc) . ($compCode !== '' ? ('&company=' . rawurlencode($compCode)) : '');
         $qrisUrl = ($rem > 0.01 && ($rb['current_status'] ?? '') !== 'cancelled')
             ? (APP_URL . '/pages/finance/invoices/gateway_pay.php?no=' . rawurlencode($doc))
@@ -1432,27 +1451,70 @@ function wa_omni_crm_context(int $convId, int $companyId): array
         $tglLbl = !empty($rb['end_date']) && $rb['end_date'] !== $rb['date']
             ? (tanggal_indo((string) $rb['date']) . ' s/d ' . tanggal_indo((string) $rb['end_date']))
             : tanggal_indo((string) $rb['date']);
-        $jamLbl = !empty($rb['time']) ? substr((string) $rb['time'], 0, 5) : '-';
-        $routeLbl = trim((string) ($rb['asal'] ?? '-') . ' -> ' . (string) ($rb['tujuan'] ?? '-'));
+        $jamLbl   = !empty($rb['time']) ? substr((string) $rb['time'], 0, 5) : '-';
+        $asalLbl  = trim((string) ($rb['asal'] ?: ($rb['city_from'] ?: '-')));
+        $tujLbl   = trim((string) ($rb['tujuan'] ?: ($rb['city_to'] ?: '-')));
+        $routeLbl = $asalLbl . ' -> ' . $tujLbl;
 
-        $tplTicket = "*E-Tiket VSudoTrans ({$doc})*\n"
+        $bName = trim((string) ($rb['brand_name'] ?? ''));
+        $mName = trim((string) ($rb['model_name'] ?? ''));
+        if ($bName !== '' && $mName !== '') {
+            $vUnit = (stripos($mName, $bName) === 0) ? $mName : ($bName . ' ' . $mName);
+        } else {
+            $vUnit = $bName ?: $mName;
+        }
+        $vPlat = trim((string) ($rb['vehicle_number'] ?? ''));
+        $armadaLbl = trim($vUnit . ($vPlat !== '' ? ($vUnit !== '' ? " ({$vPlat})" : $vPlat) : ''));
+        if ($armadaLbl === '') {
+            $armadaLbl = 'Menunggu konfirmasi armada';
+        }
+        $driverName  = trim((string) ($rb['driver_name'] ?? ''));
+        $driverPhone = trim((string) ($rb['driver_phone'] ?? ''));
+        $pickupFull  = implode(', ', array_filter([
+            trim((string) ($rb['pickup_address'] ?? '')),
+            trim((string) ($rb['asal'] ?? '')),
+            trim((string) ($rb['city_from'] ?? '')),
+        ])) ?: '-';
+
+        $tplTicket = "*E-Tiket {$compName} ({$doc})*\n"
             . "Nama: {$pax['name']}\n"
             . "Rute: {$routeLbl}\n"
             . "Jadwal: {$tglLbl} pukul {$jamLbl} WIB\n"
             . "Status Pembayaran: " . ($rem <= 0.01 ? 'Lunas' : ('Kurang ' . rupiah($rem))) . "\n"
             . "Cek E-Tiket: {$verUrl}";
 
-        $tplBill = "*Tagihan Booking {$doc}*\n"
-            . "Total: " . rupiah($price) . "\n"
-            . "Terbayar: " . rupiah($paid) . "\n"
-            . "Sisa Tagihan: *" . rupiah($rem) . "*\n"
-            . ($qrisUrl !== '' ? "Bayar via QRIS: {$qrisUrl}" : "Status: Lunas");
+        if ($rem > 0.01) {
+            $tplBill = "*TAGIHAN PEMBAYARAN*\n"
+                . "*{$compName}*\n\n"
+                . "Halo Kak *{$pax['name']}*, berikut rincian tagihan perjalanan Anda:\n"
+                . "• No. Resi : *{$doc}*\n"
+                . "• Rute : {$routeLbl}\n"
+                . "• Jadwal : {$tglLbl}, {$jamLbl} WIB\n"
+                . "• Total Tagihan : " . rupiah($price) . "\n"
+                . "• Sudah Dibayar : " . rupiah($paid) . "\n"
+                . "• Sisa Tagihan : *" . rupiah($rem) . "*\n\n"
+                . ($qrisUrl !== '' ? "Bayar langsung via QRIS:\n{$qrisUrl}\n\n" : '')
+                . "_Pembayaran terverifikasi otomatis oleh sistem._";
+        } else {
+            $tplBill = "*STATUS TAGIHAN LUNAS*\n"
+                . "*{$compName}*\n\n"
+                . "• No. Resi : *{$doc}*\n"
+                . "• Total Dibayar : *" . rupiah($paid) . "*\n"
+                . "• Status : *LUNAS*";
+        }
 
-        $tplDriver = "*Info Penjemputan ({$doc})*\n"
-            . "Rute: {$routeLbl}\n"
-            . "Jadwal: {$tglLbl} pukul {$jamLbl} WIB\n"
-            . "Armada: " . ($rb['vehicle_number'] ?: 'Menunggu konfirmasi') . "\n"
-            . "Sopir: " . ($rb['driver_name'] ?: 'Menunggu penugasan');
+        $tplDriver = "*INFO PENJEMPUTAN & DRIVER*\n"
+            . "*{$compName}*\n\n"
+            . "Halo Kak *{$pax['name']}*, berikut informasi penjemputan untuk perjalanan Anda:\n"
+            . "• No. Resi : *{$doc}*\n"
+            . "• Jadwal : {$tglLbl}, *{$jamLbl} WIB*\n"
+            . "• Rute : {$routeLbl}\n"
+            . "• Titik Jemput : {$pickupFull}\n\n"
+            . "*Detail Armada & Driver*\n"
+            . "• Nama Driver : " . ($driverName !== '' ? "*{$driverName}*" : '_Menunggu penugasan_') . "\n"
+            . ($driverPhone !== '' ? "• No. HP Driver : {$driverPhone}\n" : '')
+            . "• Armada : *{$armadaLbl}*\n\n"
+            . "_Mohon pastikan nomor HP aktif & siap 15–30 menit sebelum jadwal keberangkatan._";
 
         $bookings[] = [
             'id'              => $bid,
@@ -1464,9 +1526,11 @@ function wa_omni_crm_context(int $convId, int $companyId): array
             'total_price'     => $price,
             'total_payment'   => $paid,
             'remaining'       => $rem,
+            'can_qris'        => ($rem > 0.01 && ($rb['current_status'] ?? '') !== 'cancelled' && $hasActiveQris),
             'status'          => (string) ($rb['current_status'] ?? 'draft'),
-            'vehicle_number'  => (string) ($rb['vehicle_number'] ?? ''),
-            'driver_name'     => (string) ($rb['driver_name'] ?? ''),
+            'vehicle_number'  => $vPlat,
+            'driver_name'     => $driverName,
+            'driver_phone'    => $driverPhone,
             'detail_url'      => $detUrl,
             'verifikasi_url'  => $verUrl,
             'qris_url'        => $qrisUrl,
@@ -1670,140 +1734,188 @@ function wa_omni_settings_save(int $companyId, array $in, ?string $user = null):
 }
 
 /**
- * Bangun dokumen PDF E-Tiket ringkas + QR Code Verifikasi untuk dikirim langsung ke chat WA.
+ * Bangun dokumen PDF E-Tiket resmi (menyatu dengan desain `tiket.php?no=...&print=1`)
+ * untuk dikirim langsung ke chat WhatsApp.
  *
  * @return array{ok:bool, pdf_binary?:string, filename?:string, caption?:string, error?:string}
  */
 function wa_omni_build_ticket_pdf(string $btype, int $bookingId, int $companyId): array
 {
-    $btype = ($btype === 'rental') ? 'rental' : 'travel';
-    $table = $btype === 'rental' ? 'rental_car_bookings' : 'travel_ticket_bookings';
-    $db    = db();
-
-    require_once __DIR__ . '/booking_service.php';
-    require_once __DIR__ . '/invoice_service.php';
     require_once __DIR__ . '/pdf.php';
-    require_once __DIR__ . '/qr_svg.php';
+    require_once __DIR__ . '/ticket_render.php';
 
     if (!pdf_supported()) {
         return ['ok' => false, 'error' => 'Ekstensi Dompdf tidak tersedia di server.'];
     }
 
-    $extraCols = $btype === 'rental' ? 'b.start_date, b.end_date,' : 'NULL AS start_date, NULL AS end_date,';
-    $sql = "SELECT b.id, b.company_id, b.document_number, b.date, b.time, b.pickup_address, b.delivery_address,
-            b.total_price, b.total_payment, b.passenger_id, {$extraCols}
-            c.code AS company_code, c.name AS company_name, c.address AS comp_addr, c.phone_number AS comp_phone, c.logo AS comp_logo,
-            i.id AS invoice_id, i.total AS invoice_total,
-            d1.name AS dist_from, d2.name AS dist_to,
-            cp1.name AS city_from, cp2.name AS city_to,
-            p.name AS passenger_name, p.phone_number AS passenger_phone,
-            v.vehicle_number,
-            (SELECT e.name FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
-              WHERE ta.booking_type = '{$btype}' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name
-        FROM {$table} b
-        JOIN companies c ON c.id = b.company_id
-        LEFT JOIN invoices i ON i.document_number = b.document_number
-        LEFT JOIN districts d1 ON d1.id = b.pickup_point_district_id
-        LEFT JOIN districts d2 ON d2.id = b.delivery_point_district_id
-        LEFT JOIN cities cp1 ON cp1.id = b.pickup_point_city_id
-        LEFT JOIN cities cp2 ON cp2.id = b.delivery_point_city_id
-        LEFT JOIN passengers p ON p.id = b.passenger_id
-        LEFT JOIN vehicles v ON v.id = b.vehicle_id
-        WHERE b.id = ? AND b.company_id = ? LIMIT 1";
-    $st = $db->prepare($sql);
-    $st->bind_param('ii', $bookingId, $companyId);
-    $st->execute();
-    $row = $st->get_result()->fetch_assoc();
-    $st->close();
-    if (!$row) {
+    $ctx = ticket_fetch_by_id($btype, $bookingId, $companyId);
+    if (!$ctx) {
         return ['ok' => false, 'error' => 'Booking tidak ditemukan.'];
     }
 
-    $doc    = (string) $row['document_number'];
-    $cCode  = (string) ($row['company_code'] ?? '');
-    $verUrl = APP_URL . '/verifikasi.php?no=' . rawurlencode($doc) . ($cCode !== '' ? '&company=' . rawurlencode($cCode) : '');
-    $qrUri  = qr_svg_data_uri($verUrl, 2, 130);
-    $logoUri = !empty($row['comp_logo']) ? resolve_asset_data_uri((string) $row['comp_logo']) : '';
-
-    $invTot = (float) ($row['invoice_total'] ?? $row['total_price']);
-    $paid   = !empty($row['invoice_id']) ? invoice_paid_total((int) $row['invoice_id']) : (float) $row['total_payment'];
-    $rem    = max(0.0, round($invTot - $paid, 2));
-    $paySt  = $rem <= 0.01 ? 'LUNAS' : ('BELUM LUNAS (Sisa ' . rupiah($rem) . ')');
-
-    $tglLbl = ($btype === 'rental' && !empty($row['end_date']) && $row['end_date'] !== $row['start_date'])
-        ? (tanggal_indo((string) $row['start_date']) . ' s/d ' . tanggal_indo((string) $row['end_date']))
-        : tanggal_indo((string) ($row['start_date'] ?: $row['date']));
-    $jamLbl = !empty($row['time']) ? (substr((string) $row['time'], 0, 5) . ' WIB') : '-';
-    $asal   = implode(', ', array_filter([$row['pickup_address'] ?? '', $row['dist_from'] ?? '', $row['city_from'] ?? '']));
-    $tujuan = implode(', ', array_filter([$row['delivery_address'] ?? '', $row['dist_to'] ?? '', $row['city_to'] ?? '']));
-
-    $passengers = booking_passengers_list($btype, $bookingId, (int) $row['passenger_id']);
-    $paxRowsHtml = '';
-    foreach ($passengers as $idx => $px) {
-        $paxRowsHtml .= '<tr>'
-            . '<td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">' . ($idx + 1) . '</td>'
-            . '<td style="padding:6px;border:1px solid #cbd5e1;">' . e((string) ($px['name'] ?? '-')) . '</td>'
-            . '<td style="padding:6px;border:1px solid #cbd5e1;">' . e((string) ($px['phone_number'] ?? '-')) . '</td>'
-            . '</tr>';
-    }
-    if ($paxRowsHtml === '') {
-        $paxRowsHtml = '<tr><td colspan="3" style="padding:6px;border:1px solid #cbd5e1;">' . e((string) ($row['passenger_name'] ?? '-')) . '</td></tr>';
-    }
-
-    $logoImg = $logoUri !== '' ? '<img src="' . $logoUri . '" style="height:44px;margin-right:10px;vertical-align:middle;">' : '';
-    $html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-        body { font-family: "DejaVu Sans", sans-serif; font-size: 11px; color: #1e293b; margin: 18px; }
-        .hdr { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
-        .badge { display: inline-block; padding: 3px 8px; background: #0d6efd; color: #fff; font-weight: bold; border-radius: 3px; font-size: 10px; }
-        .box { border: 1px solid #cbd5e1; border-radius: 4px; padding: 10px; margin-bottom: 12px; }
-        .tbl { width: 100%; border-collapse: collapse; margin-top: 6px; }
-        .lbl { color: #64748b; width: 130px; font-weight: bold; }
-    </style></head><body>
-    <div class="hdr">
-        <table style="width:100%;"><tr>
-            <td>' . $logoImg . '<span style="font-size:16px;font-weight:bold;">' . e((string) $row['company_name']) . '</span><br>
-                <span style="font-size:9px;color:#475569;">' . e((string) ($row['comp_addr'] ?? '')) . ' · Telp: ' . e((string) ($row['comp_phone'] ?? '-')) . '</span></td>
-            <td style="text-align:right;vertical-align:top;">
-                <span class="badge">E-TIKET ' . ($btype === 'rental' ? 'RENTAL' : 'TRAVEL') . '</span><br>
-                <strong style="font-size:13px;">' . e($doc) . '</strong>
-            </td>
-        </tr></table>
-    </div>
-    <div class="box">
-        <table style="width:100%;">
-            <tr><td class="lbl">Jadwal Berangkat</td><td>: <strong>' . e($tglLbl . ' · ' . $jamLbl) . '</strong></td>
-                <td rowspan="5" style="width:135px;text-align:center;vertical-align:middle;">
-                    <img src="' . $qrUri . '" style="width:110px;height:110px;"><br><span style="font-size:8px;color:#64748b;">Scan Verifikasi</span>
-                </td></tr>
-            <tr><td class="lbl">Penjemputan</td><td>: ' . e($asal ?: '-') . '</td></tr>
-            <tr><td class="lbl">Tujuan / Antar</td><td>: ' . e($tujuan ?: '-') . '</td></tr>
-            <tr><td class="lbl">Armada / Sopir</td><td>: ' . e(($row['vehicle_number'] ?: 'Menunggu konfirmasi') . ' / ' . ($row['driver_name'] ?: 'Menunggu penugasan')) . '</td></tr>
-            <tr><td class="lbl">Status Tagihan</td><td>: <strong>' . e($paySt) . '</strong> (Total: ' . e(rupiah($invTot)) . ')</td></tr>
-        </table>
-    </div>
-    <div style="font-weight:bold;margin-bottom:4px;">Daftar Penumpang</div>
-    <table class="tbl">
-        <thead><tr style="background:#f1f5f9;">
-            <th style="padding:6px;border:1px solid #cbd5e1;width:36px;">No</th>
-            <th style="padding:6px;border:1px solid #cbd5e1;text-align:left;">Nama</th>
-            <th style="padding:6px;border:1px solid #cbd5e1;text-align:left;">Telepon</th>
-        </tr></thead>
-        <tbody>' . $paxRowsHtml . '</tbody>
-    </table>
-    <p style="margin-top:12px;font-size:9px;color:#64748b;">Link verifikasi online: ' . e($verUrl) . '</p>
-    </body></html>';
+    $row     = $ctx['row'];
+    $doc     = (string) $row['document_number'];
+    $tglLbl  = ($ctx['type'] === 'rental') ? (string) $ctx['periodeDisplay'] : tanggal_indo((string) $row['date']);
+    $jamLbl  = $ctx['timeShort'] !== '' ? ($ctx['timeShort'] . ' WIB') : '-';
+    $paxName = trim((string) ($row['passenger_name'] ?? '')) ?: '-';
+    $verUrl  = (string) $ctx['ver_link'];
 
     try {
+        $html   = ticket_render_official_pdf_html($ctx);
         $pdfBin = pdf_render($html, 'A4', 'portrait');
     } catch (Throwable $e) {
         return ['ok' => false, 'error' => 'Gagal render PDF: ' . $e->getMessage()];
     }
 
     $safeDoc = preg_replace('/[^a-zA-Z0-9_-]/', '-', $doc);
+    $caption = "*E-Tiket Resmi — {$row['company_name']}*\n"
+        . "No. Resi : *{$doc}*\n"
+        . "Penumpang : {$paxName}\n"
+        . "Jadwal : {$tglLbl}, {$jamLbl}\n\n"
+        . "Silakan simpan dokumen E-Tiket PDF terlampir sebagai bukti perjalanan resmi Anda.\n"
+        . "Cek keaslian: {$verUrl}";
+
     return [
         'ok'         => true,
         'pdf_binary' => $pdfBin,
-        'filename'   => 'ETiket_' . $safeDoc . '.pdf',
-        'caption'    => "E-Tiket resmi *{$doc}* ({$tglLbl} · {$jamLbl}). Cek keaslian tiket: {$verUrl}",
+        'filename'   => 'E-Tiket-' . $safeDoc . '.pdf',
+        'caption'    => $caption,
+    ];
+}
+
+/**
+ * Bangun gambar Twibbon QRIS Dinamis + caption tagihan rapi untuk dikirim ke chat WhatsApp.
+ * Memakai ulang order PENDING aktif yang masih berlaku atau membuat order QRIS dinamis baru.
+ *
+ * @return array{ok:bool, image_binary?:string, image_mime?:string, filename?:string, caption?:string, order_id?:string, total_amount?:float, code?:string, error?:string}
+ */
+function wa_omni_build_qris_payment(string $btype, int $bookingId, int $companyId, string $actor = 'wa-inbox'): array
+{
+    require_once __DIR__ . '/ticket_render.php';
+    require_once __DIR__ . '/payment_gateway.php';
+    require_once __DIR__ . '/qris_twibbon.php';
+
+    $ctx = ticket_fetch_by_id($btype, $bookingId, $companyId);
+    if (!$ctx) {
+        return ['ok' => false, 'error' => 'Booking tidak ditemukan.'];
+    }
+
+    $row = $ctx['row'];
+    $doc = (string) $row['document_number'];
+    $db  = db();
+
+    $invId = (int) ($row['invoice_id'] ?? 0);
+    if ($invId <= 0) {
+        $stInv = $db->prepare('SELECT id FROM invoices WHERE document_number = ? OR (booking_type = ? AND booking_id = ?) LIMIT 1');
+        $stInv->bind_param('ssi', $doc, $ctx['type'], $bookingId);
+        $stInv->execute();
+        $invId = (int) ($stInv->get_result()->fetch_column() ?: 0);
+        $stInv->close();
+    }
+    if ($invId <= 0) {
+        return ['ok' => false, 'error' => 'Invoice untuk booking ini belum diterbitkan.'];
+    }
+
+    $inv = invoice_find($invId);
+    if (!$inv || ($inv['status'] ?? '') === 'cancelled') {
+        return ['ok' => false, 'error' => 'Tagihan tidak ditemukan atau sudah dibatalkan.'];
+    }
+
+    $invTotal  = (float) $inv['total'];
+    $paid      = (float) $inv['paid_total'];
+    $remaining = max(0.0, round($invTotal - $paid, 2));
+    if ($remaining <= 0.01) {
+        return ['ok' => false, 'error' => 'Tagihan booking ini sudah lunas.'];
+    }
+
+    $channel = gateway_active_channel($companyId);
+    if (!$channel) {
+        return ['ok' => false, 'code' => 'no_channel', 'error' => 'Channel QRIS Otomatis belum diaktifkan untuk perusahaan ini.'];
+    }
+
+    $activeProvider = (string) $channel['provider'];
+    $order = gateway_pending_for_invoice($invId, $activeProvider);
+    if ($order && !empty($order['expired_at']) && strtotime((string) $order['expired_at']) <= time()) {
+        gateway_mark_expired((string) $order['order_id']);
+        $order = null;
+    }
+
+    $fee    = gateway_fee($channel, $remaining);
+    $charge = gateway_charge_total($channel, $remaining);
+
+    if (!$order) {
+        $orderId = gateway_make_order_id($invId);
+        $res = gateway_create($channel, $orderId, $charge, 'Tiket ' . $doc);
+        if (empty($res['ok'])) {
+            return ['ok' => false, 'error' => 'Gagal membuat QRIS Dinamis: ' . (string) ($res['error'] ?? 'Unknown error')];
+        }
+        gateway_store_order($companyId, (int) $channel['id'], $orderId, $inv, $charge, $res['data'], 'wa', $actor);
+        $order = gateway_find_order($orderId);
+        if (!$order) {
+            return ['ok' => false, 'error' => 'Order QRIS gagal disimpan.'];
+        }
+    }
+
+    $total      = (float) $order['total_amount'];
+    $uniqueCode = max(0.0, round($total - $charge, 2));
+    $payloadArr = !empty($order['payload']) ? (json_decode((string) $order['payload'], true) ?: []) : [];
+    $qrisString = trim((string) ($payloadArr['qris_string'] ?? ''));
+    $qrisImgUrl = $qrisString !== ''
+        ? gq_qr_url($qrisString)
+        : trim((string) ($order['qris_url'] ?? ($payloadArr['qris_url'] ?? '')));
+
+    $expTs        = !empty($order['expired_at']) ? strtotime((string) $order['expired_at']) : (time() + 900);
+    $expiredLabel = $expTs ? (date('d M Y, H:i', $expTs) . ' WIB') : '15 menit';
+
+    $paxName   = trim((string) ($row['passenger_name'] ?? '')) ?: '-';
+    $compName  = trim((string) ($row['company_name'] ?? '')) ?: APP_NAME;
+    $routeLbl  = trim((string) ($row['dist_from'] ?: ($row['city_from'] ?: '-')) . ' -> ' . (string) ($row['dist_to'] ?: ($row['city_to'] ?: '-')));
+    $tglLbl    = ($ctx['type'] === 'rental') ? (string) $ctx['periodeDisplay'] : tanggal_indo((string) $row['date']);
+    $jamLbl    = $ctx['timeShort'] !== '' ? ($ctx['timeShort'] . ' WIB') : '-';
+    $payPageUrl = rtrim(APP_URL, '/') . '/pages/finance/invoices/gateway_pay.php?no=' . rawurlencode($doc);
+
+    $twibbon = qris_build_twibbon_image([
+        'qris_string'     => $qrisString,
+        'qris_url'        => $qrisImgUrl,
+        'company_name'    => $compName,
+        'company_code'    => (string) ($row['company_code'] ?? ''),
+        'company_logo'    => (string) ($row['logo'] ?? ''),
+        'document_number' => $doc,
+        'invoice_no'      => (string) ($inv['invoice_no'] ?? ''),
+        'passenger_name'  => $paxName,
+        'total_amount'    => $total,
+        'unique_code'     => $uniqueCode,
+        'expired_label'   => $expiredLabel,
+        'channel_name'    => (string) ($channel['name'] ?? 'QRIS Dinamis'),
+    ]);
+    if (!$twibbon || empty($twibbon['binary'])) {
+        return ['ok' => false, 'error' => 'Gagal merender gambar Twibbon QRIS.'];
+    }
+
+    $caption = "*TAGIHAN PEMBAYARAN QRIS*\n"
+        . "*{$compName}*\n\n"
+        . "Halo Kak *{$paxName}*, silakan selesaikan pembayaran untuk booking Anda:\n"
+        . "• No. Resi : *{$doc}*\n"
+        . "• Rute : {$routeLbl}\n"
+        . "• Jadwal : {$tglLbl}, {$jamLbl}\n\n"
+        . "*Rincian Pembayaran*\n"
+        . "• Pokok Tagihan : " . rupiah($remaining) . "\n"
+        . ($fee > 0.01 ? "• Biaya Layanan QRIS : " . rupiah($fee) . "\n" : '')
+        . ($uniqueCode > 0.01 ? "• Kode Unik Verifikasi : +" . rupiah($uniqueCode) . "\n" : '')
+        . "• Total Bayar Tepat : *" . rupiah($total) . "*\n\n"
+        . "Silakan scan gambar QRIS di atas via *GoPay / OVO / DANA / ShopeePay / m-Banking* (nominal terisi otomatis).\n"
+        . "Berlaku sampai: *{$expiredLabel}*\n\n"
+        . "Atau buka halaman pembayaran:\n{$payPageUrl}\n\n"
+        . "_Pembayaran terverifikasi otomatis oleh sistem._";
+
+    $safeDoc = preg_replace('/[^a-zA-Z0-9_-]/', '-', $doc);
+    return [
+        'ok'           => true,
+        'image_binary' => $twibbon['binary'],
+        'image_mime'   => $twibbon['mime'],
+        'filename'     => 'QRIS-' . $safeDoc . '.png',
+        'caption'      => $caption,
+        'order_id'     => (string) $order['order_id'],
+        'total_amount' => $total,
     ];
 }

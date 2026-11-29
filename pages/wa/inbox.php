@@ -804,10 +804,13 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           + (b.remaining > 0.01 ? ' <span class="text-danger">(Sisa Rp ' + Number(b.remaining).toLocaleString('id-ID') + ')</span>' : ' <span class="text-success">(Lunas)</span>')
           + '</div>'
           + '<div class="d-flex flex-wrap gap-1 mt-2">'
-          + '<button type="button" class="btn btn-sm btn-outline-success py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_ticket) + '"' + disAttr + '>E-Tiket</button>'
           + '<button type="button" class="btn btn-sm btn-danger py-0 px-2 wa-send-pdf" data-btype="' + esc(b.type) + '" data-bid="' + b.id + '"' + disAttr + '><i class="bi bi-file-earmark-pdf me-1"></i>Kirim PDF</button>'
-          + (b.remaining > 0.01 ? '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_bill) + '"' + disAttr + '>Tagihan/QRIS</button>' : '')
-          + '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_driver) + '"' + disAttr + '>Info Sopir</button>'
+          + (b.remaining > 0.01 && b.status !== 'cancelled'
+              ? (b.can_qris
+                  ? '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 wa-send-qris" data-btype="' + esc(b.type) + '" data-bid="' + b.id + '"' + disAttr + '><i class="bi bi-qr-code me-1"></i>Kirim QRIS</button>'
+                  : '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_bill) + '"' + disAttr + '><i class="bi bi-receipt me-1"></i>Tagihan</button>')
+              : '')
+          + '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_driver) + '"' + disAttr + '><i class="bi bi-person-vcard me-1"></i>Info Sopir</button>'
           + '</div></div></div>';
       });
     }
@@ -837,6 +840,31 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           btn.innerHTML = origHtml;
           if (!r.ok) {
             alert(r.error || 'Gagal mengirim PDF E-Tiket');
+            return;
+          }
+          pollNow(false, false, true);
+        }).catch(function () {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+        });
+      });
+    });
+    elCrmBody.querySelectorAll('.wa-send-qris').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.disabled || !state.convId) return;
+        var origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Mengirim QRIS...';
+        postAction({
+          action: 'send_booking_qris',
+          conv_id: state.convId,
+          booking_type: btn.getAttribute('data-btype'),
+          booking_id: Number(btn.getAttribute('data-bid'))
+        }).then(function (r) {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+          if (!r.ok) {
+            alert(r.error || 'Gagal mengirim Tagihan & Twibbon QRIS');
             return;
           }
           pollNow(false, false, true);

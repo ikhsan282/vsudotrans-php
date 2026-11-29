@@ -272,5 +272,35 @@ if ($action === 'send_booking_pdf') {
     exit;
 }
 
+if ($action === 'send_booking_qris') {
+    $btype = (string) ($_POST['booking_type'] ?? 'travel');
+    $bid   = (int) ($_POST['booking_id'] ?? 0);
+    if ($bid <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'booking_id tidak valid']);
+        exit;
+    }
+    $actor = (string) ($_SESSION['username'] ?? 'wa-inbox');
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    $qrisRes = wa_omni_build_qris_payment($btype, $bid, (int) $conv['company_id'], $actor);
+    if (empty($qrisRes['ok'])) {
+        http_response_code(422);
+        echo json_encode($qrisRes, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $sendRes = wa_omni_send_message($convId, $uid, (string) $qrisRes['caption'], [
+        'media_binary' => $qrisRes['image_binary'],
+        'media_mime'   => $qrisRes['image_mime'],
+        'media_name'   => $qrisRes['filename'],
+    ]);
+    if (empty($sendRes['ok'])) {
+        http_response_code(422);
+    }
+    echo json_encode($sendRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 http_response_code(400);
 echo json_encode(['ok' => false, 'error' => 'Aksi tidak dikenal.']);

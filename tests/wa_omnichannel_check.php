@@ -340,6 +340,76 @@ try {
     wa_ok(str_contains($omniSrc, "str_ends_with(\$lidJid, '@lid')")
         && str_contains($omniSrc, "'fallback_to'"),
         'includes/wa_omni.php memprioritaskan @lid untuk 1-on-1 dengan fallback_to canonical JID');
+
+    echo "=== 8. Official E-Tiket PDF, Twibbon QRIS & Neat Templates Check ===\n";
+    require_once __DIR__ . '/../includes/ticket_render.php';
+    require_once __DIR__ . '/../includes/qris_twibbon.php';
+    $ctxOfficial = ticket_fetch_by_id('travel', 992000, $CID);
+    $htmlOfficial = $ctxOfficial ? ticket_render_official_pdf_html($ctxOfficial) : '';
+    wa_ok($ctxOfficial !== null
+        && str_contains($htmlOfficial, 'E-TIKET')
+        && str_contains($htmlOfficial, 'Detail Pemesanan')
+        && str_contains($htmlOfficial, 'Detail Penumpang')
+        && str_contains($htmlOfficial, 'Alamat / Titik Penjemputan')
+        && str_contains($htmlOfficial, 'Syarat &amp; Ketentuan Perjalanan')
+        && str_contains($htmlOfficial, 'Cek keaslian melalui'),
+        'ticket_render_official_pdf_html menghasilkan struktur resmi identik tiket.php');
+
+    $tag26 = '0015ID.CO.GOPAY.WWW' . '0118936009140000123456' . '0215ID1020304050607';
+    $sampleQris = qris_build_tlv([
+        ['00', '01'],
+        ['01', '12'],
+        ['26', $tag26],
+        ['52', '4112'],
+        ['53', '360'],
+        ['54', '150321'],
+        ['58', 'ID'],
+        ['59', 'MAURA TRAVEL'],
+        ['60', 'JAKARTA'],
+    ]);
+    $twSvg = qris_render_twibbon_svg([
+        'qris_string'     => $sampleQris,
+        'company_name'    => 'Maura Trans Mandiri',
+        'document_number' => 'TRV-WA-992',
+        'passenger_name'  => 'Budi WA',
+        'total_amount'    => 150321,
+        'unique_code'     => 321,
+        'expired_label'   => '29 Nov 2026, 21:00 WIB',
+        'channel_name'    => 'QRIS Dinamis',
+    ]);
+    wa_ok(str_contains($twSvg, '<svg')
+        && str_contains($twSvg, 'MAURA TRAVEL')
+        && str_contains($twSvg, 'NMID: ID1020304050607')
+        && str_contains($twSvg, 'Rp 150.321')
+        && str_contains($twSvg, 'fill="#000000"'),
+        'qris_render_twibbon_svg merender SVG Twibbon QRIS lengkap dengan NMID & QR path');
+
+    if (extension_loaded('gd')) {
+        $twPng = qris_render_twibbon_png([
+            'qris_string'     => $sampleQris,
+            'company_name'    => 'Maura Trans Mandiri',
+            'document_number' => 'TRV-WA-992',
+            'passenger_name'  => 'Budi WA',
+            'total_amount'    => 150321,
+            'unique_code'     => 321,
+            'expired_label'   => '29 Nov 2026, 21:00 WIB',
+            'channel_name'    => 'QRIS Dinamis',
+        ]);
+        $sz = $twPng ? @getimagesizefromstring($twPng) : false;
+        wa_ok($twPng !== null && str_starts_with($twPng, "\x89PNG") && $sz && (int) $sz[0] === 900 && (int) $sz[1] === 1240,
+            'qris_render_twibbon_png menghasilkan PNG 900x1240 valid');
+    }
+
+    wa_ok(str_contains((string) $crm['bookings'][0]['tpl_bill'], '*TAGIHAN PEMBAYARAN*')
+        && str_contains((string) $crm['bookings'][0]['tpl_driver'], '*INFO PENJEMPUTAN & DRIVER*')
+        && str_contains((string) $crm['bookings'][0]['tpl_driver'], '*Detail Armada & Driver*'),
+        'Template CRM Tagihan QRIS & Info Sopir terformat rapi');
+
+    $inboxSrc = (string) file_get_contents(__DIR__ . '/../pages/wa/inbox.php');
+    wa_ok(!str_contains($inboxSrc, '>E-Tiket</button>')
+        && str_contains($inboxSrc, 'wa-send-qris')
+        && str_contains($inboxSrc, 'send_booking_qris'),
+        'pages/wa/inbox.php menghapus tombol E-Tiket teks dan memasang tombol Kirim QRIS');
 } finally {
     $cleanup();
 }

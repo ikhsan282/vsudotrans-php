@@ -875,6 +875,19 @@ app.post('/send', verifyHmacReq, async (req, res) => {
   }
 });
 
+app.post('/render-svg', verifyHmacReq, async (req, res) => {
+  try {
+    const svg = String(req.body?.svg || '');
+    if (!svg || !svg.includes('<svg') || svg.length > 2 * 1024 * 1024) {
+      return res.status(400).json({ ok: false, error: 'Payload SVG tidak valid' });
+    }
+    const pngBuf = await sharp(Buffer.from(svg, 'utf8'), { density: 144 }).png().toBuffer();
+    return res.json({ ok: true, data: { png_base64: pngBuf.toString('base64') } });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
 // --- HTTP + WebSocket Server ------------------------------------------------
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
