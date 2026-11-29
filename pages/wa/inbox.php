@@ -67,7 +67,7 @@ require __DIR__ . '/../../includes/header.php';
                 <?php endif; ?>
             </div>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             <button type="button" class="btn btn-sm btn-outline-secondary py-1" id="waSoundBtn" title="Suara Notifikasi Chat Masuk">
                 <i class="bi bi-volume-up-fill me-1"></i><span>Suara On</span>
             </button>
