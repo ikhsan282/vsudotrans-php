@@ -20,27 +20,52 @@ $title  = 'Inbox WhatsApp Omnichannel';
 require __DIR__ . '/../../includes/header.php';
 ?>
 <style>
-.wa-omni-wrap { display: flex; flex-direction: column; height: calc(100vh - 64px); min-height: 540px; }
-.wa-omni-grid { flex: 1 1 auto; display: flex; min-height: 0; border: 1px solid var(--bs-border-color); border-radius: .5rem; overflow: hidden; background: var(--bs-body-bg); }
-.wa-col-list { width: 325px; min-width: 280px; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); }
-.wa-col-chat { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; background: var(--bs-tertiary-bg); position: relative; }
-.wa-col-crm  { width: 315px; min-width: 270px; border-left: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); overflow-y: auto; }
-.wa-list-scroll { flex: 1 1 auto; overflow-y: auto; }
-.wa-chat-scroll { flex: 1 1 auto; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .45rem; }
-.wa-conv-item { cursor: pointer; border-bottom: 1px solid var(--bs-border-color-translucent); padding: .6rem .75rem; transition: background .12s; }
+.wa-omni-wrap { display: flex; flex-direction: column; height: calc(100vh - 58px); min-height: 540px; }
+.wa-omni-grid { flex: 1 1 auto; display: flex; min-height: 0; border: 1px solid var(--bs-border-color); border-radius: 12px; overflow: hidden; background: var(--bs-body-bg); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+.wa-col-list { width: 316px; min-width: 276px; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); }
+.wa-col-chat { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; background: #f2f0ec; background-image: radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px); background-size: 18px 18px; position: relative; }
+[data-bs-theme="dark"] .wa-col-chat { background: #0b141a; background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px); }
+.wa-col-crm  { width: 300px; min-width: 268px; border-left: 1px solid var(--bs-border-color); display: flex; flex-direction: column; background: var(--bs-body-bg); overflow-y: auto; }
+.wa-omni-grid.crm-collapsed .wa-col-crm { display: none; }
+.wa-ghost-btn { border: 0; background: transparent; border-radius: 8px; padding: .28rem .52rem; font-size: .8rem; color: var(--bs-secondary-color); display: inline-flex; align-items: center; gap: .32rem; text-decoration: none; transition: background .15s, color .15s; cursor: pointer; }
+.wa-ghost-btn:hover { background: var(--bs-tertiary-bg); color: var(--bs-body-color); }
+.wa-ghost-btn.is-active { background: rgba(13,110,253,.11); color: var(--bs-primary); }
+.wa-channel-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: .35rem; scrollbar-width: none; padding-bottom: 2px; }
+.wa-channel-tabs::-webkit-scrollbar { display: none; }
+.wa-sess-tab { border: 1px solid var(--bs-border-color-translucent); background: var(--bs-body-bg); color: var(--bs-body-color); border-radius: 999px; font-size: .74rem; padding: .2rem .58rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; transition: all .15s; cursor: pointer; }
+.wa-sess-tab:hover { background: var(--bs-tertiary-bg); }
+.wa-sess-tab.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
+.wa-sess-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.wa-search-box { display: flex; align-items: center; gap: .4rem; background: var(--bs-tertiary-bg); border-radius: 999px; padding: .28rem .72rem; }
+.wa-search-box input { border: 0; background: transparent; outline: none; box-shadow: none; font-size: .82rem; width: 100%; color: var(--bs-body-color); padding: 0; }
+.wa-list-scroll { flex: 1 1 auto; overflow-y: auto; padding: .35rem 0; }
+.wa-chat-scroll { flex: 1 1 auto; overflow-y: auto; padding: .85rem 1.15rem; display: flex; flex-direction: column; gap: .4rem; }
+.wa-conv-item { cursor: pointer; margin: 2px 6px; border-radius: 10px; padding: .52rem .65rem; display: flex; align-items: center; gap: .62rem; transition: background .12s; }
 .wa-conv-item:hover { background: var(--bs-tertiary-bg); }
-.wa-conv-item.active { background: rgba(13, 110, 253, .10); border-left: 3px solid var(--bs-primary); }
-.wa-bubble-row { display: flex; flex-direction: column; max-width: 78%; }
+.wa-conv-item.active { background: rgba(13, 110, 253, .10); }
+.wa-conv-avatar { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .78rem; flex-shrink: 0; letter-spacing: .02em; }
+.wa-chat-hdr { padding: .48rem .85rem; min-height: 56px; background: var(--bs-body-bg); border-bottom: 1px solid var(--bs-border-color); display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.wa-tag-wrap { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.wa-tag-pill { display: inline-flex; align-items: center; gap: .2rem; font-size: .66rem; padding: .08rem .42rem; border-radius: 999px; background: rgba(255,193,7,.18); color: #856404; border: 1px solid rgba(255,193,7,.4); }
+[data-bs-theme="dark"] .wa-tag-pill { color: #ffda6a; }
+.wa-tag-pop { position: absolute; top: calc(100% + 4px); left: 0; min-width: 175px; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: .35rem; z-index: 40; }
+.wa-date-divider { align-self: center; margin: .45rem 0; font-size: .69rem; font-weight: 600; color: var(--bs-secondary-color); background: rgba(255,255,255,.82); backdrop-filter: blur(4px); border-radius: 999px; padding: .16rem .68rem; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+[data-bs-theme="dark"] .wa-date-divider { background: rgba(32,44,51,.88); }
+.wa-bubble-row { display: flex; flex-direction: column; max-width: 76%; }
 .wa-bubble-row.in  { align-self: flex-start; }
 .wa-bubble-row.out { align-self: flex-end; align-items: flex-end; }
-.wa-bubble-row.note { align-self: center; max-width: 88%; }
-.wa-bubble { padding: .48rem .72rem; border-radius: .65rem; font-size: .87rem; line-height: 1.42; word-break: break-word; white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0,0,0,.05); position: relative; }
-.wa-bubble.in   { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color-translucent); border-top-left-radius: .15rem; }
-.wa-bubble.out  { background: #d9fdd3; color: #111b21; border-top-right-radius: .15rem; }
-.wa-bubble.note { background: #fff3cd; color: #664d03; border: 1px dashed #ffc107; }
+.wa-bubble-row.note { align-self: center; max-width: 86%; }
+.wa-bubble { padding: .48rem .75rem; border-radius: 12px; font-size: .86rem; line-height: 1.44; word-break: break-word; box-shadow: 0 1px 1.5px rgba(0,0,0,.07); position: relative; }
+.wa-bubble.in   { background: #ffffff; color: #111b21; border-top-left-radius: 3px; }
+[data-bs-theme="dark"] .wa-bubble.in { background: #202c33; color: #e9edef; }
+.wa-bubble.out  { background: #d9fdd3; color: #111b21; border-top-right-radius: 3px; }
 [data-bs-theme="dark"] .wa-bubble.out  { background: #005c4b; color: #e9edef; }
+.wa-bubble.note { background: #fff3cd; color: #664d03; border: 1px dashed #ffc107; }
 [data-bs-theme="dark"] .wa-bubble.note { background: #332701; color: #ffda6a; border-color: #997404; }
-.wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .25rem .45rem; margin-bottom: .35rem; font-size: .76rem; background: rgba(0,0,0,.05); border-radius: .25rem; }
+.wa-btn-quote { opacity: 0; transition: opacity .15s; }
+.wa-bubble-row:hover .wa-btn-quote, .wa-btn-quote:focus { opacity: .85; }
+@media (hover: none) { .wa-btn-quote { opacity: .75; } }
+.wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .25rem .5rem; margin-bottom: .35rem; font-size: .75rem; background: rgba(0,0,0,.05); border-radius: 4px; }
 .wa-msg-body { white-space: normal; }
 .wa-msg-body .wa-md-line { white-space: pre-wrap; }
 .wa-msg-body .wa-md-empty { height: .45em; }
@@ -54,10 +79,16 @@ require __DIR__ . '/../../includes/header.php';
 [data-bs-theme="dark"] .wa-msg-body .wa-md-quote { background: rgba(255,255,255,.06); border-left-color: #6ea8fe; }
 [data-bs-theme="dark"] .wa-bubble.out .wa-msg-body a { color: #8ef5c8; }
 [data-bs-theme="dark"] .wa-bubble.in .wa-msg-body a { color: #6ea8fe; }
-.wa-fmt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding-bottom: .35rem; }
-.wa-fmt-btn { padding: .1rem .42rem; font-size: .75rem; line-height: 1.25; }
-.wa-quick-pop { position: absolute; bottom: 100%; left: .75rem; right: .75rem; max-height: 220px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .5rem; box-shadow: 0 6px 24px rgba(0,0,0,.15); z-index: 30; }
-.wa-composer-note { background: rgba(255, 193, 7, .14) !important; }
+.wa-composer-shell { padding: .45rem .75rem .55rem; background: transparent; position: relative; }
+.wa-composer-box { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 16px; padding: .35rem .5rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; }
+.wa-composer-box.is-note { border-color: #ffc107; background: rgba(255, 193, 7, .09); }
+.wa-composer-input { border: 0 !important; background: transparent !important; box-shadow: none !important; resize: none; max-height: 110px; font-size: .87rem; padding: .32rem .25rem; color: var(--bs-body-color); }
+.wa-send-circle { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #198754; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s, transform .1s; cursor: pointer; }
+.wa-send-circle:hover { background: #157347; }
+.wa-send-circle:active { transform: scale(.95); }
+.wa-fmt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding: .2rem .25rem .35rem; border-bottom: 1px solid var(--bs-border-color-translucent); margin-bottom: .25rem; }
+.wa-fmt-btn { padding: .1rem .44rem; font-size: .74rem; line-height: 1.25; border-radius: 6px; }
+.wa-quick-pop { position: absolute; bottom: 100%; left: .75rem; right: .75rem; max-height: 220px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.15); z-index: 30; }
 @media (max-width: 1199.98px) {
   .wa-col-crm { position: fixed; right: 0; top: 56px; bottom: 0; z-index: 1040; display: none; box-shadow: -4px 0 20px rgba(0,0,0,.18); }
   .wa-col-crm.show-mobile { display: flex; }
@@ -73,37 +104,33 @@ require __DIR__ . '/../../includes/header.php';
 </style>
 
 <main class="p-2 p-lg-3 w-100 flex-grow-1 wa-omni-wrap">
-    <!-- Top Owner Status & SLA Strip -->
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 px-1">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <h5 class="fw-bold mb-0"><i class="bi bi-whatsapp text-success me-2"></i>Inbox Omnichannel</h5>
-            <span class="badge bg-body-secondary text-body-secondary border small" id="waRtModeBadge">Polling 2.5d</span>
-            <div class="d-flex flex-wrap align-items-center gap-1" id="waSessionStrip">
-                <?php if (!$allowedSessions): ?>
-                    <span class="badge bg-warning-subtle text-warning-emphasis border">Belum ada nomor WA yang dapat diakses</span>
-                <?php endif; ?>
-            </div>
+    <!-- Compact Top Bar -->
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2 px-1">
+        <div class="d-flex align-items-center gap-2 min-width-0">
+            <i class="bi bi-whatsapp text-success fs-5"></i>
+            <h6 class="fw-bold mb-0 text-truncate">Inbox WhatsApp</h6>
+            <span class="badge rounded-pill bg-body-secondary text-body-secondary border small" id="waRtModeBadge" style="font-size:.7rem">Polling</span>
         </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary py-1" id="waSoundBtn" title="Suara Notifikasi Chat Masuk">
-                <i class="bi bi-volume-up-fill me-1"></i><span>Suara On</span>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button" class="wa-ghost-btn" id="waSoundBtn" title="Suara Notifikasi Chat Masuk">
+                <i class="bi bi-volume-up-fill"></i><span class="d-none d-sm-inline">Suara On</span>
             </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary py-1" id="waDesktopNotifBtn" title="Aktifkan Notifikasi Pop-up Browser">
-                <i class="bi bi-bell me-1"></i><span>Notif</span>
+            <button type="button" class="wa-ghost-btn" id="waDesktopNotifBtn" title="Notifikasi Pop-up Browser">
+                <i class="bi bi-bell"></i><span class="d-none d-sm-inline">Notif</span>
             </button>
-            <a href="<?= e(APP_URL) ?>/pages/wa/sla.php" class="btn btn-sm btn-outline-secondary py-1"><i class="bi bi-graph-up me-1"></i>SLA CS</a>
+            <a href="<?= e(APP_URL) ?>/pages/wa/sla.php" class="wa-ghost-btn" title="Laporan SLA CS"><i class="bi bi-graph-up"></i><span class="d-none d-sm-inline">SLA</span></a>
             <?php if ($canManage): ?>
-                <a href="<?= e(APP_URL) ?>/pages/wa/sessions.php" class="btn btn-sm btn-outline-primary py-1"><i class="bi bi-qr-code me-1"></i>Perangkat &amp; Akses</a>
+                <a href="<?= e(APP_URL) ?>/pages/wa/sessions.php" class="wa-ghost-btn text-primary" title="Perangkat &amp; Akses WA"><i class="bi bi-qr-code"></i><span class="d-none d-sm-inline">Perangkat</span></a>
             <?php endif; ?>
         </div>
     </div>
 
     <?php if (!$allowedSessions): ?>
-        <div class="alert alert-info">
+        <div class="alert alert-info py-2 px-3 small mb-2">
             <i class="bi bi-info-circle me-1"></i>
             Belum ada nomor WhatsApp aktif untuk akun Anda.
             <?php if ($canManage): ?>
-                Silakan buka <a href="<?= e(APP_URL) ?>/pages/wa/sessions.php" class="fw-semibold">Perangkat &amp; Akses WA</a> untuk membuat/menautkan 4 nomor WhatsApp (Pusat, Cabang, Bot Hermes).
+                Silakan buka <a href="<?= e(APP_URL) ?>/pages/wa/sessions.php" class="fw-semibold">Perangkat &amp; Akses WA</a> untuk menautkan nomor WhatsApp.
             <?php else: ?>
                 Hubungi Owner / Admin Pusat untuk mencentang akses nomor WhatsApp Anda.
             <?php endif; ?>
@@ -113,16 +140,16 @@ require __DIR__ . '/../../includes/header.php';
     <div class="wa-omni-grid" id="waOmniGrid">
         <!-- KOLOM 1: DAFTAR PERCAKAPAN -->
         <div class="wa-col-list">
-            <div class="p-2 border-bottom">
-                <div class="d-flex flex-wrap gap-1 mb-2" id="waChannelTabs">
-                    <button type="button" class="btn btn-sm btn-primary py-0 px-2 wa-sess-tab active" data-sid="0">Semua</button>
+            <div class="p-2 border-bottom d-flex flex-column gap-2">
+                <div class="wa-channel-tabs" id="waChannelTabs">
+                    <button type="button" class="wa-sess-tab active" data-sid="0">Semua</button>
                 </div>
-                <div class="input-group input-group-sm mb-2">
-                    <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input type="text" class="form-control" id="waSearchInput" placeholder="Cari nama, nomor, isi chat...">
+                <div class="wa-search-box">
+                    <i class="bi bi-search text-muted small"></i>
+                    <input type="text" id="waSearchInput" placeholder="Cari nama, nomor, isi chat...">
                 </div>
                 <div class="d-flex gap-1 align-items-center">
-                    <select class="form-select form-select-sm" id="waFilterSelect">
+                    <select class="form-select form-select-sm border-0 bg-body-tertiary" id="waFilterSelect" style="font-size:.78rem">
                         <option value="all">Semua Chat</option>
                         <option value="sla_overdue">Belum Dibalas (&gt; 5 mnt)</option>
                         <option value="unread">Belum Dibaca</option>
@@ -131,7 +158,7 @@ require __DIR__ . '/../../includes/header.php';
                         <option value="group">Grup WhatsApp</option>
                         <option value="resolved">Sudah Selesai</option>
                     </select>
-                    <select class="form-select form-select-sm" id="waTagFilterSelect" style="max-width:128px" title="Filter Tag Chat">
+                    <select class="form-select form-select-sm border-0 bg-body-tertiary" id="waTagFilterSelect" style="max-width:118px;font-size:.78rem" title="Filter Tag Chat">
                         <option value="">Semua Tag</option>
                     </select>
                 </div>
@@ -143,29 +170,29 @@ require __DIR__ . '/../../includes/header.php';
 
         <!-- KOLOM 2: RUANG CHAT -->
         <div class="wa-col-chat">
-            <!-- Header Chat -->
-            <div class="p-2 px-3 bg-body border-bottom d-flex align-items-center justify-content-between gap-2 d-none" id="waChatHeader">
-                <div class="d-flex align-items-center gap-2 min-width-0">
-                    <button type="button" class="btn btn-sm btn-outline-secondary d-md-none" id="waBackMobile"><i class="bi bi-arrow-left"></i></button>
-                    <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width:36px;height:36px" id="waHdrAvatar">WA</div>
-                    <div class="min-width-0">
-                        <div class="fw-bold text-truncate d-flex align-items-center gap-2" style="font-size:.95rem">
-                            <span id="waHdrName">-</span>
-                            <span class="badge bg-secondary-subtle text-secondary border" style="font-size:.68rem" id="waHdrSess"></span>
+            <!-- Slim 1-Row Header Chat -->
+            <div class="wa-chat-hdr d-none" id="waChatHeader">
+                <div class="d-flex align-items-center gap-2 min-width-0 flex-grow-1">
+                    <button type="button" class="wa-ghost-btn d-md-none px-1" id="waBackMobile" title="Kembali"><i class="bi bi-arrow-left fs-5"></i></button>
+                    <div class="wa-conv-avatar" id="waHdrAvatar">WA</div>
+                    <div class="min-width-0 flex-grow-1">
+                        <div class="d-flex flex-wrap align-items-center gap-1 min-width-0">
+                            <span class="fw-semibold text-truncate" style="font-size:.93rem" id="waHdrName">-</span>
+                            <span class="badge bg-body-secondary text-body-secondary border-0" style="font-size:.66rem" id="waHdrSess"></span>
+                            <div class="wa-tag-wrap" id="waHdrTags"></div>
                         </div>
-                        <div class="text-muted small text-truncate" id="waHdrSub">-</div>
-                        <div class="d-flex flex-wrap gap-1 mt-1" id="waHdrTags"></div>
+                        <div class="text-muted text-truncate" style="font-size:.75rem" id="waHdrSub">-</div>
                     </div>
                 </div>
-                <div class="d-flex flex-wrap align-items-center gap-1 gap-sm-2 flex-shrink-0">
-                    <select class="form-select form-select-sm" id="waAssignSelect" style="max-width:145px" title="Assign ke CS">
-                        <option value="0">— Belum Assign —</option>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <select class="form-select form-select-sm border-0 bg-body-tertiary" id="waAssignSelect" style="max-width:138px;font-size:.78rem" title="Assign ke CS">
+                        <option value="0">— Assign CS —</option>
                     </select>
-                    <button type="button" class="btn btn-sm btn-outline-success" id="waResolveBtn" title="Tandai Selesai">
+                    <button type="button" class="btn btn-sm btn-outline-success py-1 px-2" id="waResolveBtn" title="Tandai Selesai" style="font-size:.78rem">
                         <i class="bi bi-check2-circle me-1"></i><span>Selesai</span>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-primary d-xl-none" id="waToggleCrmBtn" title="Panel Penumpang & Booking">
-                        <i class="bi bi-person-lines-fill"></i>
+                    <button type="button" class="wa-ghost-btn" id="waToggleCrmBtn" title="Tampilkan / Sembunyikan Panel Info &amp; Booking">
+                        <i class="bi bi-layout-sidebar-reverse"></i>
                     </button>
                 </div>
             </div>
@@ -173,66 +200,72 @@ require __DIR__ . '/../../includes/header.php';
             <!-- Pola B Notice (khusus Bot Hermes) -->
             <div class="alert alert-info py-1 px-3 mb-0 rounded-0 border-0 border-bottom small d-none" id="waHermesNotice">
                 <i class="bi bi-robot me-1"></i>
-                <strong>Pola B (Mirror Hermes):</strong> Bot Hermes tetap menjawab otomatis di nomor ini. Anda dapat memantau penuh dan ikut membalas bila dibutuhkan.
+                <strong>Pola B (Mirror Hermes):</strong> Bot Hermes tetap menjawab otomatis di nomor ini; Anda bisa memantau &amp; ikut membalas kapan saja.
             </div>
 
             <!-- Empty State -->
             <div class="m-auto text-center text-muted p-4" id="waEmptyState">
-                <i class="bi bi-chat-square-dots fs-1 d-block mb-2 opacity-50"></i>
-                <div class="fw-semibold">Pilih percakapan di sebelah kiri</div>
-                <div class="small">Semua pesan dari 4 nomor WhatsApp (Pusat, Cabang, &amp; Bot Hermes) terpusat di sini.</div>
+                <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center mb-3" style="width:60px;height:60px">
+                    <i class="bi bi-whatsapp fs-3"></i>
+                </div>
+                <div class="fw-semibold text-body">Pilih percakapan untuk mulai membalas</div>
+                <div class="small mt-1">Pesan dari Pusat, Cabang, &amp; Bot Hermes terpusat di sini.</div>
             </div>
 
             <!-- Messages Stream -->
             <div class="wa-chat-scroll d-none" id="waMsgScroll">
                 <div class="text-center mb-2 d-none" id="waLoadOlderWrap">
-                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-3" id="waLoadOlderBtn">Muat pesan sebelumnya</button>
+                    <button type="button" class="btn btn-sm bg-body border rounded-pill py-0 px-3 text-muted small" id="waLoadOlderBtn">Muat pesan sebelumnya</button>
                 </div>
                 <div id="waMsgContainer" class="d-flex flex-column gap-2"></div>
             </div>
 
-            <!-- Composer Footer -->
-            <div class="bg-body border-top p-2 position-relative d-none" id="waComposerWrap">
+            <!-- 1-Capsule Composer Footer -->
+            <div class="wa-composer-shell d-none" id="waComposerWrap">
                 <div class="wa-quick-pop d-none" id="waQuickPop"></div>
-                <div class="d-flex align-items-center justify-content-between bg-body-tertiary border rounded px-2 py-1 mb-2 small d-none" id="waQuoteBar">
-                    <div class="text-truncate"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
-                    <button type="button" class="btn-close btn-sm" id="waQuoteClear"></button>
-                </div>
-                <div class="d-flex align-items-center gap-2 mb-1 small d-none" id="waFileChip">
-                    <span class="badge bg-primary-subtle text-primary-emphasis border"><i class="bi bi-paperclip me-1"></i><span id="waFileName"></span></span>
-                    <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" id="waFileClear">Batal</button>
-                </div>
                 <div id="waReadonlyWarn" class="alert alert-secondary py-1 px-2 small mb-0 d-none">
                     <i class="bi bi-eye me-1"></i>Akses Anda pada nomor ini adalah <strong>Pantau Saja (Read-only)</strong>.
                 </div>
-                <div class="wa-fmt-bar" id="waFmtBar">
-                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn fw-bold" data-wa-wrap="*" title="Tebal (*teks* · Ctrl+B)">B</button>
-                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn fst-italic" data-wa-wrap="_" title="Miring (_teks_ · Ctrl+I)">I</button>
-                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn text-decoration-line-through" data-wa-wrap="~" title="Coret (~teks~)">S</button>
-                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn font-monospace" data-wa-wrap="`" title="Monospace (`kode`)">` `</button>
-                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn font-monospace" data-wa-wrap="```" title="Blok Kode (```kode```)">&lt;/&gt;</button>
-                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn" data-wa-prefix="> " title="Kutipan (> teks)">&gt;</button>
-                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn" data-wa-prefix="- " title="Daftar Poin (- item)">&bull;</button>
-                    <span class="text-muted ms-auto d-none d-md-inline" style="font-size:.7rem">*tebal* _miring_ ~coret~ `kode`</span>
+                <div class="wa-composer-box" id="waComposerBox">
+                    <div class="d-flex align-items-center justify-content-between text-warning-emphasis px-2 pb-1 small fw-semibold d-none" id="waNoteBanner">
+                        <span><i class="bi bi-sticky-fill me-1"></i>Mode Catatan Internal (tidak terkirim ke WhatsApp pelanggan)</span>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between bg-body-tertiary rounded px-2 py-1 mb-1 small d-none" id="waQuoteBar">
+                        <div class="text-truncate"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
+                        <button type="button" class="btn-close btn-sm" id="waQuoteClear"></button>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 px-1 pb-1 small d-none" id="waFileChip">
+                        <span class="badge bg-primary-subtle text-primary-emphasis border"><i class="bi bi-paperclip me-1"></i><span id="waFileName"></span></span>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" id="waFileClear">Batal</button>
+                    </div>
+                    <div class="wa-fmt-bar d-none" id="waFmtBar">
+                        <button type="button" class="btn btn-outline-secondary wa-fmt-btn fw-bold" data-wa-wrap="*" title="Tebal (*teks* · Ctrl+B)">B</button>
+                        <button type="button" class="btn btn-outline-secondary wa-fmt-btn fst-italic" data-wa-wrap="_" title="Miring (_teks_ · Ctrl+I)">I</button>
+                        <button type="button" class="btn btn-outline-secondary wa-fmt-btn text-decoration-line-through" data-wa-wrap="~" title="Coret (~teks~)">S</button>
+                        <button type="button" class="btn btn-outline-secondary wa-fmt-btn font-monospace" data-wa-wrap="`" title="Monospace (`kode`)">` `</button>
+                        <button type="button" class="btn btn-outline-secondary wa-fmt-btn font-monospace" data-wa-wrap="```" title="Blok Kode (```kode```)">&lt;/&gt;</button>
+                        <button type="button" class="btn btn-outline-secondary wa-fmt-btn" data-wa-prefix="> " title="Kutipan (> teks)">&gt;</button>
+                        <button type="button" class="btn btn-outline-secondary wa-fmt-btn" data-wa-prefix="- " title="Daftar Poin (- item)">&bull;</button>
+                        <span class="text-muted ms-auto d-none d-md-inline" style="font-size:.69rem">*tebal* _miring_ ~coret~ `kode`</span>
+                    </div>
+                    <form id="waSendForm" class="d-flex align-items-end gap-1">
+                        <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4">
+                        <button type="button" class="wa-ghost-btn px-2 py-1" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
+                        <button type="button" class="wa-ghost-btn px-2 py-1" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
+                        <button type="button" class="wa-ghost-btn px-2 py-1 fw-semibold" id="waFmtToggleBtn" title="Tampilkan Format Teks WhatsApp">Aa</button>
+                        <button type="button" class="wa-ghost-btn px-2 py-1" id="waNoteToggleBtn" title="Mode Catatan Internal"><i class="bi bi-sticky"></i></button>
+                        <textarea class="form-control wa-composer-input flex-grow-1" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut... (Enter kirim)"></textarea>
+                        <button type="submit" class="wa-send-circle" id="waSendBtn" title="Kirim Pesan"><i class="bi bi-send-fill" style="font-size:.82rem"></i></button>
+                    </form>
                 </div>
-                <form id="waSendForm" class="d-flex align-items-end gap-2">
-                    <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
-                    <button type="button" class="btn btn-sm btn-outline-warning" id="waNoteToggleBtn" title="Mode Catatan Internal (tidak terkirim ke WA customer)">
-                        <i class="bi bi-sticky"></i>
-                    </button>
-                    <textarea class="form-control form-control-sm" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut... (Enter kirim, Shift+Enter baris baru)" style="resize:none;max-height:110px"></textarea>
-                    <button type="submit" class="btn btn-sm btn-success px-3" id="waSendBtn"><i class="bi bi-send-fill"></i></button>
-                </form>
             </div>
         </div>
 
         <!-- KOLOM 3: PANEL CRM VSUDOTRANS & AI EXTRACT -->
         <div class="wa-col-crm p-3" id="waCrmPanel">
-            <div class="d-flex justify-content-between align-items-center mb-2 d-xl-none">
-                <strong class="small">Info Penumpang &amp; Booking</strong>
-                <button type="button" class="btn-close btn-sm" id="waCloseCrmMobile"></button>
+            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                <strong class="small"><i class="bi bi-person-vcard me-1 text-primary"></i>Info Penumpang &amp; Booking</strong>
+                <button type="button" class="btn-close btn-sm" id="waCloseCrmMobile" title="Tutup panel"></button>
             </div>
             <div id="waCrmBody" class="small text-muted">
                 Pilih percakapan untuk melihat profil penumpang &amp; histori booking VSudoTrans.
@@ -283,7 +316,6 @@ require __DIR__ . '/../../includes/header.php';
   };
 
   var elGrid = document.getElementById('waOmniGrid');
-  var elStrip = document.getElementById('waSessionStrip');
   var elTabs = document.getElementById('waChannelTabs');
   var elConvList = document.getElementById('waConvList');
   var elChatHdr = document.getElementById('waChatHeader');
@@ -293,6 +325,10 @@ require __DIR__ . '/../../includes/header.php';
   var elMsgContainer = document.getElementById('waMsgContainer');
   var elLoadOlderWrap = document.getElementById('waLoadOlderWrap');
   var elCompWrap = document.getElementById('waComposerWrap');
+  var elCompBox = document.getElementById('waComposerBox');
+  var elNoteBanner = document.getElementById('waNoteBanner');
+  var elFmtBar = document.getElementById('waFmtBar');
+  var elFmtToggleBtn = document.getElementById('waFmtToggleBtn');
   var elSendForm = document.getElementById('waSendForm');
   var elReadonlyWarn = document.getElementById('waReadonlyWarn');
   var elMsgInput = document.getElementById('waMsgInput');
@@ -335,29 +371,29 @@ require __DIR__ . '/../../includes/header.php';
   function updateNotifButtonsUI() {
     if (elSoundBtn) {
       elSoundBtn.innerHTML = state.soundEnabled
-        ? '<i class="bi bi-volume-up-fill text-success me-1"></i><span>Suara On</span>'
-        : '<i class="bi bi-volume-mute me-1"></i><span>Suara Off</span>';
+        ? '<i class="bi bi-volume-up-fill text-success"></i><span class="d-none d-sm-inline">Suara On</span>'
+        : '<i class="bi bi-volume-mute"></i><span class="d-none d-sm-inline">Suara Off</span>';
     }
     if (!elNotifBtn) return;
     if (!('Notification' in window)) {
-      elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-muted me-1"></i><span>Notif N/A</span>';
+      elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-muted"></i><span class="d-none d-sm-inline">Notif N/A</span>';
       elNotifBtn.title = 'Notifikasi pop-up memerlukan browser modern di HTTPS';
       return;
     }
     var perm = Notification.permission;
     if (perm === 'granted') {
       if (state.desktopNotifEnabled) {
-        elNotifBtn.innerHTML = '<i class="bi bi-bell-fill text-success me-1"></i><span>Notif On</span>';
+        elNotifBtn.innerHTML = '<i class="bi bi-bell-fill text-success"></i><span class="d-none d-sm-inline">Notif On</span>';
         elNotifBtn.title = 'Notifikasi pop-up saat tab tidak aktif menyala (klik untuk matikan)';
       } else {
-        elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-muted me-1"></i><span>Notif Off</span>';
+        elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-muted"></i><span class="d-none d-sm-inline">Notif Off</span>';
         elNotifBtn.title = 'Notifikasi pop-up dimatikan (klik untuk nyalakan)';
       }
     } else if (perm === 'denied') {
-      elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-danger me-1"></i><span>Notif Diblokir</span>';
+      elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-danger"></i><span class="d-none d-sm-inline">Notif Diblokir</span>';
       elNotifBtn.title = 'Klik untuk melihat cara membuka blokir notifikasi di browser';
     } else {
-      elNotifBtn.innerHTML = '<i class="bi bi-bell me-1"></i><span>Aktifkan Notif</span>';
+      elNotifBtn.innerHTML = '<i class="bi bi-bell"></i><span class="d-none d-sm-inline">Aktifkan Notif</span>';
       elNotifBtn.title = 'Aktifkan notifikasi pop-up browser saat chat baru masuk';
     }
   }
@@ -479,9 +515,65 @@ require __DIR__ . '/../../includes/header.php';
     }).then(function (r) { return r.json(); });
   }
 
+  function avatarPalette(name, isGroup) {
+    if (isGroup) return 'background:rgba(13,110,253,.13);color:#0d6efd';
+    var palettes = [
+      'background:rgba(25,135,84,.14);color:#198754',
+      'background:rgba(13,110,253,.14);color:#0d6efd',
+      'background:rgba(111,66,193,.14);color:#6f42c1',
+      'background:rgba(214,51,132,.14);color:#d63384',
+      'background:rgba(13,202,240,.16);color:#0aa2c0',
+      'background:rgba(253,126,20,.15);color:#e67700'
+    ];
+    var s = String(name || 'W');
+    var h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) & 0x7fffffff;
+    return palettes[h % palettes.length];
+  }
+
+  function avatarInitials(name, isGroup) {
+    if (isGroup) return 'GR';
+    var words = String(name || 'WA').trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+    return String(words[0] || 'WA').slice(0, 2).toUpperCase();
+  }
+
+  function msgDayKey(dtStr) {
+    return dtStr ? String(dtStr).slice(0, 10) : '';
+  }
+
+  function formatDateDivider(ymd) {
+    if (!ymd || ymd.length < 10) return ymd || '';
+    var now = new Date();
+    var pad = function (n) { return n < 10 ? ('0' + n) : String(n); };
+    var today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    var yestD = new Date(now.getTime() - 86400000);
+    var yest = yestD.getFullYear() + '-' + pad(yestD.getMonth() + 1) + '-' + pad(yestD.getDate());
+    if (ymd === today) return 'Hari Ini';
+    if (ymd === yest) return 'Kemarin';
+    var pts = ymd.split('-');
+    var mNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    var mIdx = Math.max(0, Math.min(11, Number(pts[1]) - 1));
+    return Number(pts[2]) + ' ' + mNames[mIdx] + ' ' + pts[0];
+  }
+
+  function syncDateDividers() {
+    elMsgContainer.querySelectorAll('.wa-date-divider').forEach(function (d) { d.remove(); });
+    var lastDay = '';
+    elMsgContainer.querySelectorAll('.wa-bubble-row').forEach(function (row) {
+      var day = row.getAttribute('data-day') || '';
+      if (day && day !== lastDay) {
+        var div = document.createElement('div');
+        div.className = 'wa-date-divider';
+        div.textContent = formatDateDivider(day);
+        elMsgContainer.insertBefore(div, row);
+        lastDay = day;
+      }
+    });
+  }
+
   function renderSessionsUI() {
-    var stripHtml = '';
-    var tabHtml = '<button type="button" class="btn btn-sm ' + (state.sessionId === 0 ? 'btn-primary active' : 'btn-outline-secondary') + ' py-0 px-2 wa-sess-tab" data-sid="0">Semua</button>';
+    var tabHtml = '<button type="button" class="wa-sess-tab' + (state.sessionId === 0 ? ' active' : '') + '" data-sid="0">Semua</button>';
     var totalSla = 0;
 
     state.sessions.forEach(function (s) {
@@ -489,23 +581,16 @@ require __DIR__ . '/../../includes/header.php';
       var sla = Number(s.sla_overdue || 0);
       var unr = Number(s.unread_total || 0);
       totalSla += sla;
-      stripHtml += '<span class="badge bg-body border text-body d-inline-flex align-items-center gap-1">'
-        + '<span class="rounded-circle d-inline-block ' + statusDotClass(s.status) + '" style="width:8px;height:8px"></span>'
-        + esc(s.label)
-        + (unr > 0 ? '<span class="badge text-bg-primary ms-1">' + unr + '</span>' : '')
-        + (sla > 0 ? '<span class="badge text-bg-danger ms-1" title="Belum dibalas >5 menit">' + sla + '&gt;5m</span>' : '')
-        + '</span>';
-
-      var activeCls = state.sessionId === sid ? 'btn-primary active' : 'btn-outline-secondary';
-      tabHtml += '<button type="button" class="btn btn-sm ' + activeCls + ' py-0 px-2 wa-sess-tab" data-sid="' + sid + '">'
-        + esc(s.label)
-        + (unr > 0 ? ' <span class="badge text-bg-light text-dark">' + unr + '</span>' : '')
-        + (sla > 0 ? ' <span class="badge text-bg-danger">' + sla + '</span>' : '')
+      var activeCls = state.sessionId === sid ? ' active' : '';
+      tabHtml += '<button type="button" class="wa-sess-tab' + activeCls + '" data-sid="' + sid + '" title="' + esc(s.status || 'disconnected') + '">'
+        + '<span class="wa-sess-dot ' + statusDotClass(s.status) + '"></span>'
+        + '<span>' + esc(s.label) + '</span>'
+        + (unr > 0 ? '<span class="badge rounded-pill ' + (state.sessionId === sid ? 'bg-white text-primary' : 'text-bg-success') + '" style="font-size:.64rem">' + unr + '</span>' : '')
+        + (sla > 0 ? '<span class="badge rounded-pill text-bg-danger" style="font-size:.64rem">' + sla + '</span>' : '')
         + '</button>';
     });
 
-    if (state.sessions.length) {
-      elStrip.innerHTML = stripHtml;
+    if (state.sessions.length && elTabs) {
       elTabs.innerHTML = tabHtml;
     }
 
@@ -531,29 +616,39 @@ require __DIR__ . '/../../includes/header.php';
     var html = '';
     convs.forEach(function (c) {
       var isAct = Number(c.id) === state.convId;
-      var iconBadge = c.is_group ? '<i class="bi bi-people-fill text-primary me-1" title="Grup WA"></i>' : '';
+      var dispName = c.contact_name || c.phone || c.remote_jid;
+      var avStyle = avatarPalette(dispName, Number(c.is_group) === 1);
+      var avInit = avatarInitials(dispName, Number(c.is_group) === 1);
       var botIcon = c.session_type === 'bot_hermes' ? '<i class="bi bi-robot text-info me-1" title="Nomor Hermes"></i>' : '';
-      var tagHtml = '';
+      var tagPill = '';
       if (c.tags) {
-        String(c.tags).split(',').filter(Boolean).slice(0, 3).forEach(function (tg) {
-          tagHtml += '<span class="badge bg-warning-subtle text-warning-emphasis border ms-1" style="font-size:.62rem">' + esc(tg) + '</span>';
-        });
+        var firstTag = String(c.tags).split(',').filter(Boolean)[0];
+        if (firstTag) {
+          tagPill = ' · <span class="text-warning-emphasis fw-semibold">' + esc(firstTag) + '</span>';
+        }
       }
       html += '<div class="wa-conv-item' + (isAct ? ' active' : '') + '" data-cid="' + c.id + '">'
-        + '<div class="d-flex justify-content-between align-items-start gap-1">'
-        + '<div class="fw-semibold text-truncate small">' + iconBadge + botIcon + esc(c.contact_name || c.phone) + '</div>'
-        + '<span class="text-muted flex-shrink-0" style="font-size:.7rem">' + esc(fmtTime(c.last_message_at)) + '</span>'
+        + '<div class="wa-conv-avatar" style="' + avStyle + '">' + esc(avInit) + '</div>'
+        + '<div class="min-width-0 flex-grow-1">'
+        +   '<div class="d-flex justify-content-between align-items-center gap-1">'
+        +     '<div class="fw-semibold text-truncate" style="font-size:.84rem">' + botIcon + esc(dispName) + '</div>'
+        +     '<span class="text-muted flex-shrink-0" style="font-size:.69rem">' + esc(fmtTime(c.last_message_at)) + '</span>'
+        +   '</div>'
+        +   '<div class="d-flex justify-content-between align-items-center gap-1 mt-1">'
+        +     '<div class="text-muted text-truncate" style="font-size:.76rem">' + esc(c.last_message_preview || '') + '</div>'
+        +     '<div class="d-flex align-items-center gap-1 flex-shrink-0">'
+        +       (c.sla_overdue ? '<span class="badge text-bg-danger" style="font-size:.63rem">' + c.wait_minutes + 'm</span>' : '')
+        +       (c.unread_count > 0 ? '<span class="badge rounded-pill text-bg-success" style="font-size:.66rem">' + c.unread_count + '</span>' : '')
+        +     '</div>'
+        +   '</div>'
+        +   '<div class="text-muted text-truncate" style="font-size:.67rem;opacity:.85">'
+        +     esc(c.session_label)
+        +     (c.assigned_name ? (' · ' + esc(c.assigned_name)) : '')
+        +     tagPill
+        +     (c.viewing_name ? (' · <span class="text-info">Dilihat ' + esc(c.viewing_name) + '</span>') : '')
+        +   '</div>'
         + '</div>'
-        + '<div class="d-flex justify-content-between align-items-center gap-1 mt-1">'
-        + '<div class="text-muted text-truncate" style="font-size:.77rem">' + esc(c.last_message_preview || '') + '</div>'
-        + '<div class="d-flex align-items-center gap-1 flex-shrink-0">'
-        + (c.sla_overdue ? '<span class="badge text-bg-danger" style="font-size:.65rem">' + c.wait_minutes + 'm</span>' : '')
-        + (c.unread_count > 0 ? '<span class="badge rounded-pill text-bg-success" style="font-size:.68rem">' + c.unread_count + '</span>' : '')
-        + '</div></div>'
-        + '<div class="d-flex justify-content-between align-items-center gap-1 mt-1" style="font-size:.68rem">'
-        + '<span class="text-muted text-truncate">' + esc(c.session_label) + (c.assigned_name ? (' · ' + esc(c.assigned_name)) : '') + tagHtml + '</span>'
-        + (c.viewing_name ? '<span class="badge bg-info-subtle text-info-emphasis">Dilihat: ' + esc(c.viewing_name) + '</span>' : '')
-        + '</div></div>';
+        + '</div>';
     });
     elConvList.innerHTML = html;
     elConvList.querySelectorAll('.wa-conv-item').forEach(function (row) {
@@ -627,7 +722,7 @@ require __DIR__ . '/../../includes/header.php';
       }
     }
 
-    return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '">'
+    return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '" data-day="' + esc(msgDayKey(m.wa_timestamp)) + '">'
       + '<div class="wa-bubble ' + rowCls + '">'
       + partHtml + quoteHtml + mediaHtml
       + bodyHtml
@@ -786,10 +881,13 @@ require __DIR__ . '/../../includes/header.php';
     elMsgScroll.classList.remove('d-none');
     elCompWrap.classList.remove('d-none');
 
-    document.getElementById('waHdrName').textContent = conv.contact_name || conv.phone || conv.remote_jid;
+    var hdrDisp = conv.contact_name || conv.phone || conv.remote_jid;
+    document.getElementById('waHdrName').textContent = hdrDisp;
     document.getElementById('waHdrSess').textContent = conv.session_label || '';
     document.getElementById('waHdrSub').textContent = conv.is_group == 1 ? 'Grup WhatsApp' : (conv.phone || conv.remote_jid);
-    document.getElementById('waHdrAvatar').textContent = conv.is_group == 1 ? 'GR' : String(conv.contact_name || 'WA').slice(0, 2).toUpperCase();
+    var hdrAv = document.getElementById('waHdrAvatar');
+    hdrAv.textContent = avatarInitials(hdrDisp, Number(conv.is_group) === 1);
+    hdrAv.setAttribute('style', avatarPalette(hdrDisp, Number(conv.is_group) === 1));
 
     if (conv.session_type === 'bot_hermes') {
       elHermesNotice.classList.remove('d-none');
@@ -799,44 +897,75 @@ require __DIR__ . '/../../includes/header.php';
 
     elAssignSel.value = String(conv.assigned_user_id || 0);
     if (conv.status === 'resolved') {
-      elResolveBtn.className = 'btn btn-sm btn-outline-warning';
+      elResolveBtn.className = 'btn btn-sm btn-outline-warning py-1 px-2';
       elResolveBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i><span>Buka Lagi</span>';
     } else {
-      elResolveBtn.className = 'btn btn-sm btn-outline-success';
+      elResolveBtn.className = 'btn btn-sm btn-outline-success py-1 px-2';
       elResolveBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i><span>Selesai</span>';
     }
 
     var canReply = CAN_REPLY_GLOBAL && Number(conv.can_reply || 0) === 1;
     elAssignSel.disabled = !canReply;
     elResolveBtn.disabled = !canReply;
-    var elFmtBar = document.getElementById('waFmtBar');
-    if (elFmtBar) elFmtBar.classList.toggle('d-none', !canReply);
-    elSendForm.classList.toggle('d-none', !canReply);
+    if (elCompBox) elCompBox.classList.toggle('d-none', !canReply);
     elReadonlyWarn.classList.toggle('d-none', canReply);
 
     if (elHdrTags) {
       var curTags = String(conv.tags || '').split(',').filter(Boolean);
-      var tagBtns = '';
-      state.presetTags.forEach(function (tg) {
-        var on = curTags.indexOf(tg) !== -1;
-        tagBtns += '<button type="button" class="btn btn-sm py-0 px-2 wa-tag-toggle '
-          + (on ? 'btn-warning text-dark fw-semibold' : 'btn-outline-secondary')
-          + '" style="font-size:.67rem" data-tag="' + esc(tg) + '"' + (canReply ? '' : ' disabled') + '>' + esc(tg) + '</button>';
+      var tagHtml = '';
+      curTags.forEach(function (tg) {
+        tagHtml += '<span class="wa-tag-pill">' + esc(tg)
+          + (canReply ? '<button type="button" class="btn-close ms-1 wa-tag-remove" style="font-size:.5rem" data-tag="' + esc(tg) + '" aria-label="Hapus tag"></button>' : '')
+          + '</span>';
       });
-      elHdrTags.innerHTML = tagBtns;
+      if (canReply) {
+        tagHtml += '<button type="button" class="wa-ghost-btn py-0 px-1 border rounded-pill" id="waTagPopBtn" style="font-size:.67rem" title="Kelola Tag">+ Tag</button>';
+        var popRows = '';
+        state.presetTags.forEach(function (tg) {
+          var on = curTags.indexOf(tg) !== -1;
+          popRows += '<button type="button" class="btn btn-sm w-100 text-start d-flex align-items-center justify-content-between rounded-2 py-1 px-2 wa-tag-toggle '
+            + (on ? 'bg-warning-subtle fw-semibold' : '') + '" data-tag="' + esc(tg) + '">'
+            + '<span class="small">' + esc(tg) + '</span>'
+            + (on ? '<i class="bi bi-check2 text-success"></i>' : '')
+            + '</button>';
+        });
+        tagHtml += '<div class="wa-tag-pop d-none" id="waTagPop">' + popRows + '</div>';
+      }
+      elHdrTags.innerHTML = tagHtml;
+
+      var saveTags = function (nextTags) {
+        postAction({ action: 'set_tags', conv_id: state.convId, tags: nextTags }).then(function (r) {
+          if (r.ok && state.activeConv) {
+            state.activeConv.tags = r.tags || '';
+            applyActiveConvHeader(state.activeConv);
+            pollNow(false, false, false);
+          }
+        });
+      };
+      var tagPopBtn = document.getElementById('waTagPopBtn');
+      var tagPop = document.getElementById('waTagPop');
+      if (tagPopBtn && tagPop) {
+        tagPopBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          tagPop.classList.toggle('d-none');
+        });
+        tagPop.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      }
+      elHdrTags.querySelectorAll('.wa-tag-remove').forEach(function (rb) {
+        rb.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var t = rb.getAttribute('data-tag');
+          saveTags(curTags.filter(function (x) { return x !== t; }));
+        });
+      });
       elHdrTags.querySelectorAll('.wa-tag-toggle').forEach(function (tb) {
         tb.addEventListener('click', function () {
           var t = tb.getAttribute('data-tag');
-          var idx = curTags.indexOf(t);
-          if (idx === -1) curTags.push(t);
-          else curTags.splice(idx, 1);
-          postAction({ action: 'set_tags', conv_id: state.convId, tags: curTags }).then(function (r) {
-            if (r.ok && state.activeConv) {
-              state.activeConv.tags = r.tags || '';
-              applyActiveConvHeader(state.activeConv);
-              pollNow(false, false, false);
-            }
-          });
+          var next = curTags.slice();
+          var idx = next.indexOf(t);
+          if (idx === -1) next.push(t);
+          else next.splice(idx, 1);
+          saveTags(next);
         });
       });
     }
@@ -949,6 +1078,7 @@ require __DIR__ . '/../../includes/header.php';
           });
           if (frag) {
             elMsgContainer.insertAdjacentHTML('beforeend', frag);
+            syncDateDividers();
             if (isInitial || wasNearBottom) {
               elMsgScroll.scrollTop = elMsgScroll.scrollHeight;
             }
@@ -985,6 +1115,7 @@ require __DIR__ . '/../../includes/header.php';
         });
         if (frag) {
           elMsgContainer.insertAdjacentHTML('afterbegin', frag);
+          syncDateDividers();
           elMsgScroll.scrollTop = elMsgScroll.scrollHeight - prevH;
         }
         state.hasOlder = Boolean(d.has_older);
@@ -1146,13 +1277,30 @@ require __DIR__ . '/../../includes/header.php';
     else elQuickPop.classList.add('d-none');
   });
 
+  if (elFmtToggleBtn && elFmtBar) {
+    elFmtToggleBtn.addEventListener('click', function () {
+      var show = elFmtBar.classList.contains('d-none');
+      elFmtBar.classList.toggle('d-none', !show);
+      elFmtToggleBtn.classList.toggle('is-active', show);
+      if (elMsgInput) elMsgInput.focus();
+    });
+  }
+
+  document.addEventListener('click', function () {
+    var tp = document.getElementById('waTagPop');
+    if (tp) tp.classList.add('d-none');
+  });
+
   // Note mode, File attach, Quote clear
   document.getElementById('waNoteToggleBtn').addEventListener('click', function () {
     state.isNoteMode = !state.isNoteMode;
-    elCompWrap.classList.toggle('wa-composer-note', state.isNoteMode);
+    this.classList.toggle('is-active', state.isNoteMode);
+    if (elCompBox) elCompBox.classList.toggle('is-note', state.isNoteMode);
+    if (elNoteBanner) elNoteBanner.classList.toggle('d-none', !state.isNoteMode);
     elMsgInput.placeholder = state.isNoteMode
-      ? 'Tulis CATATAN INTERNAL (hanya terlihat oleh CS/Owner, tidak dikirim ke WA)...'
-      : 'Ketik pesan atau /shortcut... (Enter kirim, Shift+Enter baris baru)';
+      ? 'Tulis CATATAN INTERNAL (hanya terlihat tim CS/Owner)...'
+      : 'Ketik pesan atau /shortcut... (Enter kirim)';
+    elMsgInput.focus();
   });
   document.getElementById('waAttachBtn').addEventListener('click', function () { elFileInput.click(); });
   elFileInput.addEventListener('change', function () {
@@ -1260,15 +1408,40 @@ require __DIR__ . '/../../includes/header.php';
     clearTimeout(searchTimer);
     searchTimer = setTimeout(function () { pollNow(false, false, false); }, 250);
   });
+  var crmToggleBtn = document.getElementById('waToggleCrmBtn');
+  function applyDesktopCrmState() {
+    var openPref = localStorage.getItem('vst_wa_crm_open') !== '0';
+    elGrid.classList.toggle('crm-collapsed', !openPref);
+    if (crmToggleBtn && window.innerWidth >= 1200) {
+      crmToggleBtn.classList.toggle('is-active', openPref);
+    }
+  }
+  applyDesktopCrmState();
+
   document.getElementById('waBackMobile').addEventListener('click', function () {
     elGrid.classList.remove('mobile-chat-open');
     document.body.classList.remove('wa-mobile-chat-open');
   });
-  document.getElementById('waToggleCrmBtn').addEventListener('click', function () {
-    elCrmPanel.classList.add('show-mobile');
-  });
+  if (crmToggleBtn) {
+    crmToggleBtn.addEventListener('click', function () {
+      if (window.innerWidth >= 1200) {
+        var nextOpen = elGrid.classList.contains('crm-collapsed');
+        elGrid.classList.toggle('crm-collapsed', !nextOpen);
+        localStorage.setItem('vst_wa_crm_open', nextOpen ? '1' : '0');
+        crmToggleBtn.classList.toggle('is-active', nextOpen);
+      } else {
+        elCrmPanel.classList.toggle('show-mobile');
+      }
+    });
+  }
   document.getElementById('waCloseCrmMobile').addEventListener('click', function () {
-    elCrmPanel.classList.remove('show-mobile');
+    if (window.innerWidth >= 1200) {
+      elGrid.classList.add('crm-collapsed');
+      localStorage.setItem('vst_wa_crm_open', '0');
+      if (crmToggleBtn) crmToggleBtn.classList.remove('is-active');
+    } else {
+      elCrmPanel.classList.remove('show-mobile');
+    }
   });
 
   // Adaptive Smart Polling + Fase 2 WebSocket upgrade
