@@ -163,20 +163,24 @@ try {
         ],
         [],
         [
-            ['passenger_id' => 993001, 'name' => 'Rina Wisata', 'phone' => '081234567993', 'is_leader' => 1],
-            ['name' => 'Siti Peserta 2', 'phone' => '081211112222'],
+            ['passenger_id' => 993001, 'name' => 'Rina Wisata', 'age' => 29, 'gender' => 'P', 'phone' => '081234567993', 'is_leader' => 1],
+            ['name' => 'Siti Peserta 2', 'age' => 26, 'gender' => 'L', 'phone' => '081211112222'],
         ],
         ['amount' => 1000000, 'pay_type' => 'Down Payment (DP)', 'pay_method' => 'Transfer Bank'],
         'tour-test'
     );
     $bkRow = tour_booking_find($bkPriv['id'], $CID);
     $cashIn = (float) $db->query("SELECT COALESCE(SUM(amount),0) FROM cash_transactions WHERE company_id = {$CID} AND direction = 'in' AND category = 'Pendapatan Paket Wisata'")->fetch_row()[0];
+    $p0 = $bkRow['participants'][0] ?? [];
+    $p1 = $bkRow['participants'][1] ?? [];
     tour_ok($bkRow !== null
         && (int) $bkRow['invoice_id'] === $bkPriv['invoice_id']
         && abs((float) $bkRow['total_payment'] - 1000000) < 0.01
         && abs($cashIn - 1000000) < 0.01
-        && count($bkRow['participants']) === 2,
-        'Private booking + DP Rp 1.000.000 menerbitkan 1 Invoice grup & sinkron Buku Kas Pendapatan Paket Wisata');
+        && count($bkRow['participants']) === 2
+        && (int) ($p0['age'] ?? -1) === 29 && ($p0['gender'] ?? '') === 'P'
+        && (int) ($p1['age'] ?? -1) === 26 && ($p1['gender'] ?? '') === 'L',
+        'Private booking + DP Rp 1.000.000 menerbitkan 1 Invoice grup, simpan umur/gender manifest & sinkron Buku Kas');
 
     echo "=== 5. Open Trip Batch Schedule + Multi-Booking Quota Guard Check ===\n";
     $db->query("INSERT INTO tour_packages (company_id, code, name, trip_mode, transport_mode, destination, meeting_point, duration_days, duration_nights, open_trip_price, is_active, created_user)

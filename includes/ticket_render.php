@@ -436,6 +436,8 @@ function tour_voucher_fetch_by_id(int $bookingId, int $companyId): ?array
     foreach (($tourFull['participants'] ?? []) as $pt) {
         $participants[] = [
             'name'         => (string) $pt['name'],
+            'age'          => $pt['age'] ?? null,
+            'gender'       => $pt['gender'] ?? null,
             'phone_number' => (string) ($pt['phone'] ?? ''),
             'id_number'    => (string) ($pt['id_number'] ?? ''),
             'note'         => (string) ($pt['note'] ?? ''),
@@ -445,6 +447,8 @@ function tour_voucher_fetch_by_id(int $bookingId, int $companyId): ?array
     if (!$participants) {
         $participants[] = [
             'name'         => (string) ($row['passenger_name'] ?? 'Koordinator Grup'),
+            'age'          => null,
+            'gender'       => null,
             'phone_number' => (string) ($row['passenger_phone'] ?? ''),
             'id_number'    => '',
             'note'         => 'Ketua Rombongan',
@@ -541,10 +545,15 @@ function tour_render_voucher_pdf_html(array $ctx): string
 
     $paxRowsHtml = '';
     foreach ($passengers as $i => $p) {
+        $gVal = strtoupper(trim((string) ($p['gender'] ?? '')));
+        $gStr = in_array($gVal, ['L', 'P'], true) ? $gVal : '—';
+        $aVal = isset($p['age']) && $p['age'] !== null && $p['age'] !== '' ? ((int) $p['age'] . ' thn') : '—';
         $paxRowsHtml .= '<tr>'
             . '<td class="text-center text-muted">' . ($i + 1) . '</td>'
             . '<td>' . (!empty($p['is_primary']) ? 'Ketua Grup' : 'Peserta') . '</td>'
             . '<td>' . e((string) $p['name']) . '</td>'
+            . '<td class="text-center">' . e($gStr) . '</td>'
+            . '<td class="text-center">' . e($aVal) . '</td>'
             . '<td>' . e((string) ($p['phone_number'] ?: '—')) . '</td>'
             . '</tr>';
     }
@@ -653,7 +662,7 @@ table.tk-kv td.tk-kv-v { color: #111; font-size: 8.2pt; font-weight: bold; }
 
     <div class="tk-sect">Daftar Peserta / Rombongan</div>
     <table class="table table-bordered tk-tbl">
-        <thead><tr><th style="width:6%" class="text-center">#</th><th style="width:20%">Peran</th><th style="width:44%">Nama Peserta</th><th style="width:30%">No. HP</th></tr></thead>
+        <thead><tr><th style="width:6%" class="text-center">#</th><th style="width:16%">Peran</th><th style="width:36%">Nama Peserta</th><th style="width:8%" class="text-center">L/P</th><th style="width:10%" class="text-center">Umur</th><th style="width:24%">No. HP</th></tr></thead>
         <tbody>' . $paxRowsHtml . '</tbody>
     </table>
     ' . $termsHtml . '

@@ -44,16 +44,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $insPx->close();
         }
 
-        $pNames = (array) ($_POST['pt_name'] ?? []);
-        $pPhs   = (array) ($_POST['pt_phone'] ?? []);
-        $pIds   = (array) ($_POST['pt_idnum'] ?? []);
-        $parts  = [];
+        $pNames   = (array) ($_POST['pt_name'] ?? []);
+        $pGenders = (array) ($_POST['pt_gender'] ?? []);
+        $pAges    = (array) ($_POST['pt_age'] ?? []);
+        $pPhs     = (array) ($_POST['pt_phone'] ?? []);
+        $pIds     = (array) ($_POST['pt_idnum'] ?? []);
+        $parts    = [];
         foreach ($pNames as $i => $nm) {
             $nm = trim((string) $nm);
             if ($nm === '') continue;
+            $rawAge = trim((string) ($pAges[$i] ?? ''));
+            $rawGnd = strtoupper(trim((string) ($pGenders[$i] ?? '')));
             $parts[] = [
                 'passenger_id' => $i === 0 ? $paxId : null,
                 'name'         => $nm,
+                'age'          => $rawAge !== '' && is_numeric($rawAge) ? max(0, min(120, (int) $rawAge)) : null,
+                'gender'       => in_array($rawGnd, ['L', 'P'], true) ? $rawGnd : null,
                 'phone'        => trim((string) ($pPhs[$i] ?? '')),
                 'id_number'    => trim((string) ($pIds[$i] ?? '')),
                 'is_leader'    => $i === 0 ? 1 : 0,
@@ -257,11 +263,26 @@ require __DIR__ . '/../../../includes/header.php';
                         <span class="fw-bold">3. Daftar Nama Peserta (Manifest — Opsional)</span>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddPart"><i class="bi bi-plus-lg me-1"></i>Tambah Baris</button>
                     </div>
-                    <div class="card-body p-2" id="tbPartWrap">
-                        <div class="row g-2 mb-2 pt-row">
-                            <div class="col-5"><input type="text" name="pt_name[]" class="form-control form-control-sm" placeholder="Nama Ketua Rombongan"></div>
-                            <div class="col-4"><input type="text" name="pt_phone[]" class="form-control form-control-sm" placeholder="No. HP"></div>
-                            <div class="col-3"><input type="text" name="pt_idnum[]" class="form-control form-control-sm" placeholder="No. KTP (opsional)"></div>
+                    <div class="card-body p-2 p-md-3" id="tbPartWrap">
+                        <div class="row g-2 mb-1 d-none d-md-flex small text-muted fw-semibold px-1">
+                            <div class="col-md-3">Nama Peserta</div>
+                            <div class="col-md-2">Jenis Kelamin</div>
+                            <div class="col-md-2">Umur</div>
+                            <div class="col-md-2">No. HP</div>
+                            <div class="col-md-3">No. KTP / Identitas</div>
+                        </div>
+                        <div class="row g-2 mb-2 pt-row align-items-center">
+                            <div class="col-12 col-md-3"><input type="text" name="pt_name[]" class="form-control form-control-sm" placeholder="Nama Ketua Rombongan"></div>
+                            <div class="col-6 col-md-2">
+                                <select name="pt_gender[]" class="form-select form-select-sm">
+                                    <option value="">— L/P —</option>
+                                    <option value="L">Laki-laki</option>
+                                    <option value="P">Perempuan</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2"><input type="number" min="0" max="120" name="pt_age[]" class="form-control form-control-sm text-center" placeholder="Umur (thn)"></div>
+                            <div class="col-6 col-md-2"><input type="text" name="pt_phone[]" class="form-control form-control-sm" placeholder="No. HP"></div>
+                            <div class="col-6 col-md-3"><input type="text" name="pt_idnum[]" class="form-control form-control-sm" placeholder="No. KTP (opsional)"></div>
                         </div>
                     </div>
                 </div>
@@ -466,10 +487,12 @@ require __DIR__ . '/../../../includes/header.php';
 
   document.getElementById('btnAddPart').addEventListener('click', function () {
     var row = document.createElement('div');
-    row.className = 'row g-2 mb-2 pt-row';
-    row.innerHTML = '<div class="col-5"><input type="text" name="pt_name[]" class="form-control form-control-sm" placeholder="Nama Peserta"></div>'
-      + '<div class="col-4"><input type="text" name="pt_phone[]" class="form-control form-control-sm" placeholder="No. HP"></div>'
-      + '<div class="col-3 d-flex gap-1"><input type="text" name="pt_idnum[]" class="form-control form-control-sm" placeholder="No. KTP"><button type="button" class="btn btn-sm btn-outline-danger js-del-pt"><i class="bi bi-x"></i></button></div>';
+    row.className = 'row g-2 mb-2 pt-row align-items-center';
+    row.innerHTML = '<div class="col-12 col-md-3"><input type="text" name="pt_name[]" class="form-control form-control-sm" placeholder="Nama Peserta"></div>'
+      + '<div class="col-6 col-md-2"><select name="pt_gender[]" class="form-select form-select-sm"><option value="">— L/P —</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></div>'
+      + '<div class="col-6 col-md-2"><input type="number" min="0" max="120" name="pt_age[]" class="form-control form-control-sm text-center" placeholder="Umur (thn)"></div>'
+      + '<div class="col-6 col-md-2"><input type="text" name="pt_phone[]" class="form-control form-control-sm" placeholder="No. HP"></div>'
+      + '<div class="col-6 col-md-3 d-flex gap-1"><input type="text" name="pt_idnum[]" class="form-control form-control-sm" placeholder="No. KTP"><button type="button" class="btn btn-sm btn-outline-danger js-del-pt" title="Hapus baris"><i class="bi bi-x"></i></button></div>';
     document.getElementById('tbPartWrap').appendChild(row);
   });
   document.getElementById('tbPartWrap').addEventListener('click', function (e) {

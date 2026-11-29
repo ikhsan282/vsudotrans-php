@@ -142,14 +142,16 @@ require __DIR__ . '/../../../includes/header.php';
                 </div>
                 <div class="card-body p-0"><div class="table-responsive">
                     <table class="table table-sm align-middle mb-0 small">
-                        <thead class="table-light"><tr><th>#</th><th>Nama Peserta</th><th>No. HP</th><th>No. ID</th><th>Resi</th></tr></thead>
+                        <thead class="table-light"><tr><th>#</th><th>Nama Peserta</th><th>L/P</th><th class="text-center">Umur</th><th>No. HP</th><th>No. ID</th><th>Resi</th></tr></thead>
                         <tbody>
                         <?php if (!$participants): ?>
-                            <tr><td colspan="5" class="text-center text-muted py-3">Belum ada peserta tercatat.</td></tr>
+                            <tr><td colspan="7" class="text-center text-muted py-3">Belum ada peserta tercatat.</td></tr>
                         <?php else: foreach ($participants as $i => $pt): ?>
                             <tr>
                                 <td><?= $i + 1 ?></td>
                                 <td class="fw-semibold"><?= e((string) $pt['name']) ?> <?= !empty($pt['is_leader']) ? '<span class="badge bg-primary-subtle text-primary-emphasis">Ketua</span>' : '' ?></td>
+                                <td><?= e(tour_gender_label($pt['gender'] ?? null)) ?></td>
+                                <td class="text-center"><?= $pt['age'] !== null ? ((int) $pt['age'] . ' thn') : '-' ?></td>
                                 <td><?= e((string) ($pt['phone'] ?: '-')) ?></td>
                                 <td><?= e((string) ($pt['id_number'] ?: '-')) ?></td>
                                 <td><?= e((string) $pt['document_number']) ?></td>

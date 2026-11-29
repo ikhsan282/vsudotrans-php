@@ -76,6 +76,30 @@ function tour_partner_types(): array
     ];
 }
 
+/** Label manusiawi jenis kelamin peserta manifest ('L' / 'P'). */
+function tour_gender_label(?string $g): string
+{
+    return match (strtoupper(trim((string) $g))) {
+        'L' => 'Laki-laki',
+        'P' => 'Perempuan',
+        default => '-',
+    };
+}
+
+/** Cek apakah suatu kolom ada pada tabel database saat ini. */
+function tour_column_exists(string $table, string $column): bool
+{
+    $db = db();
+    $tblEsc = $db->real_escape_string($table);
+    $colEsc = $db->real_escape_string($column);
+    $r = $db->query("SHOW COLUMNS FROM `{$tblEsc}` LIKE '{$colEsc}'");
+    $ok = (bool) ($r && $r->num_rows > 0);
+    if ($r) {
+        $r->close();
+    }
+    return $ok;
+}
+
 /** Cek cepat apakah tabel tour_bookings sudah tersedia (tanpa memicu pembuatan skema). */
 function tour_table_exists(): bool
 {
@@ -98,7 +122,7 @@ function tour_ensure_schema(): void
 {
     static $done = false;
     $hasSess = session_status() === PHP_SESSION_ACTIVE;
-    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v1']))) {
+    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v2']))) {
         $done = true;
         return;
     }
@@ -306,6 +330,8 @@ function tour_ensure_schema(): void
               `company_id` INT(11) NOT NULL,
               `passenger_id` INT(11) DEFAULT NULL,
               `name` VARCHAR(160) NOT NULL,
+              `age` TINYINT UNSIGNED DEFAULT NULL,
+              `gender` VARCHAR(1) DEFAULT NULL,
               `phone` VARCHAR(40) DEFAULT NULL,
               `id_number` VARCHAR(40) DEFAULT NULL,
               `note` VARCHAR(160) DEFAULT NULL,
@@ -342,6 +368,14 @@ function tour_ensure_schema(): void
         }
     }
 
+    // Migrasi kolom umur & jenis kelamin pada tabel manifest peserta (idempoten)
+    if (!tour_column_exists('tour_booking_participants', 'age')) {
+        $db->query("ALTER TABLE `tour_booking_participants` ADD COLUMN `age` TINYINT UNSIGNED DEFAULT NULL AFTER `name`");
+    }
+    if (!tour_column_exists('tour_booking_participants', 'gender')) {
+        $db->query("ALTER TABLE `tour_booking_participants` ADD COLUMN `gender` VARCHAR(1) DEFAULT NULL AFTER `age`");
+    }
+
     $pRes = $db->query("SELECT COUNT(*) FROM permissions WHERE name IN ('tour.view','tour.manage','tour.finance')");
     $pCnt = $pRes ? (int) $pRes->fetch_row()[0] : 0;
     if ($pRes) {
@@ -362,7 +396,7 @@ function tour_ensure_schema(): void
     finance_ensure_global_cash_categories();
 
     if ($hasSess) {
-        $_SESSION['_vst_schema_tour_v1'] = 1;
+        $_SESSION['_vst_schema_tour_v2'] = 1;
     }
     $done = true;
 }
@@ -1190,19 +1224,23 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
             ];
         }
         $insBp = $db->prepare('INSERT INTO tour_booking_participants
-            (booking_id, company_id, passenger_id, name, phone, id_number, note, is_leader)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+            (booking_id, company_id, passenger_id, name, age, gender, phone, id_number, note, is_leader)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         foreach ($participants as $idx => $pt) {
             $pName = trim((string) ($pt['name'] ?? ''));
             if ($pName === '') {
                 continue;
             }
-            $pPid  = !empty($pt['passenger_id']) ? (int) $pt['passenger_id'] : null;
-            $pPh   = trim((string) ($pt['phone'] ?? ''));
-            $pIdNo = trim((string) ($pt['id_number'] ?? ''));
-            $pNote = trim((string) ($pt['note'] ?? ''));
-            $isLdr = !empty($pt['is_leader']) || $idx === 0 ? 1 : 0;
-            $insBp->bind_param('iiissssi', $bookingId, $companyId, $pPid, $pName, $pPh, $pIdNo, $pNote, $isLdr);
+            $pPid    = !empty($pt['passenger_id']) ? (int) $pt['passenger_id'] : null;
+            $rawAge  = $pt['age'] ?? null;
+            $pAge    = ($rawAge !== null && $rawAge !== '' && is_numeric($rawAge)) ? max(0, min(120, (int) $rawAge)) : null;
+            $rawGnd  = strtoupper(trim((string) ($pt['gender'] ?? '')));
+            $pGender = in_array($rawGnd, ['L', 'P'], true) ? $rawGnd : null;
+            $pPh     = trim((string) ($pt['phone'] ?? ''));
+            $pIdNo   = trim((string) ($pt['id_number'] ?? ''));
+            $pNote   = trim((string) ($pt['note'] ?? ''));
+            $isLdr   = !empty($pt['is_leader']) || $idx === 0 ? 1 : 0;
+            $insBp->bind_param('iiisissssi', $bookingId, $companyId, $pPid, $pName, $pAge, $pGender, $pPh, $pIdNo, $pNote, $isLdr);
             $insBp->execute();
         }
         $insBp->close();

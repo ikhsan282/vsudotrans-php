@@ -41,12 +41,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Status pemesanan wisata diperbarui.');
         } elseif ($act === 'add_participant') {
             require_permission('tour.manage');
-            $nm = trim((string) ($_POST['name'] ?? ''));
-            $ph = trim((string) ($_POST['phone'] ?? ''));
-            $idn = trim((string) ($_POST['id_number'] ?? ''));
+            $nm     = trim((string) ($_POST['name'] ?? ''));
+            $rawAge = trim((string) ($_POST['age'] ?? ''));
+            $age    = ($rawAge !== '' && is_numeric($rawAge)) ? max(0, min(120, (int) $rawAge)) : null;
+            $rawGnd = strtoupper(trim((string) ($_POST['gender'] ?? '')));
+            $gender = in_array($rawGnd, ['L', 'P'], true) ? $rawGnd : null;
+            $ph     = trim((string) ($_POST['phone'] ?? ''));
+            $idn    = trim((string) ($_POST['id_number'] ?? ''));
             if ($nm === '') throw new InvalidArgumentException('Nama peserta wajib diisi.');
-            $ins = db()->prepare('INSERT INTO tour_booking_participants (booking_id, company_id, name, phone, id_number, is_leader) VALUES (?, ?, ?, ?, ?, 0)');
-            $ins->bind_param('iisss', $id, $cid, $nm, $ph, $idn);
+            $ins = db()->prepare('INSERT INTO tour_booking_participants (booking_id, company_id, name, age, gender, phone, id_number, is_leader) VALUES (?, ?, ?, ?, ?, ?, ?, 0)');
+            $ins->bind_param('iisisss', $id, $cid, $nm, $age, $gender, $ph, $idn);
             $ins->execute();
             $ins->close();
             flash('success', "Peserta {$nm} ditambahkan ke manifest.");
@@ -240,23 +244,34 @@ require __DIR__ . '/../../../includes/header.php';
             <div class="card shadow-sm border-0">
                 <div class="card-body">
                     <?php if ($canManage): ?>
-                    <form method="post" class="row g-2 mb-3 pb-3 border-bottom">
+                    <form method="post" class="row g-2 mb-3 pb-3 border-bottom align-items-center">
                         <?= csrf_field() ?>
                         <input type="hidden" name="act" value="add_participant">
                         <input type="hidden" name="active_tab" value="manifest">
-                        <div class="col-12 col-md-4"><input type="text" name="name" class="form-control form-control-sm" placeholder="Nama Peserta *" required></div>
-                        <div class="col-6 col-md-3"><input type="text" name="phone" class="form-control form-control-sm" placeholder="No. HP"></div>
-                        <div class="col-6 col-md-3"><input type="text" name="id_number" class="form-control form-control-sm" placeholder="No. KTP / Identitas"></div>
+                        <div class="col-12 col-md-3"><input type="text" name="name" class="form-control form-control-sm" placeholder="Nama Peserta *" required></div>
+                        <div class="col-6 col-md-2">
+                            <select name="gender" class="form-select form-select-sm">
+                                <option value="">— L/P —</option>
+                                <option value="L">Laki-laki</option>
+                                <option value="P">Perempuan</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-1"><input type="number" min="0" max="120" name="age" class="form-control form-control-sm text-center" placeholder="Umur"></div>
+                        <div class="col-6 col-md-2"><input type="text" name="phone" class="form-control form-control-sm" placeholder="No. HP"></div>
+                        <div class="col-6 col-md-2"><input type="text" name="id_number" class="form-control form-control-sm" placeholder="No. KTP"></div>
                         <div class="col-12 col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">+ Tambah</button></div>
                     </form>
                     <?php endif; ?>
+                    <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0 small">
-                        <thead class="table-light"><tr><th>#</th><th>Nama Peserta</th><th>No. HP</th><th>No. KTP</th><th class="text-end">Aksi</th></tr></thead>
+                        <thead class="table-light"><tr><th>#</th><th>Nama Peserta</th><th>Jenis Kelamin</th><th class="text-center">Umur</th><th>No. HP</th><th>No. KTP</th><th class="text-end">Aksi</th></tr></thead>
                         <tbody>
                         <?php foreach ($b['participants'] as $i => $pt): ?>
                             <tr>
                                 <td><?= $i + 1 ?></td>
                                 <td class="fw-semibold"><?= e((string) $pt['name']) ?> <?= !empty($pt['is_leader']) ? '<span class="badge bg-primary-subtle text-primary-emphasis">Ketua</span>' : '' ?></td>
+                                <td><?= e(tour_gender_label($pt['gender'] ?? null)) ?></td>
+                                <td class="text-center"><?= $pt['age'] !== null ? ((int) $pt['age'] . ' thn') : '-' ?></td>
                                 <td><?= e((string) ($pt['phone'] ?: '-')) ?></td>
                                 <td><?= e((string) ($pt['id_number'] ?: '-')) ?></td>
                                 <td class="text-end">
@@ -274,6 +289,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>
