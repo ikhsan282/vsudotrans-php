@@ -87,20 +87,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             invoice_add_payment($invId, $cid, $amt, $methodId > 0 ? $methodId : null, trim($payType . ' | ' . $mName . ($payNote !== '' ? ' - ' . $payNote : '')), $user, false, $proofPath, true);
             flash('success', 'Pembayaran sebesar ' . rupiah($amt) . ' dicatat ke Invoice & Buku Kas.');
             $tab = 'payment';
-        } elseif ($act === 'settle_partner') {
-            require_permission('tour.finance');
-            $amt = parse_rupiah_input($_POST['amount'] ?? 0);
-            tour_settlement_create($cid, [
-                'partner_id'      => (int) ($_POST['partner_id'] ?? 0),
-                'booking_id'      => $id,
-                'settlement_date' => trim((string) ($_POST['settlement_date'] ?? date('Y-m-d'))),
-                'amount'          => $amt,
-                'payment_method'  => trim((string) ($_POST['payment_method'] ?? 'Transfer Bank')),
-                'reference_no'    => trim((string) ($_POST['reference_no'] ?? '')),
-                'note'            => trim((string) ($_POST['note'] ?? '')),
-            ], $user);
-            flash('success', 'Pembayaran HPP mitra ' . rupiah($amt) . ' dicatat & masuk Pengeluaran Buku Kas.');
-            $tab = 'settlement';
         }
     } catch (Throwable $ex) {
         flash('error', $ex->getMessage());
@@ -116,30 +102,7 @@ $rem = max(0.0, round((float) ($inv['total'] ?? $b['total_price']) - (float) ($i
 $hasQris = $rem > 0.01 && ($b['current_status'] !== 'cancelled') && gateway_active_channel($cid) !== null;
 $payMethods = finance_active_payment_methods($cid);
 $rawTab    = (string) ($_GET['tab'] ?? 'detail');
-$activeTab = in_array($rawTab, ['detail', 'manifest', 'payment', 'settlement'], true) ? $rawTab : 'detail';
-
-// Ringkas HPP per mitra pada booking ini
-$partnerBreakdown = [];
-foreach ($b['items'] as $it) {
-    if (empty($it['is_included']) || empty($it['partner_id'])) continue;
-    $pid = (int) $it['partner_id'];
-    if (!isset($partnerBreakdown[$pid])) {
-        $partnerBreakdown[$pid] = [
-            'partner_id'   => $pid,
-            'partner_name' => (string) ($it['partner_name'] ?: 'Mitra #' . $pid),
-            'bank_info'    => trim((string) (($it['bank_name'] ?? '') . ' ' . ($it['bank_account'] ?? '') . ' ' . ($it['bank_holder'] ?? ''))),
-            'hpp_total'    => 0.0,
-            'settled'      => 0.0,
-        ];
-    }
-    $partnerBreakdown[$pid]['hpp_total'] += (float) $it['subtotal_cost'];
-}
-foreach ($b['settlements'] as $stRow) {
-    $pid = (int) $stRow['partner_id'];
-    if (isset($partnerBreakdown[$pid])) {
-        $partnerBreakdown[$pid]['settled'] += (float) $stRow['amount'];
-    }
-}
+$activeTab = in_array($rawTab, ['detail', 'manifest', 'payment'], true) ? $rawTab : 'detail';
 
 $active = 'tour_bookings';
 $title  = 'Detail Wisata ' . $b['document_number'];
@@ -161,7 +124,6 @@ require __DIR__ . '/../../../includes/header.php';
         <li class="nav-item"><a class="nav-link <?= $activeTab === 'detail' ? 'active' : '' ?>" data-bs-toggle="tab" href="#tab-detail">Ringkasan &amp; HPP</a></li>
         <li class="nav-item"><a class="nav-link <?= $activeTab === 'manifest' ? 'active' : '' ?>" data-bs-toggle="tab" href="#tab-manifest">Manifest Peserta (<?= count($b['participants']) ?>)</a></li>
         <li class="nav-item"><a class="nav-link <?= $activeTab === 'payment' ? 'active' : '' ?>" data-bs-toggle="tab" href="#tab-payment">Pembayaran &amp; Invoice</a></li>
-        <li class="nav-item"><a class="nav-link <?= $activeTab === 'settlement' ? 'active' : '' ?>" data-bs-toggle="tab" href="#tab-settlement">Settlement HPP Mitra</a></li>
     </ul>
 
     <div class="tab-content">
@@ -193,12 +155,11 @@ require __DIR__ . '/../../../includes/header.php';
                     <div class="card shadow-sm border-0"><div class="card-header bg-transparent fw-bold">Komponen Biaya (Snapshot Deal)</div>
                     <div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-sm align-middle mb-0 small">
-                            <thead class="table-light"><tr><th>Fasilitas</th><th>Mitra</th><th class="text-center">Qty</th><th class="text-end">HPP</th><th class="text-end">Jual Rincian</th></tr></thead>
+                            <thead class="table-light"><tr><th>Fasilitas</th><th class="text-center">Qty</th><th class="text-end">HPP</th><th class="text-end">Jual Rincian</th></tr></thead>
                             <tbody>
                             <?php foreach ($b['items'] as $it): ?>
                                 <tr>
                                     <td><?= e((string) $it['name']) ?></td>
-                                    <td class="text-muted"><?= e((string) ($it['partner_name'] ?: 'Internal')) ?></td>
                                     <td class="text-center"><?= (int) $it['qty'] ?></td>
                                     <td class="text-end text-danger"><?= e(rupiah((float) $it['subtotal_cost'])) ?></td>
                                     <td class="text-end"><?= e(rupiah((float) $it['subtotal_sell'])) ?></td>
@@ -206,7 +167,7 @@ require __DIR__ . '/../../../includes/header.php';
                             <?php endforeach; ?>
                             </tbody>
                             <tfoot class="table-light fw-bold">
-                                <tr><td colspan="3">Total Deal (HPP <?= e(rupiah((float) $b['total_cost_hpp'])) ?> · Profit <?= e(rupiah((float) $b['estimated_profit'])) ?>)</td><td class="text-end text-danger"><?= e(rupiah((float) $b['total_cost_hpp'])) ?></td><td class="text-end text-primary"><?= e(rupiah((float) $b['total_price'])) ?></td></tr>
+                                <tr><td colspan="2">Total Deal (HPP <?= e(rupiah((float) $b['total_cost_hpp'])) ?> · Profit <?= e(rupiah((float) $b['estimated_profit'])) ?>)</td><td class="text-end text-danger"><?= e(rupiah((float) $b['total_cost_hpp'])) ?></td><td class="text-end text-primary"><?= e(rupiah((float) $b['total_price'])) ?></td></tr>
                             </tfoot>
                         </table>
                     </div></div></div>
@@ -340,46 +301,6 @@ require __DIR__ . '/../../../includes/header.php';
                         </tbody>
                     </table></div></div></div>
                 </div>
-            </div>
-        </div>
-
-        <!-- TAB 4: SETTLEMENT HPP MITRA -->
-        <div class="tab-pane fade <?= $activeTab === 'settlement' ? 'show active' : '' ?>" id="tab-settlement">
-            <div class="card shadow-sm border-0">
-                <div class="card-header bg-transparent fw-bold">Rekap Kewajiban HPP Mitra untuk Booking Ini</div>
-                <div class="card-body p-0"><div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0 small">
-                        <thead class="table-light"><tr><th>Mitra / Vendor</th><th class="text-end">Total HPP</th><th class="text-end">Dibayar</th><th class="text-end">Sisa</th><th class="text-end">Aksi Bayar ke Buku Kas</th></tr></thead>
-                        <tbody>
-                        <?php if (!$partnerBreakdown): ?>
-                            <tr><td colspan="5" class="text-center text-muted py-4">Tidak ada item mitra pada booking ini.</td></tr>
-                        <?php else: foreach ($partnerBreakdown as $pb):
-                            $sisa = max(0.0, round($pb['hpp_total'] - $pb['settled'], 2)); ?>
-                            <tr>
-                                <td><strong><?= e($pb['partner_name']) ?></strong><?= $pb['bank_info'] !== '' ? '<div class="text-muted">' . e($pb['bank_info']) . '</div>' : '' ?></td>
-                                <td class="text-end"><?= e(rupiah($pb['hpp_total'])) ?></td>
-                                <td class="text-end text-success"><?= e(rupiah($pb['settled'])) ?></td>
-                                <td class="text-end fw-bold <?= $sisa > 0.01 ? 'text-danger' : 'text-success' ?>"><?= e(rupiah($sisa)) ?></td>
-                                <td class="text-end">
-                                    <?php if ($canFin && $sisa > 0.01): ?>
-                                    <form method="post" class="d-inline-flex gap-1 align-items-center">
-                                        <?= csrf_field() ?>
-                                        <input type="hidden" name="act" value="settle_partner">
-                                        <input type="hidden" name="active_tab" value="settlement">
-                                        <input type="hidden" name="partner_id" value="<?= $pb['partner_id'] ?>">
-                                        <input type="hidden" name="settlement_date" value="<?= e(date('Y-m-d')) ?>">
-                                        <input type="text" inputmode="numeric" name="amount" value="<?= e(format_nominal($sisa)) ?>" class="form-control form-control-sm js-rupiah-input text-end" style="width:130px">
-                                        <button type="submit" class="btn btn-sm btn-success text-nowrap">Bayar HPP</button>
-                                    </form>
-                                    <?php elseif ($sisa <= 0.01): ?>
-                                        <span class="badge text-bg-success">Lunas</span>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        <?php endforeach; endif; ?>
-                        </tbody>
-                    </table>
-                </div></div>
             </div>
         </div>
     </div>

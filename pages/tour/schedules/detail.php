@@ -101,7 +101,7 @@ require __DIR__ . '/../../../includes/header.php';
                     <div class="fw-bold mb-2">Rekap Keuangan Batch</div>
                     <div class="d-flex justify-content-between mb-1"><span class="text-muted">Omzet Booking</span><strong><?= e(rupiah($revSum)) ?></strong></div>
                     <div class="d-flex justify-content-between mb-1"><span class="text-muted">Uang Masuk (DP/Lunas)</span><strong class="text-primary"><?= e(rupiah($paidSum)) ?></strong></div>
-                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Total HPP Mitra</span><strong class="text-danger"><?= e(rupiah($hppSum)) ?></strong></div>
+                    <div class="d-flex justify-content-between mb-1"><span class="text-muted">Total Modal (HPP)</span><strong class="text-danger"><?= e(rupiah($hppSum)) ?></strong></div>
                     <div class="d-flex justify-content-between border-top pt-1 mt-1"><span class="fw-semibold">Estimasi Profit Batch</span><strong class="text-success"><?= e(rupiah($profSum)) ?></strong></div>
                 </div>
             </div>

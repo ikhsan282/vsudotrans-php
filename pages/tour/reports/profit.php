@@ -68,9 +68,8 @@ require __DIR__ . '/../../../includes/header.php';
             <div class="small text-danger">Piutang: <?= e(rupiah((float) $sum['receivable'])) ?></div>
         </div></div></div>
         <div class="col-6 col-lg-3"><div class="card shadow-sm border-0"><div class="card-body py-2 px-3">
-            <div class="text-muted small">Total Modal Mitra (HPP)</div>
+            <div class="text-muted small">Total Modal (HPP)</div>
             <div class="fs-5 fw-bold text-danger"><?= e(rupiah((float) $sum['total_hpp'])) ?></div>
-            <div class="small text-muted">Settlement Periode: <?= e(rupiah((float) $sum['settled_period'])) ?></div>
         </div></div></div>
         <div class="col-6 col-lg-3"><div class="card shadow-sm border-0"><div class="card-body py-2 px-3">
             <div class="text-muted small">Laba Kotor Wisata</div>

@@ -233,7 +233,7 @@ require __DIR__ . '/../../../includes/header.php';
                     <div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-sm align-middle mb-0 small">
                             <thead class="table-light">
-                                <tr><th style="width:40px">Pilih</th><th>Item Fasilitas</th><th style="width:84px" class="text-center">Qty</th><th class="text-end" style="width:120px">HPP Mitra</th><th class="text-end" style="width:125px">Subtotal Jual</th></tr>
+                                <tr><th style="width:40px">Pilih</th><th>Item Fasilitas</th><th style="width:84px" class="text-center">Qty</th><th class="text-end" style="width:120px">Modal (HPP)</th><th class="text-end" style="width:125px">Subtotal Jual</th></tr>
                             </thead>
                             <tbody id="tbItemsBody"></tbody>
                         </table>
@@ -292,7 +292,7 @@ require __DIR__ . '/../../../includes/header.php';
                             <input type="text" inputmode="numeric" name="total_price_override" class="form-control form-control-sm js-rupiah-input text-end" data-allow-empty="1" placeholder="Opsional harga deal khusus">
                         </div>
                         <div class="bg-body-tertiary rounded p-2 mb-3">
-                            <div class="d-flex justify-content-between"><span class="text-muted">Estimasi Modal Mitra (HPP)</span><strong class="text-danger" id="sumHpp">Rp 0</strong></div>
+                            <div class="d-flex justify-content-between"><span class="text-muted">Estimasi Modal (HPP)</span><strong class="text-danger" id="sumHpp">Rp 0</strong></div>
                             <div class="d-flex justify-content-between"><span class="text-muted">Estimasi Profit Bersih</span><strong class="text-success" id="sumProfit">Rp 0</strong></div>
                         </div>
 
@@ -435,7 +435,7 @@ require __DIR__ . '/../../../includes/header.php';
         var badge = it.category === 'addon' ? '<span class="badge bg-warning-subtle text-warning-emphasis border ms-1">Add-on</span>' : (it.category === 'optional' ? '<span class="badge bg-info-subtle text-info-emphasis border ms-1">Optional</span>' : '');
         html += '<tr class="tb-qrow" data-iid="' + it.package_item_id + '">'
           + '<td>' + hid + '<input type="checkbox" class="form-check-input js-q-cb" name="inc_item[]" value="' + it.package_item_id + '"' + chk + dis + '></td>'
-          + '<td><strong>' + String(it.name) + '</strong>' + badge + '<div class="text-muted">' + (it.partner_name || 'Internal') + '</div></td>'
+          + '<td><strong>' + String(it.name) + '</strong>' + badge + '</td>'
           + '<td><input type="number" min="0" name="item_qty[' + it.package_item_id + ']" class="form-control form-control-sm js-q-qty text-center mx-auto" style="width:76px" value="' + it.qty + '" ' + (!it.is_included ? 'disabled' : '') + '></td>'
           + '<td class="text-end text-danger">' + fmtRp(it.subtotal_cost) + '</td>'
           + '<td class="text-end fw-semibold">' + fmtRp(it.subtotal_sell) + '</td>'

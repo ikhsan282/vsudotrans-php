@@ -40,7 +40,6 @@ $pkg      = $loaded['package'] ?? [
 ];
 $items    = $loaded['items'] ?? [];
 $tiers    = $loaded['tiers'] ?? [];
-$partners = tour_partner_options($cid);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
@@ -110,7 +109,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $iCalcs = (array) ($_POST['item_calc'] ?? []);
             $iMins = (array) ($_POST['item_min_pax'] ?? []);
             $iMaxs = (array) ($_POST['item_max_pax'] ?? []);
-            $iParts = (array) ($_POST['item_partner_id'] ?? []);
             $iCosts = (array) ($_POST['item_cost'] ?? []);
             $iSells = (array) ($_POST['item_sell'] ?? []);
             $iDefs = (array) ($_POST['item_default'] ?? []);
@@ -130,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $calc = in_array($iCalcs[$k] ?? 'per_pax', ['per_pax', 'per_group'], true) ? (string) $iCalcs[$k] : 'per_pax';
                 $minI = trim((string) ($iMins[$k] ?? '')) !== '' ? max(1, (int) $iMins[$k]) : null;
                 $maxI = trim((string) ($iMaxs[$k] ?? '')) !== '' ? max(1, (int) $iMaxs[$k]) : null;
-                $prtI = !empty($iParts[$k]) ? (int) $iParts[$k] : null;
+                $prtI = null;
                 $costV = parse_rupiah_input($iCosts[$k] ?? 0);
                 $sellV = parse_rupiah_input($iSells[$k] ?? 0);
                 $defV  = $cat === 'wajib' ? 1 : ($cat === 'exclude' ? 0 : (!empty($iDefs[$k]) ? 1 : 0));
@@ -268,7 +266,7 @@ require __DIR__ . '/../../../includes/header.php';
         <div class="card shadow-sm border-0 mb-3">
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
-                    <span class="fw-bold"><i class="bi bi-list-check me-1 text-success"></i>Komponen Biaya &amp; Modal Mitra (HPP)</span>
+                    <span class="fw-bold"><i class="bi bi-list-check me-1 text-success"></i>Komponen Biaya &amp; Modal (HPP)</span>
                     <div class="text-muted" style="font-size:.75rem">Wajib: masuk paket &bull; Optional: default aktif (bisa dilepas) &bull; Add-On: ekstra opsional &bull; Exclude: bayar di lokasi</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddItemRow"><i class="bi bi-plus-lg me-1"></i>Tambah Item Biaya</button>
@@ -283,9 +281,8 @@ require __DIR__ . '/../../../includes/header.php';
                                 <th style="width:118px;min-width:118px">Hitung</th>
                                 <th style="width:58px;min-width:58px" class="text-center">Min</th>
                                 <th style="width:58px;min-width:58px" class="text-center">Max</th>
-                                <th style="min-width:170px">Mitra / Vendor</th>
-                                <th style="width:104px;min-width:104px" class="text-end">Tarif Mitra</th>
-                                <th style="width:104px;min-width:104px" class="text-end">Tarif Jual</th>
+                                <th style="width:110px;min-width:110px" class="text-end">Modal (HPP)</th>
+                                <th style="width:110px;min-width:110px" class="text-end">Tarif Jual</th>
                                 <th style="width:46px" class="text-center" title="Default Aktif">Def</th>
                                 <th style="width:38px"></th>
                             </tr>
@@ -303,7 +300,7 @@ require __DIR__ . '/../../../includes/header.php';
                             'per_group' => 'Per Grup',
                         ];
                         if (!$items) {
-                            $items = [['name' => '', 'name_en' => '', 'category' => 'wajib', 'calc_type' => 'per_pax', 'min_pax' => 1, 'max_pax' => '', 'partner_id' => '', 'cost_price' => 0, 'sell_price' => 0, 'default_selected' => 1]];
+                            $items = [['name' => '', 'name_en' => '', 'category' => 'wajib', 'calc_type' => 'per_pax', 'min_pax' => 1, 'max_pax' => '', 'cost_price' => 0, 'sell_price' => 0, 'default_selected' => 1]];
                         }
                         foreach ($items as $idx => $it): ?>
                             <tr class="pkg-item-row">
@@ -327,14 +324,6 @@ require __DIR__ . '/../../../includes/header.php';
                                 </td>
                                 <td><input type="number" min="1" name="item_min_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-min text-center" value="<?= e((string) ($it['min_pax'] ?? '')) ?>" placeholder="1"></td>
                                 <td><input type="number" min="1" name="item_max_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-max text-center" value="<?= e((string) ($it['max_pax'] ?? '')) ?>" placeholder="∞"></td>
-                                <td>
-                                    <select name="item_partner_id[<?= $idx ?>]" class="form-select form-select-sm">
-                                        <option value="">— Internal / Umum —</option>
-                                        <?php foreach ($partners as $pr): ?>
-                                            <option value="<?= (int) $pr['id'] ?>" <?= (int) ($it['partner_id'] ?? 0) === (int) $pr['id'] ? 'selected' : '' ?>><?= e((string) $pr['name']) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </td>
                                 <td><input type="text" inputmode="numeric" name="item_cost[<?= $idx ?>]" class="form-control form-control-sm js-it-cost js-rupiah-input text-end" value="<?= e(format_nominal((float) ($it['cost_price'] ?? 0))) ?>"></td>
                                 <td><input type="text" inputmode="numeric" name="item_sell[<?= $idx ?>]" class="form-control form-control-sm js-it-sell js-rupiah-input text-end" value="<?= e(format_nominal((float) ($it['sell_price'] ?? 0))) ?>"></td>
                                 <td class="text-center">
@@ -426,13 +415,6 @@ require __DIR__ . '/../../../includes/header.php';
   var simBody   = document.querySelector('#pkgSimTbl tbody');
   var itemSeq   = itemsBody.querySelectorAll('tr').length + 10;
   var tierSeq   = tiersBody.querySelectorAll('tr').length + 10;
-  var partnerOptsHtml = '<option value="">— Internal / Umum —</option>' + <?php
-      $pOpts = '';
-      foreach ($partners as $pr) {
-          $pOpts .= '<option value="' . (int) $pr['id'] . '">' . e((string) $pr['name']) . '</option>';
-      }
-      echo json_encode($pOpts, JSON_UNESCAPED_UNICODE);
-  ?>;
 
   function fmtRp(n) {
     return 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
@@ -500,7 +482,6 @@ require __DIR__ . '/../../../includes/header.php';
       + '<td><select name="item_calc[' + k + ']" class="form-select form-select-sm js-it-calc"><option value="per_pax">Per Pax</option><option value="per_group">Per Grup</option></select></td>'
       + '<td><input type="number" min="1" name="item_min_pax[' + k + ']" class="form-control form-control-sm js-it-min text-center" placeholder="1"></td>'
       + '<td><input type="number" min="1" name="item_max_pax[' + k + ']" class="form-control form-control-sm js-it-max text-center" placeholder="∞"></td>'
-      + '<td><select name="item_partner_id[' + k + ']" class="form-select form-select-sm">' + partnerOptsHtml + '</select></td>'
       + '<td><input type="text" inputmode="numeric" name="item_cost[' + k + ']" class="form-control form-control-sm js-it-cost js-rupiah-input text-end" value="0"></td>'
       + '<td><input type="text" inputmode="numeric" name="item_sell[' + k + ']" class="form-control form-control-sm js-it-sell js-rupiah-input text-end" value="0"></td>'
       + '<td class="text-center"><input type="checkbox" name="item_default[' + k + ']" value="1" class="form-check-input js-it-def" checked></td>'
