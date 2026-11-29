@@ -109,13 +109,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $iCalcs = (array) ($_POST['item_calc'] ?? []);
             $iMins = (array) ($_POST['item_min_pax'] ?? []);
             $iMaxs = (array) ($_POST['item_max_pax'] ?? []);
+            $iSteps = (array) ($_POST['item_pax_step'] ?? []);
             $iCosts = (array) ($_POST['item_cost'] ?? []);
             $iSells = (array) ($_POST['item_sell'] ?? []);
             $iDefs = (array) ($_POST['item_default'] ?? []);
 
             $insI = $db->prepare('INSERT INTO tour_package_items
-                (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, partner_id, cost_price, sell_price, default_selected)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, pax_step, partner_id, cost_price, sell_price, default_selected)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $sortIdx = 0;
             foreach ($iNames as $k => $rawNm) {
                 $nm = trim((string) $rawNm);
@@ -128,11 +129,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $calc = in_array($iCalcs[$k] ?? 'per_pax', ['per_pax', 'per_group'], true) ? (string) $iCalcs[$k] : 'per_pax';
                 $minI = trim((string) ($iMins[$k] ?? '')) !== '' ? max(1, (int) $iMins[$k]) : null;
                 $maxI = trim((string) ($iMaxs[$k] ?? '')) !== '' ? max(1, (int) $iMaxs[$k]) : null;
+                $stepI = ($calc === 'per_group' && trim((string) ($iSteps[$k] ?? '')) !== '') ? max(1, (int) $iSteps[$k]) : null;
                 $prtI = null;
                 $costV = parse_rupiah_input($iCosts[$k] ?? 0);
                 $sellV = parse_rupiah_input($iSells[$k] ?? 0);
                 $defV  = $cat === 'wajib' ? 1 : ($cat === 'exclude' ? 0 : (!empty($iDefs[$k]) ? 1 : 0));
-                $insI->bind_param('iiissssiiiddi', $pkgId, $cid, $sortIdx, $nm, $nmEn, $cat, $calc, $minI, $maxI, $prtI, $costV, $sellV, $defV);
+                $insI->bind_param('iiissssiiiiddi', $pkgId, $cid, $sortIdx, $nm, $nmEn, $cat, $calc, $minI, $maxI, $stepI, $prtI, $costV, $sellV, $defV);
                 $insI->execute();
             }
             $insI->close();
@@ -269,7 +271,7 @@ require __DIR__ . '/../../../includes/header.php';
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <span class="fw-bold"><i class="bi bi-list-check me-1 text-success"></i>Komponen Biaya &amp; Modal (HPP)</span>
-                    <div class="text-muted" style="font-size:.75rem">Wajib: masuk paket &bull; Optional: default aktif (bisa dilepas) &bull; Add-On: ekstra opsional &bull; Exclude: bayar di lokasi</div>
+                    <div class="text-muted" style="font-size:.75rem">Wajib: masuk paket &bull; Optional: default aktif &bull; Add-On: ekstra &bull; Exclude: bayar di lokasi &bull; Kelipatan (Per Grup): tiap kelipatan X pax qty bertambah +1 (mis. 20 &rarr; 20 pax jadi 2)</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddItemRow"><i class="bi bi-plus-lg me-1"></i>Tambah Item Biaya</button>
             </div>
@@ -283,6 +285,7 @@ require __DIR__ . '/../../../includes/header.php';
                                 <th style="width:118px;min-width:118px">Hitung</th>
                                 <th style="width:58px;min-width:58px" class="text-center">Min</th>
                                 <th style="width:58px;min-width:58px" class="text-center">Max</th>
+                                <th style="width:72px;min-width:72px" class="text-center" title="Khusus Per Grup: tiap kelipatan X pax qty otomatis bertambah +1">Kelipatan</th>
                                 <th style="width:110px;min-width:110px" class="text-end">Modal (HPP)</th>
                                 <th style="width:110px;min-width:110px" class="text-end">Tarif Jual</th>
                                 <th style="width:46px" class="text-center" title="Default Aktif">Def</th>
@@ -302,7 +305,7 @@ require __DIR__ . '/../../../includes/header.php';
                             'per_group' => 'Per Grup',
                         ];
                         if (!$items) {
-                            $items = [['name' => '', 'name_en' => '', 'category' => 'wajib', 'calc_type' => 'per_pax', 'min_pax' => 1, 'max_pax' => '', 'cost_price' => 0, 'sell_price' => 0, 'default_selected' => 1]];
+                            $items = [['name' => '', 'name_en' => '', 'category' => 'wajib', 'calc_type' => 'per_pax', 'min_pax' => 1, 'max_pax' => '', 'pax_step' => '', 'cost_price' => 0, 'sell_price' => 0, 'default_selected' => 1]];
                         }
                         foreach ($items as $idx => $it): ?>
                             <tr class="pkg-item-row">
@@ -326,6 +329,7 @@ require __DIR__ . '/../../../includes/header.php';
                                 </td>
                                 <td><input type="number" min="1" name="item_min_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-min text-center" value="<?= e((string) ($it['min_pax'] ?? '')) ?>" placeholder="1"></td>
                                 <td><input type="number" min="1" name="item_max_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-max text-center" value="<?= e((string) ($it['max_pax'] ?? '')) ?>" placeholder="∞"></td>
+                                <td><input type="number" min="1" name="item_pax_step[<?= $idx ?>]" class="form-control form-control-sm js-it-step text-center" value="<?= e((string) ($it['pax_step'] ?? '')) ?>" placeholder="—"></td>
                                 <td><input type="text" inputmode="numeric" name="item_cost[<?= $idx ?>]" class="form-control form-control-sm js-it-cost js-rupiah-input text-end" value="<?= e(format_nominal((float) ($it['cost_price'] ?? 0))) ?>"></td>
                                 <td><input type="text" inputmode="numeric" name="item_sell[<?= $idx ?>]" class="form-control form-control-sm js-it-sell js-rupiah-input text-end" value="<?= e(format_nominal((float) ($it['sell_price'] ?? 0))) ?>"></td>
                                 <td class="text-center">
@@ -449,14 +453,27 @@ require __DIR__ . '/../../../includes/header.php';
       if (minP && pax < Number(minP)) return;
       if (maxP && pax > Number(maxP)) return;
       var calc = tr.querySelector('.js-it-calc').value;
-      var qty  = calc === 'per_group' ? 1 : pax;
+      var stepP = parseInt((tr.querySelector('.js-it-step') || {}).value || '', 10) || 0;
+      var qty  = calc === 'per_group' ? (stepP > 0 ? (Math.floor(pax / stepP) + 1) : 1) : pax;
       costSum += parseRp(tr.querySelector('.js-it-cost').value) * qty;
       sellSum += parseRp(tr.querySelector('.js-it-sell').value) * qty;
     });
     return { cost: costSum, sell: sellSum };
   }
 
+  function syncStepInputs() {
+    itemsBody.querySelectorAll('tr.pkg-item-row').forEach(function (tr) {
+      var stepIn = tr.querySelector('.js-it-step');
+      var calcEl = tr.querySelector('.js-it-calc');
+      if (!stepIn || !calcEl) return;
+      var isGrp = calcEl.value === 'per_group';
+      stepIn.classList.toggle('bg-body-tertiary', !isGrp);
+      stepIn.classList.toggle('text-muted', !isGrp);
+    });
+  }
+
   function renderSimulation() {
+    syncStepInputs();
     var margin      = Math.max(0, Number(document.getElementById('pkgMarginPct').value || 0));
     var step        = Math.max(1, parseRp(document.getElementById('pkgRoundStep').value) || 1000);
     var isOpen      = tripModeSel.value === 'open_trip';
@@ -503,6 +520,7 @@ require __DIR__ . '/../../../includes/header.php';
       + '<td><select name="item_calc[' + k + ']" class="form-select form-select-sm js-it-calc"><option value="per_pax">Per Pax</option><option value="per_group">Per Grup</option></select></td>'
       + '<td><input type="number" min="1" name="item_min_pax[' + k + ']" class="form-control form-control-sm js-it-min text-center" placeholder="1"></td>'
       + '<td><input type="number" min="1" name="item_max_pax[' + k + ']" class="form-control form-control-sm js-it-max text-center" placeholder="∞"></td>'
+      + '<td><input type="number" min="1" name="item_pax_step[' + k + ']" class="form-control form-control-sm js-it-step text-center" placeholder="—"></td>'
       + '<td><input type="text" inputmode="numeric" name="item_cost[' + k + ']" class="form-control form-control-sm js-it-cost js-rupiah-input text-end" value="0"></td>'
       + '<td><input type="text" inputmode="numeric" name="item_sell[' + k + ']" class="form-control form-control-sm js-it-sell js-rupiah-input text-end" value="0"></td>'
       + '<td class="text-center"><input type="checkbox" name="item_default[' + k + ']" value="1" class="form-check-input js-it-def" checked></td>'

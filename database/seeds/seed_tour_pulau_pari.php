@@ -162,6 +162,14 @@ foreach ($oldItems as $oi) {
     $migratedItems++;
 }
 
+// Pastikan paket Pulau Pari eksisting memiliki pax_step=20 untuk Guide, Sepeda Guide & Kamera Bawah Laut
+$db->query("UPDATE tour_packages SET max_pax = NULL WHERE company_id = {$companyId} AND code = 'PARI-2H1M-PRV' AND max_pax = 18");
+$db->query("UPDATE tour_package_items SET pax_step = 20
+    WHERE company_id = {$companyId}
+      AND package_id = {$pkgId}
+      AND pax_step IS NULL
+      AND (name IN ('Guide Lokal Khusus Grup', 'Sewa Sepeda Guide') OR name LIKE 'Kamera Bawah Laut%')");
+
 $loaded = tour_package_load($pkgId, $companyId);
 if (!$loaded) {
     fwrite(STDERR, "Gagal memuat paket setelah seed (package_id={$pkgId}).\n");

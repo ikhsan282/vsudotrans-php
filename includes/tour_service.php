@@ -122,7 +122,7 @@ function tour_ensure_schema(): void
 {
     static $done = false;
     $hasSess = session_status() === PHP_SESSION_ACTIVE;
-    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v2']))) {
+    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v3']))) {
         $done = true;
         return;
     }
@@ -203,6 +203,7 @@ function tour_ensure_schema(): void
               `calc_type` ENUM('per_pax','per_group') NOT NULL DEFAULT 'per_pax',
               `min_pax` INT(11) DEFAULT NULL,
               `max_pax` INT(11) DEFAULT NULL,
+              `pax_step` INT(11) DEFAULT NULL,
               `depends_on_item_id` INT(11) DEFAULT NULL,
               `partner_id` INT(11) DEFAULT NULL,
               `cost_price` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
@@ -375,6 +376,9 @@ function tour_ensure_schema(): void
     if (!tour_column_exists('tour_booking_participants', 'gender')) {
         $db->query("ALTER TABLE `tour_booking_participants` ADD COLUMN `gender` VARCHAR(1) DEFAULT NULL AFTER `age`");
     }
+    if (!tour_column_exists('tour_package_items', 'pax_step')) {
+        $db->query("ALTER TABLE `tour_package_items` ADD COLUMN `pax_step` INT(11) DEFAULT NULL AFTER `max_pax`");
+    }
 
     $pRes = $db->query("SELECT COUNT(*) FROM permissions WHERE name IN ('tour.view','tour.manage','tour.finance')");
     $pCnt = $pRes ? (int) $pRes->fetch_row()[0] : 0;
@@ -396,7 +400,7 @@ function tour_ensure_schema(): void
     finance_ensure_global_cash_categories();
 
     if ($hasSess) {
-        $_SESSION['_vst_schema_tour_v2'] = 1;
+        $_SESSION['_vst_schema_tour_v3'] = 1;
     }
     $done = true;
 }
@@ -432,6 +436,17 @@ function tour_package_load(int $packageId, int $companyId): ?array
     $stT->close();
 
     return ['package' => $pkg, 'items' => $items, 'tiers' => $tiers];
+}
+
+/** Hitung qty default item komponen; khusus per_group dengan pax_step bertambah +1 tiap kelipatan pax. */
+function tour_item_default_qty(string $calcType, int $paxCount, ?int $paxStep = null): int
+{
+    $paxCount = max(1, $paxCount);
+    if ($calcType !== 'per_group') {
+        return $paxCount;
+    }
+    $step = (int) ($paxStep ?? 0);
+    return $step > 0 ? (intdiv($paxCount, $step) + 1) : 1;
 }
 
 /** Helper pembulatan ke atas sesuai kelipatan (default Rp 1.000). */
@@ -568,6 +583,9 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
             continue;
         }
         $calcType = (string) ($it['calc_type'] ?? 'per_pax');
+        $paxStep  = (isset($it['pax_step']) && $it['pax_step'] !== '' && $it['pax_step'] !== null && (int) $it['pax_step'] > 0)
+            ? (int) $it['pax_step']
+            : null;
         $unitCost = round((float) ($it['cost_price'] ?? 0), 2);
         $unitSell = round((float) ($it['sell_price'] ?? 0), 2);
         $isInRng  = $rangeById[$itemId] ?? true;
@@ -575,7 +593,8 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
         $defActive = !empty($defaultActiveById[$itemId]);
         $actActive = !empty($actualActiveById[$itemId]);
 
-        $defQty = $defActive ? ($calcType === 'per_group' ? 1 : $paxCount) : 0;
+        $autoQty = tour_item_default_qty($calcType, $paxCount, $paxStep);
+        $defQty  = $defActive ? $autoQty : 0;
         if (!$actActive) {
             $actQty = 0;
         } elseif (isset($customQtyMap[$itemId])) {
@@ -584,7 +603,7 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
                 $actActive = false;
             }
         } else {
-            $actQty = ($calcType === 'per_group') ? 1 : $paxCount;
+            $actQty = $autoQty;
         }
 
         if ($actActive !== $defActive || $actQty !== $defQty) {
@@ -607,6 +626,7 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
             'name_en'            => (string) ($it['name_en'] ?? ''),
             'category'           => $cat,
             'calc_type'          => $calcType,
+            'pax_step'           => $paxStep,
             'in_pax_range'       => $isInRng,
             'depends_on_item_id' => !empty($it['depends_on_item_id']) ? (int) $it['depends_on_item_id'] : null,
             'default_selected'   => $defActive,
@@ -855,7 +875,7 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
          itinerary, terms, notes, is_active, created_user)
         VALUES (?, ?, 'Private Trip Pulau Pari 2H1M', 'Private Trip Pari Island', 'private', 'partner_only',
                 'Pulau Pari, Kepulauan Seribu', 'Pelabuhan Kali Adem, Muara Angke',
-                2, 1, 10.00, 1000, 0, 2, 18, ?, ?, 'Paket contoh sesuai rincian modal mitra & price list resmi Pulau Pari', 1, ?)");
+                2, 1, 10.00, 1000, 0, 2, NULL, ?, ?, 'Paket contoh sesuai rincian modal mitra & price list resmi Pulau Pari', 1, ?)");
     $insPkg->bind_param('issss', $companyId, $code, $itinerary, $terms, $user);
     $insPkg->execute();
     $pkgId = (int) $db->insert_id;
@@ -876,23 +896,24 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
         ['sort' => 11, 'name' => 'Tiket Pantai Rengge',                    'name_en' => 'Rengge Beach Entrance',                            'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2500,   'sell' => 2500,   'def' => 0],
         ['sort' => 12, 'name' => 'Penginapan / Homestay AC (2–12 org)',    'name_en' => 'AC Homestay / Accommodation',                      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 500000, 'sell' => 500000, 'def' => 1],
         ['sort' => 13, 'name' => 'Penginapan / Homestay Besar (13+ org)',  'name_en' => 'Large AC Homestay / Accommodation (13+ pax)',      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => null,  'cost' => 750000, 'sell' => 750000, 'def' => 1],
-        ['sort' => 14, 'name' => 'Guide Lokal Khusus Grup',                'name_en' => 'Dedicated Local Tour Guide',                       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'dep' => null,  'cost' => 250000, 'sell' => 250000, 'def' => 1],
-        ['sort' => 15, 'name' => 'Sewa Sepeda Guide',                      'name_en' => 'Guide Bicycle Rental',                             'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'dep' => null,  'cost' => 20000,  'sell' => 20000,  'def' => 1],
+        ['sort' => 14, 'name' => 'Guide Lokal Khusus Grup',                'name_en' => 'Dedicated Local Tour Guide',                       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'step' => 20,   'dep' => null,  'cost' => 250000, 'sell' => 250000, 'def' => 1],
+        ['sort' => 15, 'name' => 'Sewa Sepeda Guide',                      'name_en' => 'Guide Bicycle Rental',                             'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'step' => 20,   'dep' => null,  'cost' => 20000,  'sell' => 20000,  'def' => 1],
         ['sort' => 16, 'name' => 'Kapal Snorkeling (2–12 org)',            'name_en' => 'Private Snorkeling Boat (2–12 pax)',               'cat' => 'optional', 'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 350000, 'sell' => 350000, 'def' => 1, 'ref' => 'boat_small'],
         ['sort' => 17, 'name' => 'Kapal Snorkeling Besar (13–20 org)',     'name_en' => 'Private Snorkeling Boat (13–20 pax)',              'cat' => 'optional', 'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => null,  'cost' => 450000, 'sell' => 450000, 'def' => 1, 'ref' => 'boat_large'],
-        ['sort' => 18, 'name' => 'Kamera Bawah Laut (Underwater)',         'name_en' => 'Underwater Documentation (Underwater Camera)',       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => 'boat_small', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
-        ['sort' => 19, 'name' => 'Kamera Bawah Laut (Grup 13+ org)',       'name_en' => 'Underwater Documentation (13+ pax)',               'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => 'boat_large', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
+        ['sort' => 18, 'name' => 'Kamera Bawah Laut (Underwater)',         'name_en' => 'Underwater Documentation (Underwater Camera)',       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'step' => 20,   'dep' => 'boat_small', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
+        ['sort' => 19, 'name' => 'Kamera Bawah Laut (Grup 13+ org)',       'name_en' => 'Underwater Documentation (13+ pax)',               'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'step' => 20,   'dep' => 'boat_large', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
     ];
 
     $insIt = $db->prepare('INSERT INTO tour_package_items
-        (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, depends_on_item_id, partner_id, cost_price, sell_price, default_selected)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)');
+        (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, pax_step, depends_on_item_id, partner_id, cost_price, sell_price, default_selected)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)');
     $boatSmallId = 0;
     $boatLargeId = 0;
     $depUpdates  = [];
     foreach ($rawItems as $ri) {
+        $stepVal = isset($ri['step']) ? (int) $ri['step'] : null;
         $insIt->bind_param(
-            'iiissssiiiddi',
+            'iiissssiiiiddi',
             $pkgId,
             $companyId,
             $ri['sort'],
@@ -902,6 +923,7 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
             $ri['calc'],
             $ri['min'],
             $ri['max'],
+            $stepVal,
             $partnerId,
             $ri['cost'],
             $ri['sell'],

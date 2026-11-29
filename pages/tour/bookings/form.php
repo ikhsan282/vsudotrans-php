@@ -433,9 +433,10 @@ require __DIR__ . '/../../../includes/header.php';
         var chk = it.is_included ? ' checked' : '';
         var hid = (it.category === 'wajib' && it.is_included) ? '<input type="hidden" name="inc_item[]" value="' + it.package_item_id + '">' : '';
         var badge = it.category === 'addon' ? '<span class="badge bg-warning-subtle text-warning-emphasis border ms-1">Add-on</span>' : (it.category === 'optional' ? '<span class="badge bg-info-subtle text-info-emphasis border ms-1">Optional</span>' : '');
+        var stepBadge = (it.pax_step && Number(it.pax_step) > 0) ? '<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">Kelipatan ' + Number(it.pax_step) + ' pax</span>' : '';
         html += '<tr class="tb-qrow" data-iid="' + it.package_item_id + '">'
           + '<td>' + hid + '<input type="checkbox" class="form-check-input js-q-cb" name="inc_item[]" value="' + it.package_item_id + '"' + chk + dis + '></td>'
-          + '<td><strong>' + String(it.name) + '</strong>' + badge + '</td>'
+          + '<td><strong>' + String(it.name) + '</strong>' + badge + stepBadge + '</td>'
           + '<td><input type="number" min="0" name="item_qty[' + it.package_item_id + ']" class="form-control form-control-sm js-q-qty text-center mx-auto" style="width:76px" value="' + it.qty + '" ' + (!it.is_included ? 'disabled' : '') + '></td>'
           + '<td class="text-end text-danger">' + fmtRp(it.subtotal_cost) + '</td>'
           + '<td class="text-end fw-semibold">' + fmtRp(it.subtotal_sell) + '</td>'
