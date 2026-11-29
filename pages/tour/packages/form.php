@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         min_pax=?, max_pax=?, itinerary=?, terms=?, notes=?, is_active=?, modified_user=?, modified_date=NOW()
                     WHERE id=? AND company_id=?');
                 $st->bind_param(
-                    'sssssssiiddiiisssisi',
+                    'sssssssiididiisssisii',
                     $code, $name, $nameEn, $tripMode, $transMode, $dest, $meet,
                     $days, $nights, $marginPct, $roundStep, $openPrice,
                     $minPax, $maxPax, $itin, $terms, $notes, $isAct, $user, $id, $cid
@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      min_pax, max_pax, itinerary, terms, notes, is_active, created_user)
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 $st->bind_param(
-                    'isssssssiiddiiisssis',
+                    'isssssssiididiisssis',
                     $cid, $code, $name, $nameEn, $tripMode, $transMode, $dest, $meet,
                     $days, $nights, $marginPct, $roundStep, $openPrice,
                     $minPax, $maxPax, $itin, $terms, $notes, $isAct, $user

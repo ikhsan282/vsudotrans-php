@@ -457,9 +457,12 @@ require __DIR__ . '/../../../includes/header.php';
   var isEdit    = <?= json_encode($isEdit) ?>;
   var paidSoFar = <?= json_encode((float) $formVal['paid_so_far']) ?>;
   var initItemSel = <?= json_encode($initItemSelection) ?>;
+  var customQtyState = (initItemSel && initItemSel.custom_qty) ? Object.assign({}, initItemSel.custom_qty) : {};
   var userTouchedItems = isEdit && !!initItemSel;
   var applyScheduleFields = !isEdit;
   var lastQuote = null;
+  var quoteReqSeq = 0;
+  var qtyDebounceTimer = null;
 
   function fmtRp(n) {
     return 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
@@ -506,6 +509,7 @@ require __DIR__ . '/../../../includes/header.php';
   }
 
   function refreshQuote() {
+    var mySeq = ++quoteReqSeq;
     var discVal = parseRp(discInp.value);
     var payload = {
       package_id: Number(pkgSel.value || 0),
@@ -516,22 +520,16 @@ require __DIR__ . '/../../../includes/header.php';
     if (userTouchedItems) {
       if (initItemSel && itemsBody.querySelectorAll('tr.tb-qrow').length === 0) {
         payload.included_item_ids = initItemSel.included_item_ids || [];
-        payload.custom_qty = initItemSel.custom_qty || {};
       } else {
         var incIds = [];
-        var cQty = {};
         itemsBody.querySelectorAll('tr.tb-qrow').forEach(function (tr) {
           var iid = Number(tr.getAttribute('data-iid'));
           var cb  = tr.querySelector('.js-q-cb');
-          var qIn = tr.querySelector('.js-q-qty');
           if (cb && cb.checked) incIds.push(iid);
-          if (qIn && qIn.getAttribute('data-edited') === '1') {
-            cQty[iid] = Math.max(0, Number(qIn.value || 0));
-          }
         });
         payload.included_item_ids = incIds;
-        payload.custom_qty = cQty;
       }
+      payload.custom_qty = Object.assign({}, customQtyState);
     }
 
     fetch(apiUrl, {
@@ -539,7 +537,7 @@ require __DIR__ . '/../../../includes/header.php';
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }).then(function (r) { return r.json(); }).then(function (d) {
-      if (!d.ok) return;
+      if (!d.ok || mySeq !== quoteReqSeq) return;
       var pkg = d.package || {};
       var q   = d.quote || {};
       lastQuote = q;
@@ -569,37 +567,140 @@ require __DIR__ . '/../../../includes/header.php';
 
       applySummaryDisplay();
 
-      var initCustomMap = (initItemSel && initItemSel.custom_qty) ? initItemSel.custom_qty : {};
-      var html = '';
-      (q.items_resolved || []).forEach(function (it) {
-        if (!it.in_pax_range) return;
-        var dis = it.category === 'wajib' ? ' disabled' : '';
-        var chk = it.is_included ? ' checked' : '';
-        var hid = (it.category === 'wajib' && it.is_included) ? '<input type="hidden" name="inc_item[]" value="' + it.package_item_id + '">' : '';
-        var badge = it.category === 'addon' ? '<span class="badge bg-warning-subtle text-warning-emphasis border ms-1">Add-on</span>' : (it.category === 'optional' ? '<span class="badge bg-info-subtle text-info-emphasis border ms-1">Optional</span>' : '');
-        var stepBadge = (it.pax_step && Number(it.pax_step) > 0) ? '<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">Kelipatan ' + Number(it.pax_step) + ' pax</span>' : '';
-        var wasEdited = userTouchedItems && (Object.prototype.hasOwnProperty.call(initCustomMap, it.package_item_id) || Object.prototype.hasOwnProperty.call(initCustomMap, String(it.package_item_id)));
-        html += '<tr class="tb-qrow" data-iid="' + it.package_item_id + '">'
-          + '<td>' + hid + '<input type="checkbox" class="form-check-input js-q-cb" name="inc_item[]" value="' + it.package_item_id + '"' + chk + dis + '></td>'
-          + '<td><strong>' + String(it.name) + '</strong>' + badge + stepBadge + '</td>'
-          + '<td><input type="number" min="0" name="item_qty[' + it.package_item_id + ']" class="form-control form-control-sm js-q-qty text-center mx-auto" style="width:76px" value="' + it.qty + '" ' + (wasEdited ? 'data-edited="1" ' : '') + (!it.is_included ? 'disabled' : '') + '></td>'
-          + '<td class="text-end text-danger">' + fmtRp(it.subtotal_cost) + '</td>'
-          + '<td class="text-end fw-semibold">' + fmtRp(it.subtotal_sell) + '</td>'
-          + '</tr>';
+      var visibleItems = (q.items_resolved || []).filter(function (it) { return !!it.in_pax_range; });
+      var existingRows = Array.from(itemsBody.querySelectorAll('tr.tb-qrow'));
+      var sameStructure = existingRows.length === visibleItems.length && existingRows.every(function (tr, idx) {
+        return Number(tr.getAttribute('data-iid')) === Number(visibleItems[idx].package_item_id);
       });
-      itemsBody.innerHTML = html;
+
+      if (sameStructure) {
+        visibleItems.forEach(function (it, idx) {
+          var tr    = existingRows[idx];
+          var cb    = tr.querySelector('.js-q-cb');
+          var qIn   = tr.querySelector('.js-q-qty');
+          var hidEl = tr.querySelector('.js-q-hid');
+          var canUncheck = it.category !== 'wajib';
+          if (cb) {
+            cb.checked  = !!it.is_included;
+            cb.disabled = !canUncheck;
+          }
+          if (it.category === 'wajib' && it.is_included) {
+            if (!hidEl) {
+              hidEl = document.createElement('input');
+              hidEl.type = 'hidden';
+              hidEl.name = 'inc_item[]';
+              hidEl.className = 'js-q-hid';
+              hidEl.value = String(it.package_item_id);
+              cb.parentNode.insertBefore(hidEl, cb);
+            } else {
+              hidEl.value = String(it.package_item_id);
+            }
+          } else if (hidEl) {
+            hidEl.remove();
+          }
+          if (qIn) {
+            qIn.disabled = !it.is_included && canUncheck;
+            if (document.activeElement !== qIn) {
+              qIn.value = String(it.qty);
+            }
+          }
+          var costCell = tr.querySelector('.js-q-cost-cell');
+          var sellCell = tr.querySelector('.js-q-sell-cell');
+          if (costCell) costCell.textContent = fmtRp(it.subtotal_cost);
+          if (sellCell) sellCell.textContent = fmtRp(it.subtotal_sell);
+        });
+      } else {
+        var html = '';
+        visibleItems.forEach(function (it) {
+          var isWajib = it.category === 'wajib';
+          var dis = isWajib ? ' disabled' : '';
+          var chk = it.is_included ? ' checked' : '';
+          var hid = (isWajib && it.is_included) ? '<input type="hidden" name="inc_item[]" class="js-q-hid" value="' + it.package_item_id + '">' : '';
+          var badge = it.category === 'addon' ? '<span class="badge bg-warning-subtle text-warning-emphasis border ms-1">Add-on</span>' : (it.category === 'optional' ? '<span class="badge bg-info-subtle text-info-emphasis border ms-1">Optional</span>' : '');
+          var stepBadge = (it.pax_step && Number(it.pax_step) > 0) ? '<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">Kelipatan ' + Number(it.pax_step) + ' pax</span>' : '';
+          var minQty = isWajib ? 1 : 0;
+          var qtyDis = (!it.is_included && !isWajib) ? ' disabled' : '';
+          html += '<tr class="tb-qrow" data-iid="' + it.package_item_id + '" data-cat="' + String(it.category || '') + '">'
+            + '<td>' + hid + '<input type="checkbox" class="form-check-input js-q-cb" name="inc_item[]" value="' + it.package_item_id + '"' + chk + dis + '></td>'
+            + '<td><strong>' + String(it.name) + '</strong>' + badge + stepBadge + '</td>'
+            + '<td><input type="number" min="' + minQty + '" name="item_qty[' + it.package_item_id + ']" class="form-control form-control-sm js-q-qty text-center mx-auto" style="width:76px" value="' + it.qty + '"' + qtyDis + '></td>'
+            + '<td class="text-end text-danger js-q-cost-cell">' + fmtRp(it.subtotal_cost) + '</td>'
+            + '<td class="text-end fw-semibold js-q-sell-cell">' + fmtRp(it.subtotal_sell) + '</td>'
+            + '</tr>';
+        });
+        itemsBody.innerHTML = html;
+      }
       initItemSel = null;
     });
   }
 
-  pkgSel.addEventListener('change', function () { userTouchedItems = false; initItemSel = null; applyScheduleFields = true; document.getElementById('tbMeetPt').value = ''; refreshQuote(); });
+  pkgSel.addEventListener('change', function () {
+    userTouchedItems = false;
+    initItemSel = null;
+    customQtyState = {};
+    applyScheduleFields = true;
+    document.getElementById('tbMeetPt').value = '';
+    refreshQuote();
+  });
   schedSel.addEventListener('change', function () { applyScheduleFields = true; refreshQuote(); });
-  paxInp.addEventListener('input', function () { userTouchedItems = false; initItemSel = null; refreshQuote(); });
+  paxInp.addEventListener('input', function () {
+    userTouchedItems = false;
+    initItemSel = null;
+    customQtyState = {};
+    refreshQuote();
+  });
   discInp.addEventListener('input', refreshQuote);
   if (ovInp) ovInp.addEventListener('input', applySummaryDisplay);
+
+  function handleQtyChange(qIn, immediate) {
+    var tr = qIn.closest('tr.tb-qrow');
+    if (!tr) return;
+    var iid = String(tr.getAttribute('data-iid') || '');
+    var isWajib = tr.getAttribute('data-cat') === 'wajib';
+    var raw = String(qIn.value || '').trim();
+    if (raw === '' && !immediate) return;
+    var parsed = parseInt(raw, 10);
+    if (Number.isNaN(parsed)) parsed = isWajib ? 1 : 0;
+    var val = Math.max(isWajib ? 1 : 0, parsed);
+    if (immediate) qIn.value = String(val);
+
+    var cb = tr.querySelector('.js-q-cb');
+    if (!isWajib && val === 0) {
+      if (cb) cb.checked = false;
+      delete customQtyState[iid];
+    } else {
+      if (cb && !cb.checked && !cb.disabled) cb.checked = true;
+      customQtyState[iid] = val;
+    }
+    userTouchedItems = true;
+    clearTimeout(qtyDebounceTimer);
+    if (immediate) {
+      refreshQuote();
+    } else {
+      qtyDebounceTimer = setTimeout(refreshQuote, 180);
+    }
+  }
+
+  itemsBody.addEventListener('input', function (e) {
+    if (e.target.classList.contains('js-q-qty')) {
+      handleQtyChange(e.target, false);
+    }
+  });
   itemsBody.addEventListener('change', function (e) {
-    if (e.target.classList.contains('js-q-cb')) { userTouchedItems = true; refreshQuote(); }
-    if (e.target.classList.contains('js-q-qty')) { e.target.setAttribute('data-edited', '1'); userTouchedItems = true; refreshQuote(); }
+    if (e.target.classList.contains('js-q-cb')) {
+      var tr = e.target.closest('tr.tb-qrow');
+      if (tr) {
+        var iid = String(tr.getAttribute('data-iid') || '');
+        if (!e.target.checked || Number(customQtyState[iid]) === 0) {
+          delete customQtyState[iid];
+        }
+      }
+      userTouchedItems = true;
+      clearTimeout(qtyDebounceTimer);
+      refreshQuote();
+    } else if (e.target.classList.contains('js-q-qty')) {
+      handleQtyChange(e.target, true);
+    }
   });
 
   var paxSel = document.getElementById('tbPaxSel');
