@@ -17,15 +17,20 @@ $aiFirstName = explode(' ', $aiUserName)[0] ?: 'Rekan';
 $aiActiveKey = (string) ($active ?? 'dashboard');
 $aiPageTitle = (string) ($title ?? 'Dashboard');
 
-$aiCanTravel   = can('travel.view');
-$aiCanRental   = can('rental.view');
-$aiCanBookings = $aiCanTravel || $aiCanRental;
-$aiCanFinance  = can('finance.view');
-$aiCanInvoices = can('invoices.view') || $aiCanFinance;
-$aiCanVehicles = can('vehicles.view');
+$aiCanTravel    = can('travel.view');
+$aiCanRental    = can('rental.view');
+$aiCanBookings  = $aiCanTravel || $aiCanRental;
+$aiCanFinance   = can('finance.view');
+$aiCanInvoices  = can('invoices.view') || $aiCanFinance;
+$aiCanVehicles  = can('vehicles.view');
 $aiCanEmployees = can('employees.view');
-$aiCanDispatch = can('dispatch.view');
-$aiCanReports  = can('reports.view');
+$aiCanDispatch  = can('dispatch.view');
+$aiCanReports   = can('reports.view');
+$aiCanCompanies = can('companies.view');
+$aiCanBranches  = can('branches.view');
+$aiCanWa        = can('wa.view');
+$aiCanUsers     = can('users.view');
+$aiCanRoles     = can('roles.manage');
 
 // Deteksi halaman detail yang sedang dibuka (page-aware context)
 $aiScript     = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
@@ -40,6 +45,10 @@ if ($aiDetailId > 0) {
         $aiPageEntity = 'vehicle:' . $aiDetailId;
     } elseif (str_ends_with($aiScript, '/pages/employees/detail.php') && $aiCanEmployees) {
         $aiPageEntity = 'employee:' . $aiDetailId;
+    } elseif (str_ends_with($aiScript, '/pages/companies/detail.php') && $aiCanCompanies) {
+        $aiPageEntity = 'company:' . $aiDetailId;
+    } elseif (str_ends_with($aiScript, '/pages/transport/passengers/detail.php') && $aiCanBookings) {
+        $aiPageEntity = 'passenger:' . $aiDetailId;
     }
 }
 
@@ -52,15 +61,30 @@ if (str_starts_with($aiPageEntity, 'travel:') || str_starts_with($aiPageEntity, 
     $aiChips[] = 'Cek legalitas STNK, KIR & status unit ini';
 } elseif (str_starts_with($aiPageEntity, 'employee:')) {
     $aiChips[] = 'Cek detail & jatuh tempo SIM karyawan ini';
+} elseif (str_starts_with($aiPageEntity, 'company:')) {
+    $aiChips[] = 'Ringkasan profil & cabang perusahaan ini';
+} elseif (str_starts_with($aiPageEntity, 'passenger:')) {
+    $aiChips[] = 'Riwayat booking pelanggan ini';
 }
 
-if ($aiActiveKey === 'finance' && ($aiCanFinance || $aiCanInvoices)) {
+if (in_array($aiActiveKey, ['finance', 'incomes', 'expenses'], true) && ($aiCanFinance || $aiCanInvoices)) {
     if ($aiCanFinance) {
-        $aiChips[] = 'Ringkasan kas & omzet hari ini';
+        $aiChips[] = 'Pemasukan, pengeluaran & tutup buku bulan ini';
     }
     if ($aiCanInvoices) {
         $aiChips[] = 'Cek invoice yang belum lunas';
     }
+} elseif (str_starts_with($aiActiveKey, 'wa') && $aiCanWa) {
+    $aiChips[] = 'Status perangkat WA & chat hari ini';
+    $aiChips[] = 'Ringkasan SLA CS hari ini';
+} elseif (in_array($aiActiveKey, ['companies', 'branches', 'groups'], true) && ($aiCanCompanies || $aiCanBranches)) {
+    $aiChips[] = 'Daftar seluruh perusahaan & cabang aktif';
+} elseif (in_array($aiActiveKey, ['users', 'roles', 'audit'], true) && ($aiCanUsers || $aiCanRoles)) {
+    $aiChips[] = 'Daftar role & pengguna aktif di sistem';
+} elseif ($aiActiveKey === 'rutes' && $aiCanTravel) {
+    $aiChips[] = 'Cek tarif rute travel aktif';
+} elseif ($aiActiveKey === 'passengers' && $aiCanBookings) {
+    $aiChips[] = 'Daftar booking terbaru hari ini';
 } elseif ($aiActiveKey === 'travel' && $aiCanTravel) {
     $aiChips[] = 'Jadwal travel terdekat hari ini';
     $aiChips[] = 'Cek tarif rute travel aktif';
@@ -69,7 +93,7 @@ if ($aiActiveKey === 'finance' && ($aiCanFinance || $aiCanInvoices)) {
     $aiChips[] = 'Unit apa yang kosong besok?';
 } elseif ($aiActiveKey === 'reports' && ($aiCanReports || $aiCanFinance)) {
     $aiChips[] = 'Bandingkan omzet & booking bulan ini vs bulan lalu';
-    $aiChips[] = 'Rute, armada & driver paling laris bulan ini';
+    $aiChips[] = 'Hak komisi sopir belum dibayar bulan ini';
 } elseif (in_array($aiActiveKey, ['vehicles', 'employees', 'dispatch'], true)) {
     if ($aiCanVehicles) {
         $aiChips[] = 'Unit apa yang kosong besok?';
@@ -204,7 +228,7 @@ $aiChipItems = array_map(static function (string $text) use ($chipIconFor): arra
                       class="vst-ai-input"
                       rows="1"
                       maxlength="1000"
-                      placeholder="Tanya ringkasan, TRV/RNT/INV, atau nopol..."
+                      placeholder="Tanya tarif rute, jadwal, kas, WA, atau kode TRV/INV..."
                       aria-label="Tulis pertanyaan ke asisten AI"></textarea>
             <button type="submit" id="vstAiSendBtn" class="vst-ai-send-btn" title="Kirim pertanyaan" aria-label="Kirim" disabled>
                 <i class="bi bi-arrow-up" aria-hidden="true"></i>
@@ -502,7 +526,7 @@ $aiChipItems = array_map(static function (string $text) use ($chipIconFor): arra
             +   '<div class="vst-ai-welcome-chips">' + chipsHtml + '</div>'
             +   '<div class="vst-ai-welcome-hint">'
             +     '<i class="bi bi-info-circle me-1" aria-hidden="true"></i>'
-            +     'Bisa langsung cari kode <code>TRV-...</code>, <code>RNT-...</code>, <code>INV/...</code>, nama/HP pelanggan, atau nopol armada.'
+            +     'Cek tarif rute, jadwal besok, kas/komisi, status WA, kode <code>TRV/RNT/INV</code>, pelanggan, atau nopol.'
             +   '</div>'
             + '</div>';
     }

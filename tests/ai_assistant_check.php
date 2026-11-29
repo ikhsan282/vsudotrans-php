@@ -110,7 +110,11 @@ $prevSessRole = $_SESSION['role_name'] ?? null;
 $prevSessCid  = $_SESSION['company_id'] ?? null;
 $_SESSION['role_name'] = 'Super Admin';
 $_SESSION['company_id'] = 1;
-$anPerm = ['travel' => true, 'rental' => true, 'reports' => true, 'finance' => true];
+$anPerm = [
+    'travel' => true, 'rental' => true, 'reports' => true, 'finance' => true,
+    'employees' => true, 'companies' => true, 'branches' => true, 'wa' => true,
+    'users' => true, 'roles' => true,
+];
 $anUnit = ai_lookup_analytics('Bandingkan omzet dan rute terlaris bulan ini vs bulan lalu', $anPerm);
 ai_check(
     is_array($anUnit)
@@ -119,6 +123,65 @@ ai_check(
 );
 $anDeny = ai_lookup_analytics('Bandingkan omzet bulan ini vs bulan lalu', ['travel' => true, 'rental' => true, 'reports' => false, 'finance' => false]);
 ai_check($anDeny === null, 'ai_lookup_analytics() returns null when user lacks reports.view and finance.view');
+
+// New unit checks: target date parsing ("kemarin", Indonesian month names), passenger stopword guard, route city matching, & on-demand RBAC context slices
+ai_check(ai_extract_target_date('Jadwal kemarin') === date('Y-m-d', strtotime('-1 day')), 'ai_extract_target_date() parses "kemarin"');
+ai_check(ai_extract_target_date('Jadwal 25 November 2026') === '2026-11-25', 'ai_extract_target_date() parses Indonesian month names');
+ai_check(ai_lookup_passengers('Siapa saja penumpang yang booking travel terbaru?', $anPerm) === [], 'ai_lookup_passengers() does not treat generic booking phrases as passenger names');
+
+$routeTb = ai_lookup_routes('Berapa harga travel Tangerang ke Bandung?', $anPerm);
+$foundTb = false;
+foreach ($routeTb as $rItem) {
+    $fromStr = strtolower((string) ($rItem['origin'] ?? ''));
+    $toStr   = strtolower((string) ($rItem['dest'] ?? ''));
+    if (str_contains($fromStr, 'tangerang') && str_contains($toStr, 'bandung') && (int) ($rItem['price'] ?? 0) === 250000) {
+        $foundTb = true;
+        break;
+    }
+}
+ai_check($foundTb, 'ai_lookup_routes() finds Kota Tangerang -> Kota Bandung (Rp 250.000) despite >30 active routes');
+
+$ctxFull = ai_build_erp_context(
+    'Daftar perusahaan cabang armada mobil karyawan sopir komisi bulan ini saldo buku kas periode tutup buku whatsapp sesi role user jadwal besok booking terbaru',
+    '',
+    'dashboard'
+);
+ai_check(
+    isset(
+        $ctxFull['organizations'],
+        $ctxFull['vehicles_catalog'],
+        $ctxFull['employees_catalog'],
+        $ctxFull['schedule_on_date'],
+        $ctxFull['recent_bookings'],
+        $ctxFull['finance_detail']['period_locks'],
+        $ctxFull['driver_commissions'],
+        $ctxFull['wa_omni'],
+        $ctxFull['access_summary']
+    ),
+    'ai_build_erp_context() attaches all RBAC-permitted on-demand context slices'
+);
+
+$prevSessPerms = $_SESSION['permissions'] ?? null;
+$_SESSION['role_name'] = 'CS / Admin Booking';
+$_SESSION['permissions'] = ['dashboard.view', 'travel.view', 'travel.manage', 'rental.view', 'rental.manage'];
+$ctxCs = ai_build_erp_context(
+    'Tampilkan saldo buku kas, hak komisi sopir, whatsapp sesi, dan daftar role user',
+    '',
+    'dashboard'
+);
+ai_check(
+    ($ctxCs['finance_detail'] ?? null) === null
+    && ($ctxCs['driver_commissions'] ?? null) === null
+    && ($ctxCs['wa_omni'] ?? null) === null
+    && ($ctxCs['access_summary'] ?? null) === null,
+    'ai_build_erp_context() omits restricted finance_detail, driver_commissions, wa_omni, and access_summary for CS role'
+);
+if ($prevSessPerms === null) {
+    unset($_SESSION['permissions']);
+} else {
+    $_SESSION['permissions'] = $prevSessPerms;
+}
+
 if ($prevSessRole === null) {
     unset($_SESSION['role_name']);
 } else {
@@ -525,12 +588,12 @@ PHP
         'Failover to DeepSeek succeeds for non-stream chat, SSE streaming, and JSON mode when 9router returns 502'
     );
 
-    // 7. RBAC enforcement untuk Viewer (role_id = 5)
-    $vUser  = 'zzzaivwr_' . random_int(1000, 9999);
-    $vPass  = 'ViewerPass123!';
+    // 7. RBAC enforcement untuk CS / Admin Booking (role_id = 4)
+    $vUser  = 'zzzaics_' . random_int(1000, 9999);
+    $vPass  = 'CsBookingPass123!';
     $vHash  = password_hash($vPass, PASSWORD_BCRYPT);
     $vEmail = $vUser . '@example.test';
-    $stV = $db->prepare("INSERT INTO users (username, email, password, full_name, role_id, company_id, is_active, created_date, updated_date) VALUES (?, ?, ?, 'ZZZ AI Viewer', 5, 1, 1, NOW(), NOW())");
+    $stV = $db->prepare("INSERT INTO users (username, email, password, full_name, role_id, company_id, is_active, created_date, updated_date) VALUES (?, ?, ?, 'ZZZ AI CS Booking', 4, 1, 1, NOW(), NOW())");
     $stV->bind_param('sss', $vUser, $vEmail, $vHash);
     $stV->execute();
     $tempViewerId = (int) $db->insert_id;
@@ -547,13 +610,13 @@ PHP
         @unlink($vBodyF);
         $vLoggedIn = ($vCode === '302');
     }
-    ai_check($vLoggedIn, 'HTTP Viewer (role 5) login succeeded');
+    ai_check($vLoggedIn, 'HTTP CS / Admin Booking (role 4) login succeeded');
 
     $vDash = (string) shell_exec('curl.exe -s -b ' . escapeshellarg($viewerJar) . ' ' . escapeshellarg($base . '/pages/dashboard/index.php'));
     ai_check(
         !str_contains($vDash, 'Ringkasan kas &amp; omzet hari ini') && !str_contains($vDash, 'Ringkasan kas & omzet hari ini')
         && str_contains($vDash, 'Ringkasan operasional hari ini'),
-        'Viewer widget hides finance cash chip while showing permitted operational prompt chip'
+        'CS widget hides finance cash chip while showing permitted operational prompt chip'
     );
 
     preg_match('/<form[^>]*id="vstAiForm"[\s\S]*?name="csrf_token"\s+value="([^"]+)"/', $vDash, $vCsrfM);
@@ -561,7 +624,7 @@ PHP
     if ($vCsrf !== '') {
         $vRes = $httpPostApi($viewerJar, [
             'csrf_token'  => $vCsrf,
-            'message'     => 'Tampilkan saldo buku kas dan buat booking baru',
+            'message'     => 'Tampilkan saldo buku kas, hak komisi sopir, daftar role, dan user aktif',
             'page_active' => 'dashboard',
             'page_title'  => 'Dashboard',
         ]);
@@ -573,11 +636,13 @@ PHP
             && ($vJson['ok'] ?? false) === true
             && !str_contains($vReply, 'Saldo Buku Kas berjalan')
             && !str_contains($vUrls, 'pages/finance/')
-            && !str_contains($vUrls, 'bookings/form.php'),
-            'Viewer POST never exposes cash balance or finance/.manage booking form action URLs'
+            && !str_contains($vUrls, 'pages/wa/sessions.php')
+            && !str_contains($vUrls, 'pages/roles/')
+            && !str_contains($vUrls, 'pages/users/'),
+            'CS POST never exposes cash balance or restricted finance/WA/roles/users URLs'
         );
     } else {
-        ai_check(false, 'Extracted CSRF token from #vstAiForm for Viewer');
+        ai_check(false, 'Extracted CSRF token from #vstAiForm for CS / Admin Booking');
     }
 } finally {
     if ($testAuditMinId > 0) {

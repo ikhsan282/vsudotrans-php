@@ -127,6 +127,8 @@ function _ai_post_chat_completions(array $body, int $timeout = 90, int $connectT
             CURLOPT_POSTFIELDS     => $payload,
             CURLOPT_TIMEOUT        => $timeout,
             CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+            CURLOPT_LOW_SPEED_LIMIT => 1,
+            CURLOPT_LOW_SPEED_TIME  => max(5, $timeout),
         ]);
         $raw = curl_exec($ch);
         if ($raw === false) {
@@ -394,8 +396,8 @@ function ai_chat_assistant(array $messages, array $extra = []): array
 
     foreach ($providers as $idx => $prov) {
         $isLast  = ($idx === $total - 1);
-        $connSec = $isLast ? 10 : 5;
-        $readSec = $isLast ? 45 : 25;
+        $connSec = $isLast ? 10 : 3;
+        $readSec = $isLast ? 45 : 15;
 
         $body = array_merge([
             'model'       => $prov['model'],
@@ -441,7 +443,8 @@ function _ai_stream_single_provider(
     callable $onDelta,
     array $extra = [],
     int $timeout = 60,
-    int $connectTimeout = 10
+    int $connectTimeout = 10,
+    int $lowSpeedSec = 12
 ): array {
     $key     = (string) ($provider['key'] ?? '');
     $base    = _ai_normalize_base_url((string) ($provider['base'] ?? ''));
@@ -564,6 +567,8 @@ function _ai_stream_single_provider(
         CURLOPT_POSTFIELDS     => $payload,
         CURLOPT_TIMEOUT        => $timeout,
         CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+        CURLOPT_LOW_SPEED_LIMIT => 1,
+        CURLOPT_LOW_SPEED_TIME  => max(5, $lowSpeedSec),
         CURLOPT_HEADERFUNCTION => static function ($ch, string $hdr) use (&$httpCode): int {
             if (preg_match('#^HTTP/\S+\s+(\d{3})#', $hdr, $m)) {
                 $httpCode = (int) $m[1];
@@ -661,11 +666,12 @@ function ai_chat_assistant_stream(array $messages, callable $onDelta, array $ext
     $total   = count($providers);
 
     foreach ($providers as $idx => $prov) {
-        $isLast  = ($idx === $total - 1);
-        $connSec = $isLast ? 10 : 5;
-        $readSec = $isLast ? 60 : 35;
+        $isLast      = ($idx === $total - 1);
+        $connSec     = $isLast ? 10 : 3;
+        $readSec     = $isLast ? 60 : 45;
+        $lowSpeedSec = $isLast ? 25 : 10;
 
-        $res = _ai_stream_single_provider($prov, $messages, $onDelta, $extra, $readSec, $connSec);
+        $res = _ai_stream_single_provider($prov, $messages, $onDelta, $extra, $readSec, $connSec, $lowSpeedSec);
         if (!empty($res['ok'])) {
             unset($res['emitted']);
             return $res;
