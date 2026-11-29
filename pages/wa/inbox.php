@@ -41,6 +41,21 @@ require __DIR__ . '/../../includes/header.php';
 [data-bs-theme="dark"] .wa-bubble.out  { background: #005c4b; color: #e9edef; }
 [data-bs-theme="dark"] .wa-bubble.note { background: #332701; color: #ffda6a; border-color: #997404; }
 .wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .25rem .45rem; margin-bottom: .35rem; font-size: .76rem; background: rgba(0,0,0,.05); border-radius: .25rem; }
+.wa-msg-body { white-space: normal; }
+.wa-msg-body .wa-md-line { white-space: pre-wrap; }
+.wa-msg-body .wa-md-empty { height: .45em; }
+.wa-msg-body code { font-family: var(--bs-font-monospace); font-size: .83em; background: rgba(0,0,0,.07); padding: .08rem .3rem; border-radius: .25rem; }
+.wa-msg-body pre.wa-md-pre { font-family: var(--bs-font-monospace); font-size: .81em; background: rgba(0,0,0,.08); padding: .45rem .6rem; border-radius: .35rem; margin: .25rem 0; white-space: pre-wrap; overflow-x: auto; }
+.wa-msg-body .wa-md-quote { border-left: 3px solid rgba(13, 110, 253, .65); padding: .15rem .5rem; margin: .15rem 0; background: rgba(0,0,0,.04); border-radius: 0 .25rem .25rem 0; opacity: .92; }
+.wa-msg-body .wa-md-li { padding-left: .85rem; text-indent: -.65rem; }
+.wa-msg-body a { color: #0a58ca; text-decoration: underline; word-break: break-all; }
+[data-bs-theme="dark"] .wa-msg-body code { background: rgba(255,255,255,.12); }
+[data-bs-theme="dark"] .wa-msg-body pre.wa-md-pre { background: rgba(0,0,0,.28); }
+[data-bs-theme="dark"] .wa-msg-body .wa-md-quote { background: rgba(255,255,255,.06); border-left-color: #6ea8fe; }
+[data-bs-theme="dark"] .wa-bubble.out .wa-msg-body a { color: #8ef5c8; }
+[data-bs-theme="dark"] .wa-bubble.in .wa-msg-body a { color: #6ea8fe; }
+.wa-fmt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding-bottom: .35rem; }
+.wa-fmt-btn { padding: .1rem .42rem; font-size: .75rem; line-height: 1.25; }
 .wa-quick-pop { position: absolute; bottom: 100%; left: .75rem; right: .75rem; max-height: 220px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .5rem; box-shadow: 0 6px 24px rgba(0,0,0,.15); z-index: 30; }
 .wa-composer-note { background: rgba(255, 193, 7, .14) !important; }
 @media (max-width: 1199.98px) {
@@ -190,6 +205,16 @@ require __DIR__ . '/../../includes/header.php';
                 <div id="waReadonlyWarn" class="alert alert-secondary py-1 px-2 small mb-0 d-none">
                     <i class="bi bi-eye me-1"></i>Akses Anda pada nomor ini adalah <strong>Pantau Saja (Read-only)</strong>.
                 </div>
+                <div class="wa-fmt-bar" id="waFmtBar">
+                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn fw-bold" data-wa-wrap="*" title="Tebal (*teks* · Ctrl+B)">B</button>
+                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn fst-italic" data-wa-wrap="_" title="Miring (_teks_ · Ctrl+I)">I</button>
+                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn text-decoration-line-through" data-wa-wrap="~" title="Coret (~teks~)">S</button>
+                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn font-monospace" data-wa-wrap="`" title="Monospace (`kode`)">` `</button>
+                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn font-monospace" data-wa-wrap="```" title="Blok Kode (```kode```)">&lt;/&gt;</button>
+                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn" data-wa-prefix="> " title="Kutipan (> teks)">&gt;</button>
+                    <button type="button" class="btn btn-outline-secondary wa-fmt-btn" data-wa-prefix="- " title="Daftar Poin (- item)">&bull;</button>
+                    <span class="text-muted ms-auto d-none d-md-inline" style="font-size:.7rem">*tebal* _miring_ ~coret~ `kode`</span>
+                </div>
                 <form id="waSendForm" class="d-flex align-items-end gap-2">
                     <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4">
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
@@ -245,6 +270,7 @@ require __DIR__ . '/../../includes/header.php';
     presetTags: ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up'],
     prevUnread: null,
     soundEnabled: localStorage.getItem('vst_wa_sound') !== '0',
+    desktopNotifEnabled: localStorage.getItem('vst_wa_desktop_notif') !== '0',
     isNoteMode: false,
     quotedWamid: '',
     isSending: false,
@@ -312,19 +338,33 @@ require __DIR__ . '/../../includes/header.php';
         ? '<i class="bi bi-volume-up-fill text-success me-1"></i><span>Suara On</span>'
         : '<i class="bi bi-volume-mute me-1"></i><span>Suara Off</span>';
     }
-    if (elNotifBtn && 'Notification' in window) {
-      var perm = Notification.permission;
-      if (perm === 'granted') {
-        elNotifBtn.innerHTML = '<i class="bi bi-bell-fill text-success me-1"></i><span>Notif Aktif</span>';
-      } else if (perm === 'denied') {
-        elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-danger me-1"></i><span>Notif Diblokir</span>';
+    if (!elNotifBtn) return;
+    if (!('Notification' in window)) {
+      elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-muted me-1"></i><span>Notif N/A</span>';
+      elNotifBtn.title = 'Notifikasi pop-up memerlukan browser modern di HTTPS';
+      return;
+    }
+    var perm = Notification.permission;
+    if (perm === 'granted') {
+      if (state.desktopNotifEnabled) {
+        elNotifBtn.innerHTML = '<i class="bi bi-bell-fill text-success me-1"></i><span>Notif On</span>';
+        elNotifBtn.title = 'Notifikasi pop-up saat tab tidak aktif menyala (klik untuk matikan)';
+      } else {
+        elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-muted me-1"></i><span>Notif Off</span>';
+        elNotifBtn.title = 'Notifikasi pop-up dimatikan (klik untuk nyalakan)';
       }
+    } else if (perm === 'denied') {
+      elNotifBtn.innerHTML = '<i class="bi bi-bell-slash text-danger me-1"></i><span>Notif Diblokir</span>';
+      elNotifBtn.title = 'Klik untuk melihat cara membuka blokir notifikasi di browser';
+    } else {
+      elNotifBtn.innerHTML = '<i class="bi bi-bell me-1"></i><span>Aktifkan Notif</span>';
+      elNotifBtn.title = 'Aktifkan notifikasi pop-up browser saat chat baru masuk';
     }
   }
   updateNotifButtonsUI();
 
   function notifyDesktop(title, body) {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!state.desktopNotifEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
     if (!document.hidden && document.hasFocus()) return;
     try {
       var n = new Notification(title, { body: body || 'Pesan WhatsApp baru masuk' });
@@ -336,6 +376,85 @@ require __DIR__ . '/../../includes/header.php';
     var d = document.createElement('div');
     d.textContent = s == null ? '' : String(s);
     return d.innerHTML;
+  }
+
+  function formatWaText(raw) {
+    var src = String(raw == null ? '' : raw);
+    var blocks = [];
+    src = src.replace(/```([\s\S]*?)```/g, function (_m, inner) {
+      var idx = blocks.length;
+      blocks.push('<pre class="wa-md-pre">' + esc(String(inner).replace(/^\r?\n|\r?\n$/g, '')) + '</pre>');
+      return '%%WABLOCK' + idx + '%%';
+    });
+
+    var safe = esc(src);
+
+    var codes = [];
+    safe = safe.replace(/`([^`\r\n]+)`/g, function (_m, inner) {
+      var idx = codes.length;
+      codes.push('<code>' + inner + '</code>');
+      return '%%WACODE' + idx + '%%';
+    });
+
+    var urls = [];
+    safe = safe.replace(/https?:\/\/[^\s<>"']+/gi, function (rawUrl) {
+      var clean = rawUrl;
+      var suffix = '';
+      while (clean.length > 0 && /[.,!?:)\]]$/.test(clean)) {
+        suffix = clean.slice(-1) + suffix;
+        clean = clean.slice(0, -1);
+      }
+      while (clean.length > 0 && /;$/.test(clean) && !/&(?:amp|lt|gt);$/i.test(clean)) {
+        suffix = ';' + suffix;
+        clean = clean.slice(0, -1);
+      }
+      if (!/^https?:\/\/\S+/i.test(clean)) return rawUrl;
+      var idx = urls.length;
+      urls.push('<a href="' + clean + '" target="_blank" rel="noopener noreferrer">' + clean + '</a>');
+      return '%%WAURL' + idx + '%%' + suffix;
+    });
+
+    var applyBold = function (s) {
+      return s.replace(/(^|[\s(>\[_~]|<em>|<del>)\*([^\s*](?:[^\n*]*[^\s*])?)\*(?=[\s.,!?:;)\]<_~*]|<\/em>|<\/del>|$)/g, '$1<strong>$2</strong>');
+    };
+    var applyItalic = function (s) {
+      return s.replace(/(^|[\s(>\[~]|<strong>|<del>)_([^\s_](?:[^\n_]*[^\s_])?)_(?=[\s.,!?:;)\]<~]|<\/strong>|<\/del>|$)/g, '$1<em>$2</em>');
+    };
+    var applyStrike = function (s) {
+      return s.replace(/(^|[\s(>\[_*]|<strong>|<em>)~([^\s~](?:[^\n~]*[^\s~])?)~(?=[\s.,!?:;)\]<_*]|<\/strong>|<\/em>|$)/g, '$1<del>$2</del>');
+    };
+
+    safe = applyBold(safe);
+    safe = applyItalic(safe);
+    safe = applyStrike(safe);
+    safe = applyBold(safe);
+
+    var lines = safe.split(/\r?\n/);
+    var outLines = lines.map(function (ln) {
+      var trimLn = ln.trim();
+      if (/^%%WABLOCK\d+%%$/.test(trimLn)) {
+        return trimLn;
+      }
+      if (/^&gt;\s+.+$/.test(ln)) {
+        return '<div class="wa-md-quote wa-md-line">' + ln.replace(/^&gt;\s+/, '') + '</div>';
+      }
+      if (/^[-*]\s+.+$/.test(ln)) {
+        return '<div class="wa-md-li wa-md-line">&bull; ' + ln.replace(/^[-*]\s+/, '') + '</div>';
+      }
+      if (/^\d+\.\s+.+$/.test(ln)) {
+        return ln.replace(/^(\d+)\.\s+(.+)$/, '<div class="wa-md-li wa-md-line"><span class="fw-semibold">$1.</span> $2</div>');
+      }
+      if (trimLn === '') {
+        return '<div class="wa-md-empty"></div>';
+      }
+      return '<div class="wa-md-line">' + ln + '</div>';
+    });
+
+    var html = outLines.join('');
+    html = html.replace(/%%WAURL(\d+)%%/g, function (_m, i) { return urls[Number(i)] || ''; });
+    html = html.replace(/%%WACODE(\d+)%%/g, function (_m, i) { return codes[Number(i)] || ''; });
+    html = html.replace(/%%WABLOCK(\d+)%%/g, function (_m, i) { return blocks[Number(i)] || ''; });
+    return html;
   }
 
   function fmtTime(dtStr) {
@@ -501,10 +620,10 @@ require __DIR__ . '/../../includes/header.php';
             + '<a href="' + esc(mUrl[0]) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2">'
             + '<i class="bi bi-geo-alt-fill me-1"></i>Buka Lokasi di Google Maps</a></div>';
         } else {
-          bodyHtml = '<div>' + esc(m.body) + '</div>';
+          bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body) + '</div>';
         }
       } else {
-        bodyHtml = '<div>' + esc(m.body) + '</div>';
+        bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body) + '</div>';
       }
     }
 
@@ -690,6 +809,8 @@ require __DIR__ . '/../../includes/header.php';
     var canReply = CAN_REPLY_GLOBAL && Number(conv.can_reply || 0) === 1;
     elAssignSel.disabled = !canReply;
     elResolveBtn.disabled = !canReply;
+    var elFmtBar = document.getElementById('waFmtBar');
+    if (elFmtBar) elFmtBar.classList.toggle('d-none', !canReply);
     elSendForm.classList.toggle('d-none', !canReply);
     elReadonlyWarn.classList.toggle('d-none', canReply);
 
@@ -909,11 +1030,58 @@ require __DIR__ . '/../../includes/header.php';
       });
   }
 
+  function applyWaFormat(wrap, prefix) {
+    if (!elMsgInput) return;
+    var val = elMsgInput.value;
+    var st = elMsgInput.selectionStart != null ? elMsgInput.selectionStart : val.length;
+    var en = elMsgInput.selectionEnd != null ? elMsgInput.selectionEnd : val.length;
+    if (wrap) {
+      var sel = val.slice(st, en);
+      if (sel.length > 0) {
+        var rep = wrap === '```' ? ('```\n' + sel + '\n```') : (wrap + sel + wrap);
+        elMsgInput.value = val.slice(0, st) + rep + val.slice(en);
+        elMsgInput.setSelectionRange(st + wrap.length + (wrap === '```' ? 1 : 0), st + rep.length - wrap.length - (wrap === '```' ? 1 : 0));
+      } else {
+        var ph = wrap === '```' ? 'kode' : 'teks';
+        var ins = wrap === '```' ? ('```\n' + ph + '\n```') : (wrap + ph + wrap);
+        elMsgInput.value = val.slice(0, st) + ins + val.slice(en);
+        var pStart = st + wrap.length + (wrap === '```' ? 1 : 0);
+        elMsgInput.setSelectionRange(pStart, pStart + ph.length);
+      }
+    } else if (prefix) {
+      var lineStart = val.lastIndexOf('\n', Math.max(0, st - 1)) + 1;
+      elMsgInput.value = val.slice(0, lineStart) + prefix + val.slice(lineStart);
+      elMsgInput.setSelectionRange(st + prefix.length, en + prefix.length);
+    }
+    elMsgInput.dispatchEvent(new Event('input'));
+    elMsgInput.focus();
+  }
+  window.__vstFormatWaText = formatWaText;
+
+  document.querySelectorAll('#waFmtBar [data-wa-wrap], #waFmtBar [data-wa-prefix]').forEach(function (fb) {
+    fb.addEventListener('click', function () {
+      applyWaFormat(fb.getAttribute('data-wa-wrap') || '', fb.getAttribute('data-wa-prefix') || '');
+    });
+  });
+
   elSendForm.addEventListener('submit', function (e) {
     e.preventDefault();
     sendCurrentMessage();
   });
   elMsgInput.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      var k = String(e.key || '').toLowerCase();
+      if (k === 'b') {
+        e.preventDefault();
+        applyWaFormat('*', '');
+        return;
+      }
+      if (k === 'i') {
+        e.preventDefault();
+        applyWaFormat('_', '');
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       sendCurrentMessage();
@@ -1041,9 +1209,49 @@ require __DIR__ . '/../../includes/header.php';
   }
   if (elNotifBtn) {
     elNotifBtn.addEventListener('click', function () {
-      if ('Notification' in window) {
-        Notification.requestPermission().then(updateNotifButtonsUI);
+      if (!('Notification' in window)) {
+        alert('Notifikasi pop-up desktop membutuhkan browser modern pada koneksi HTTPS.');
+        return;
       }
+      var perm = Notification.permission;
+      if (perm === 'denied') {
+        alert(
+          'Izin Notifikasi browser saat ini DIBLOKIR.\n\n'
+          + 'Cara membukanya:\n'
+          + '1. Klik ikon gembok / pengaturan situs di sebelah kiri alamat URL.\n'
+          + '2. Ubah opsi Notifications / Notifikasi menjadi Allow / Izinkan.\n'
+          + '3. Refresh halaman ini, lalu klik tombol Notif lagi.'
+        );
+        return;
+      }
+      if (perm === 'granted') {
+        state.desktopNotifEnabled = !state.desktopNotifEnabled;
+        localStorage.setItem('vst_wa_desktop_notif', state.desktopNotifEnabled ? '1' : '0');
+        updateNotifButtonsUI();
+        if (state.desktopNotifEnabled) {
+          try {
+            var nt = new Notification('Inbox WhatsApp VSudoTrans', { body: 'Notifikasi pop-up chat masuk aktif.' });
+            nt.onclick = function () { window.focus(); nt.close(); };
+          } catch (e) {}
+        }
+        return;
+      }
+      Notification.requestPermission().then(function (res) {
+        if (res === 'granted') {
+          state.desktopNotifEnabled = true;
+          localStorage.setItem('vst_wa_desktop_notif', '1');
+          updateNotifButtonsUI();
+          try {
+            var nt = new Notification('Inbox WhatsApp VSudoTrans', { body: 'Notifikasi pop-up chat masuk aktif.' });
+            nt.onclick = function () { window.focus(); nt.close(); };
+          } catch (e) {}
+        } else {
+          updateNotifButtonsUI();
+          if (res === 'denied') {
+            alert('Notifikasi diblokir. Anda tetap bisa menyalakannya lewat ikon pengaturan situs di kiri URL browser.');
+          }
+        }
+      });
     });
   }
   var searchTimer = null;
