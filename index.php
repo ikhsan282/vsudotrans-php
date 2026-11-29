@@ -211,6 +211,12 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             justify-content: center;
             box-shadow: 0 6px 14px -4px rgba(29, 78, 216, 0.45);
         }
+        .brand-mark img {
+            width: 22px;
+            height: 22px;
+            object-fit: contain;
+            display: block;
+        }
         .nav-link-clean {
             color: var(--vs-muted) !important;
             font-size: 0.9rem;
@@ -592,7 +598,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
 <nav class="navbar navbar-expand-lg landing-nav sticky-top py-2 py-lg-3">
     <div class="container">
         <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none me-2" href="<?= e(APP_URL) ?>">
-            <span class="brand-mark"><i class="bi bi-diagram-3-fill fs-6"></i></span>
+            <span class="brand-mark"><img src="<?= e(APP_URL) ?>/assets/brand/logo-vsudo-white.png" alt="<?= e(APP_NAME) ?>"></span>
             <span class="fw-bold fs-5" style="letter-spacing:-0.02em;color:var(--vs-ink);"><?= e(APP_NAME) ?></span>
             <span class="badge rounded-pill border fw-semibold d-none d-sm-inline" style="background:var(--vs-accent-soft);color:var(--vs-accent);border-color:var(--vs-border-strong) !important;font-size:0.68rem;">Transport ERP</span>
         </a>
@@ -1119,7 +1125,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
         <div class="row g-4 mb-4">
             <div class="col-lg-4">
                 <div class="d-flex align-items-center gap-2 mb-3">
-                    <span class="brand-mark" style="width:34px;height:34px;"><i class="bi bi-diagram-3-fill"></i></span>
+                    <span class="brand-mark" style="width:34px;height:34px;"><img src="<?= e(APP_URL) ?>/assets/brand/logo-vsudo-white.png" alt="<?= e(APP_NAME) ?>"></span>
                     <span class="fs-5 fw-bold text-white"><?= e(APP_NAME) ?></span>
                 </div>
                 <p class="small mb-3" style="max-width:320px;">

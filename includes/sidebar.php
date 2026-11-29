@@ -148,6 +148,8 @@ if ($sbInitials === '') {
      title="<?= e($sidebarCompanyName) ?>">
     <?php if ($sidebarLogoUrl !== ''): ?>
       <img class="sidebar-brand-logo" src="<?= e($sidebarLogoUrl) ?>" alt="" onerror="this.style.display='none'">
+    <?php else: ?>
+      <img class="sidebar-brand-logo sidebar-brand-logo--vsudo" src="<?= e(APP_URL) ?>/assets/brand/logo-vsudo-white.png" alt="<?= e(APP_NAME) ?>" onerror="this.style.display='none'">
     <?php endif; ?>
     <span class="sidebar-company-name text-center"><?= e($sidebarCompanyName) ?></span>
   </a>

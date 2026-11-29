@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vsudotrans-static-v1';
+const CACHE_NAME = 'vsudotrans-static-v2';
 const PRECACHE_URLS = [
   './assets/brand/icon-192.png',
   './assets/brand/favicon-32.png'
