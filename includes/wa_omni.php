@@ -1098,6 +1098,7 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
     if ($senderName === '') {
         $senderName = $senderType === 'system' ? 'Sistem' : 'Admin';
     }
+    $senderName = mb_substr($senderName, 0, 120, 'UTF-8');
 
     // Simpan media bila ada
     $mediaDriver = null;
@@ -1145,7 +1146,7 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
         $qRow = $qSt->get_result()->fetch_assoc();
         $qSt->close();
         if ($qRow) {
-            $quotedBody        = wa_omni_preview_text((string) $qRow['msg_type'], (string) $qRow['body'], $qRow['media_name'] ?? null);
+            $quotedBody        = mb_substr(wa_omni_preview_text((string) $qRow['msg_type'], (string) $qRow['body'], $qRow['media_name'] ?? null), 0, 240, 'UTF-8');
             $quotedFromMe      = (($qRow['direction'] ?? '') === 'out');
             $quotedParticipant = trim((string) ($qRow['participant_jid'] ?? ''));
         }

@@ -81,8 +81,17 @@ if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
 
-$res = wa_omni_send_message($convId, $uid, $body, $opts);
-if (empty($res['ok'])) {
-    http_response_code(422);
+try {
+    $res = wa_omni_send_message($convId, $uid, $body, $opts);
+    if (empty($res['ok'])) {
+        http_response_code(422);
+    }
+    echo json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+} catch (Throwable $e) {
+    error_log('[api/wa/send] ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode([
+        'ok'    => false,
+        'error' => 'Gagal memproses pengiriman pesan: ' . $e->getMessage(),
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
-echo json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

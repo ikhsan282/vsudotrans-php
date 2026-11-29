@@ -456,6 +456,24 @@ try {
         && str_contains($gwSrc, 'isUsableQuotedMessage')
         && str_contains($gwSrc, 'normalizeJidUser'),
         'wa-gateway/server.js mendukung fallback quoted_body & @lid self-reply userJid normalization');
+
+    // Regression: membalas pesan sendiri yang panjang (> 240 karakter, mis. E-Tiket / QRIS / Info Sopir)
+    $longBody = str_repeat('Informasi tiket & rute penjemputan Maura Trans Mandiri. ', 10); // > 500 chars
+    $c->query("INSERT INTO wa_messages (company_id, session_id, conversation_id, wa_message_id, direction, sender_type, sender_name, msg_type, body, ack_status, wa_timestamp)
+        VALUES ({$CID}, {$sids['test992_caba']}, " . (int) $convRow['id'] . ", 'WAMID_SELF_LONG_1', 'out', 'agent', 'CS Cabang A', 'document', '" . $c->real_escape_string($longBody) . "', 'read', NOW())");
+    $longReplyRes = wa_omni_send_message((int) $convRow['id'], 992002, 'Catatan tindak lanjut pesan panjang', [
+        'is_note'          => true,
+        'quoted_wa_msg_id' => 'WAMID_SELF_LONG_1',
+    ]);
+    $longReplyRow = !empty($longReplyRes['message_id'])
+        ? $c->query('SELECT quoted_wa_msg_id, quoted_body FROM wa_messages WHERE id = ' . (int) $longReplyRes['message_id'])->fetch_assoc()
+        : null;
+    wa_ok(!empty($longReplyRes['ok'])
+        && $longReplyRow !== null
+        && ($longReplyRow['quoted_wa_msg_id'] ?? '') === 'WAMID_SELF_LONG_1'
+        && ($longReplyRow['quoted_body'] ?? '') !== ''
+        && mb_strlen((string) $longReplyRow['quoted_body'], 'UTF-8') <= 240,
+        'Membalas pesan panjang (> 240 karakter) memotong quoted_body <= 240 karakter tanpa error SQL');
 } finally {
     $cleanup();
 }

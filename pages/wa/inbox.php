@@ -1349,11 +1349,19 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     if (file && !state.isNoteMode) fd.append('media', file);
 
     fetch(SEND_URL, { method: 'POST', body: fd })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        return r.text().then(function (raw) {
+          try {
+            return JSON.parse(raw);
+          } catch (e) {
+            return { ok: false, error: 'Respons server tidak valid (HTTP ' + r.status + ')' };
+          }
+        });
+      })
       .then(function (res) {
         state.isSending = false;
-        if (!res.ok) {
-          alert(res.error || 'Gagal mengirim pesan');
+        if (!res || !res.ok) {
+          alert((res && res.error) ? res.error : 'Gagal mengirim pesan');
           return;
         }
         if (res.message_id && res.wa_message_id) {
@@ -1371,6 +1379,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       })
       .catch(function () {
         state.isSending = false;
+        alert('Gagal mengirim pesan (gangguan jaringan/server). Silakan coba lagi.');
       });
   }
 
