@@ -570,6 +570,7 @@ function wa_omni_store_media(int $companyId, string $binaryData, string $mimeTyp
             'mime'   => (string) $ex['mime_type'],
             'size'   => (int) $ex['byte_size'],
             'sha256' => $sha256,
+            'binary' => $binaryData,
         ];
     }
 
@@ -612,6 +613,7 @@ function wa_omni_store_media(int $companyId, string $binaryData, string $mimeTyp
         'mime'   => $cleanMime,
         'size'   => $size,
         'sha256' => $sha256,
+        'binary' => $binaryData,
     ];
 }
 
@@ -913,7 +915,17 @@ function wa_omni_ingest_webhook(array $event): array
         } elseif (!$isGroup && !$fromMe && !empty($event['push_name']) && ($newName === '' || $newName === $phone || str_ends_with($newName, '@lid') || ctype_digit(str_replace('+', '', $newName)))) {
             $newName = mb_substr(trim((string) $event['push_name']), 0, 160, 'UTF-8');
         }
-        $updJid = (!$isGroup && $phone !== '' && str_ends_with((string) $conv['remote_jid'], '@lid')) ? $canonicalJid : (string) $conv['remote_jid'];
+        $updJid = (string) $conv['remote_jid'];
+        if (!$isGroup && $phone !== '' && str_ends_with($updJid, '@lid') && $canonicalJid !== $updJid) {
+            $chkDup = $db->prepare('SELECT id FROM wa_conversations WHERE session_id = ? AND remote_jid = ? AND id <> ? LIMIT 1');
+            $chkDup->bind_param('isi', $sid, $canonicalJid, $convId);
+            $chkDup->execute();
+            $hasExistingCanonical = $chkDup->get_result()->num_rows > 0;
+            $chkDup->close();
+            if (!$hasExistingCanonical) {
+                $updJid = $canonicalJid;
+            }
+        }
         $updLid = $lidJid ?: ($conv['lid_jid'] ?: null);
         $updPh  = $phone !== '' ? $phone : (string) $conv['phone'];
 
@@ -1091,7 +1103,7 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
         $mediaPath   = $stored['path'];
         $mediaMime   = $stored['mime'];
         $mediaSize   = $stored['size'];
-        $mediaBinB64 = base64_encode($bin);
+        $mediaBinB64 = base64_encode((string) ($stored['binary'] ?? $bin));
         if (str_starts_with($mediaMime, 'image/')) {
             $msgType = 'image';
         } elseif (str_starts_with($mediaMime, 'audio/')) {
@@ -1107,16 +1119,20 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
         return ['ok' => false, 'error' => 'Pesan atau lampiran wajib diisi.'];
     }
 
-    $quotedId   = !empty($opts['quoted_wa_msg_id']) ? substr(trim((string) $opts['quoted_wa_msg_id']), 0, 128) : null;
-    $quotedBody = null;
+    $quotedId          = !empty($opts['quoted_wa_msg_id']) ? substr(trim((string) $opts['quoted_wa_msg_id']), 0, 128) : null;
+    $quotedBody        = null;
+    $quotedFromMe      = false;
+    $quotedParticipant = '';
     if ($quotedId !== null) {
-        $qSt = $db->prepare('SELECT body, msg_type FROM wa_messages WHERE conversation_id = ? AND wa_message_id = ? LIMIT 1');
+        $qSt = $db->prepare('SELECT direction, participant_jid, body, msg_type FROM wa_messages WHERE conversation_id = ? AND wa_message_id = ? LIMIT 1');
         $qSt->bind_param('is', $convId, $quotedId);
         $qSt->execute();
         $qRow = $qSt->get_result()->fetch_assoc();
         $qSt->close();
         if ($qRow) {
-            $quotedBody = wa_omni_preview_text((string) $qRow['msg_type'], (string) $qRow['body']);
+            $quotedBody        = wa_omni_preview_text((string) $qRow['msg_type'], (string) $qRow['body']);
+            $quotedFromMe      = (($qRow['direction'] ?? '') === 'out');
+            $quotedParticipant = trim((string) ($qRow['participant_jid'] ?? ''));
         }
     }
 
@@ -1185,6 +1201,10 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
     ];
     if ($quotedId !== null) {
         $gwPayload['quoted_wa_msg_id'] = $quotedId;
+        $gwPayload['quoted_from_me']   = $quotedFromMe;
+        if ($quotedParticipant !== '') {
+            $gwPayload['quoted_participant'] = $quotedParticipant;
+        }
     }
     if ($mediaBinB64 !== null) {
         $gwPayload['media_base64'] = $mediaBinB64;
@@ -1466,16 +1486,23 @@ function wa_omni_sla_report(int $companyId, string $fromYmd, string $toYmd, arra
     $fromDt = $fromYmd . ' 00:00:00';
     $toDt   = date('Y-m-d', strtotime($toYmd . ' +1 day')) . ' 00:00:00';
 
-    $sessFilter = '';
-    $sTypes = 'iss';
-    $sParams = [$companyId, $fromDt, $toDt];
+    $sessFilter  = '';
+    $wsFilter    = '';
+    $sTypes      = 'iss';
+    $sParams     = [$companyId, $fromDt, $toDt];
+    $wsTypes     = 'ssi';
+    $wsParams    = [$fromDt, $toDt, $companyId];
     if ($sessionIds) {
         $ids = array_values(array_unique(array_filter(array_map('intval', $sessionIds), static fn($v) => $v > 0)));
         if ($ids) {
             $ph = implode(',', array_fill(0, count($ids), '?'));
             $sessFilter = " AND m.session_id IN ({$ph})";
-            $sTypes .= str_repeat('i', count($ids));
-            $sParams = array_merge($sParams, $ids);
+            $wsFilter   = " AND ws.id IN ({$ph})";
+            $idTypes    = str_repeat('i', count($ids));
+            $sTypes    .= $idTypes;
+            $sParams    = array_merge($sParams, $ids);
+            $wsTypes   .= $idTypes;
+            $wsParams   = array_merge($wsParams, $ids);
         }
     }
 
@@ -1500,7 +1527,7 @@ function wa_omni_sla_report(int $companyId, string $fromYmd, string $toYmd, arra
 
     $respCnt = (int) ($sum['resp_count'] ?? 0);
     $slaOk   = (int) ($sum['resp_sla_ok'] ?? 0);
-    $sum['sla_pct'] = $respCnt > 0 ? round(($slaOk / $respCnt) * 100, 1) : 100.0;
+    $sum['sla_pct'] = $respCnt > 0 ? round(($slaOk / $respCnt) * 100, 1) : null;
 
     // Breakdown per Session (4 nomor)
     $sqlSess = "SELECT ws.id, ws.label, ws.session_type, ws.phone_number, ws.status,
@@ -1515,11 +1542,11 @@ function wa_omni_sla_report(int $companyId, string $fromYmd, string $toYmd, arra
       FROM wa_sessions ws
       LEFT JOIN wa_messages m
         ON m.session_id = ws.id AND m.wa_timestamp >= ? AND m.wa_timestamp < ?
-      WHERE ws.company_id = ?
+      WHERE ws.company_id = ? {$wsFilter}
       GROUP BY ws.id, ws.label, ws.session_type, ws.phone_number, ws.status
       ORDER BY FIELD(ws.session_type, 'cs_hq', 'cs_branch', 'bot_hermes'), ws.id ASC";
     $stS = $db->prepare($sqlSess);
-    $stS->bind_param('ssi', $fromDt, $toDt, $companyId);
+    $stS->bind_param($wsTypes, ...$wsParams);
     $stS->execute();
     $sessRows = $stS->get_result()->fetch_all(MYSQLI_ASSOC);
     $stS->close();

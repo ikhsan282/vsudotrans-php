@@ -58,6 +58,8 @@ header('Content-Type: ' . $mime);
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: private, max-age=3600');
 header('Content-Length: ' . filesize($fullPath));
-$disp = (str_starts_with($mime, 'image/') || str_starts_with($mime, 'audio/') || str_starts_with($mime, 'video/') || $mime === 'application/pdf') ? 'inline' : 'attachment';
+$disp = (in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'], true)
+    || str_starts_with($mime, 'audio/')
+    || str_starts_with($mime, 'video/')) ? 'inline' : 'attachment';
 header('Content-Disposition: ' . $disp . '; filename="' . $name . '"');
 readfile($fullPath);

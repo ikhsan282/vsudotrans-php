@@ -37,22 +37,40 @@ if (in_array($action, ['session_start', 'session_pairing', 'session_logout', 'se
     }
 
     if ($action === 'session_sync') {
+        $allowedSessions = wa_omni_user_sessions($uid, active_company_id(), false);
+        $allowedMap      = [];
+        foreach ($allowedSessions as $as) {
+            $allowedMap[(string) $as['session_key']] = (int) $as['company_id'];
+        }
         $gw = wa_omni_gateway_request('GET', '/sessions');
+        $filteredData = [];
         if ($gw['ok'] && is_array($gw['data'])) {
             foreach ($gw['data'] as $sKey => $st) {
+                if (!isset($allowedMap[$sKey])) {
+                    continue;
+                }
+                $filteredData[$sKey] = $st;
+                $ownCid = $allowedMap[$sKey];
                 $status = (string) ($st['status'] ?? 'disconnected');
                 $qr     = isset($st['qr_code']) ? (string) $st['qr_code'] : null;
                 $pair   = isset($st['pairing_code']) ? (string) $st['pairing_code'] : null;
                 $phone  = !empty($st['phone_number']) ? wa_omni_jid_to_phone((string) $st['phone_number']) : '';
                 $err    = isset($st['last_error']) ? substr((string) $st['last_error'], 0, 500) : null;
                 $up = $db->prepare('UPDATE wa_sessions SET status = ?, qr_code = ?, pairing_code = ?, last_error = ?,
-                    phone_number = COALESCE(NULLIF(?, \'\'), phone_number), last_seen_at = NOW() WHERE session_key = ?');
-                $up->bind_param('ssssss', $status, $qr, $pair, $err, $phone, $sKey);
+                    phone_number = COALESCE(NULLIF(?, \'\'), phone_number), last_seen_at = NOW() WHERE session_key = ? AND company_id = ?');
+                $up->bind_param('ssssssi', $status, $qr, $pair, $err, $phone, $sKey, $ownCid);
                 $up->execute();
                 $up->close();
             }
         }
-        echo json_encode(['ok' => $gw['ok'], 'gateway' => $gw], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode([
+            'ok'      => $gw['ok'],
+            'gateway' => [
+                'ok'    => $gw['ok'],
+                'data'  => $filteredData,
+                'error' => $gw['error'] ?? '',
+            ],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -158,14 +176,20 @@ if ($action === 'assign') {
     if ($targetUid <= 0) {
         $db->query("UPDATE wa_conversations SET assigned_user_id = NULL, modified_date = NOW() WHERE id = {$convId}");
     } else {
-        $chkU = $db->prepare('SELECT id FROM users WHERE id = ? AND is_active = 1 LIMIT 1');
-        $chkU->bind_param('i', $targetUid);
+        $compId = (int) $conv['company_id'];
+        $allowGlobalSup = is_super_admin() ? 1 : 0;
+        $chkU = $db->prepare('SELECT u.id FROM users u
+            LEFT JOIN user_companies uc ON uc.user_id = u.id AND uc.company_id = ?
+            WHERE u.id = ? AND u.is_active = 1
+              AND (u.company_id = ? OR uc.company_id = ? OR (? = 1 AND u.company_id IS NULL))
+            LIMIT 1');
+        $chkU->bind_param('iiiii', $compId, $targetUid, $compId, $compId, $allowGlobalSup);
         $chkU->execute();
         $foundU = $chkU->get_result()->num_rows > 0;
         $chkU->close();
         if (!$foundU) {
-            http_response_code(404);
-            echo json_encode(['ok' => false, 'error' => 'User CS tidak ditemukan.']);
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'User CS tidak ditemukan atau tidak memiliki akses ke perusahaan ini.']);
             exit;
         }
         $up = $db->prepare('UPDATE wa_conversations SET assigned_user_id = ?, modified_date = NOW() WHERE id = ?');

@@ -19,7 +19,11 @@ if ($wsUrl === '') {
 $uid      = (int) ($_SESSION['user_id'] ?? 0);
 $cid      = active_company_id();
 $sessions = wa_omni_user_sessions($uid, $cid, true);
-$keys     = array_map(static fn($s) => (string) $s['session_key'], $sessions);
+$keys     = array_values(array_unique(array_filter(array_map(static fn($s) => (string) $s['session_key'], $sessions))));
+if (!$keys) {
+    echo json_encode(['ok' => true, 'enabled' => false]);
+    exit;
+}
 $tok      = wa_omni_ws_token($uid, $cid, $keys);
 
 echo json_encode([

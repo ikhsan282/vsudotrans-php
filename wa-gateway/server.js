@@ -101,7 +101,7 @@ function broadcastWs(sessionKey, payload) {
   const msgStr = JSON.stringify(payload);
   for (const c of wsClients) {
     if (c.ws.readyState !== 1) continue;
-    if (c.keys.size === 0 || c.keys.has(sessionKey)) {
+    if (c.keys.has(sessionKey)) {
       try {
         c.ws.send(msgStr);
       } catch {}
@@ -311,6 +311,20 @@ async function startSession(sessionKey) {
   const { state: authState, saveCreds } = await useMultiFileAuthState(sessionAuthPath);
   const version = await getWaVersion();
 
+  const retryMap = new Map();
+  const msgRetryCounterCache = {
+    get(key) { return retryMap.get(key); },
+    set(key, val) {
+      if (retryMap.size >= 500) {
+        const firstKey = retryMap.keys().next().value;
+        if (firstKey !== undefined) retryMap.delete(firstKey);
+      }
+      retryMap.set(key, val);
+    },
+    del(key) { retryMap.delete(key); },
+    flushAll() { retryMap.clear(); },
+  };
+
   const sock = makeWASocket({
     version,
     auth: authState,
@@ -321,6 +335,8 @@ async function startSession(sessionKey) {
     generateHighQualityLinkPreview: false,
     connectTimeoutMs: 30000,
     defaultQueryTimeoutMs: 30000,
+    msgRetryCounterCache,
+    getMessage: async () => undefined,
   });
   state.sock = sock;
 
@@ -645,6 +661,8 @@ app.post('/send', verifyHmacReq, async (req, res) => {
       msg_type: msgType = 'text',
       body = '',
       quoted_wa_msg_id: quotedId = '',
+      quoted_from_me: quotedFromMe = false,
+      quoted_participant: quotedParticipant = '',
       media_base64: mediaB64 = '',
       media_mime: mediaMime = '',
       media_name: mediaName = 'file',
@@ -699,7 +717,12 @@ app.post('/send', verifyHmacReq, async (req, res) => {
       const sendOpts = {};
       if (quotedId) {
         sendOpts.quoted = {
-          key: { remoteJid: targetJid, id: String(quotedId) },
+          key: {
+            remoteJid: targetJid,
+            id: String(quotedId),
+            fromMe: Boolean(quotedFromMe),
+            ...(quotedParticipant ? { participant: String(quotedParticipant) } : {}),
+          },
           message: { conversation: '' },
         };
       }
@@ -726,6 +749,10 @@ wss.on('connection', (ws, req) => {
   const auth = verifyWsToken(tok);
   if (!auth) {
     ws.close(4001, 'Unauthorized');
+    return;
+  }
+  if (!auth.keys || auth.keys.size === 0) {
+    ws.close(4003, 'No authorized sessions');
     return;
   }
   const client = { ws, cid: auth.cid, keys: auth.keys };

@@ -125,14 +125,15 @@ require __DIR__ . '/../../includes/header.php';
         <div class="col-6 col-lg-3">
             <div class="card shadow-sm border-0 h-100"><div class="card-body">
                 <div class="text-muted small">SLA Respon &le; 5 Menit</div>
-                <div class="fs-5 fw-bold <?= ((float) ($sum['sla_pct'] ?? 100)) >= 80 ? 'text-success' : 'text-warning' ?>"><?= number_format((float) ($sum['sla_pct'] ?? 100), 1, ',', '.') ?>%</div>
+                <?php $slaPct = $sum['sla_pct'] ?? null; ?>
+                <div class="fs-5 fw-bold <?= $slaPct === null ? 'text-secondary' : (((float) $slaPct) >= 80 ? 'text-success' : 'text-warning') ?>"><?= $slaPct !== null ? (number_format((float) $slaPct, 1, ',', '.') . '%') : '—' ?></div>
                 <div class="small text-muted"><?= (int) ($sum['resp_sla_ok'] ?? 0) ?> dari <?= (int) ($sum['resp_count'] ?? 0) ?> balasan awal</div>
             </div></div>
         </div>
     </div>
 
     <div class="card shadow-sm border-0 mb-3">
-        <div class="card-header bg-white fw-semibold">Rekap per Nomor WhatsApp (Pusat, Cabang, Bot Hermes)</div>
+        <div class="card-header bg-body fw-semibold">Rekap per Nomor WhatsApp (Pusat, Cabang, Bot Hermes)</div>
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle">
                 <thead><tr>
@@ -143,7 +144,7 @@ require __DIR__ . '/../../includes/header.php';
                 </tr></thead>
                 <tbody>
                 <?php foreach ($sla['sessions'] as $sr):
-                    if (!in_array((int) $sr['id'], $allowedSids, true)) continue;
+                    if (!in_array((int) $sr['id'], $querySids, true)) continue;
                 ?>
                     <tr>
                         <td>
@@ -169,7 +170,7 @@ require __DIR__ . '/../../includes/header.php';
     </div>
 
     <div class="card shadow-sm border-0">
-        <div class="card-header bg-white fw-semibold">Performa CS / Admin (Termasuk Backup Lintas Nomor)</div>
+        <div class="card-header bg-body fw-semibold">Performa CS / Admin (Termasuk Backup Lintas Nomor)</div>
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle">
                 <thead><tr>

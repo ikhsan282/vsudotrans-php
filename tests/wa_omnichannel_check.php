@@ -297,6 +297,36 @@ try {
     $pdfRes = wa_omni_build_ticket_pdf('travel', 992000, $CID);
     wa_ok(!empty($pdfRes['ok']) && str_starts_with((string) ($pdfRes['pdf_binary'] ?? ''), '%PDF-'),
         'wa_omni_build_ticket_pdf menghasilkan PDF E-Tiket valid (' . strlen((string) ($pdfRes['pdf_binary'] ?? '')) . ' bytes)');
+
+    echo "=== 7. Regression Audit Checks (Timezone, SLA Filter, Safe @lid Merge) ===\n";
+    $dbNow = (string) $c->query('SELECT NOW()')->fetch_row()[0];
+    wa_ok(abs(time() - strtotime($dbNow)) <= 5, 'MySQL session timezone selaras dengan PHP Asia/Jakarta (+07:00)');
+
+    $slaFiltered = wa_omni_sla_report($CID, date('Y-m-d', time() - 86400), date('Y-m-d', time() + 86400), [$sids['test992_caba']]);
+    wa_ok(count($slaFiltered['sessions']) === 1 && (int) $slaFiltered['sessions'][0]['id'] === $sids['test992_caba'],
+        'wa_omni_sla_report() menyaring tabel sessions sesuai $sessionIds');
+
+    $slaEmpty = wa_omni_sla_report($CID, '2020-01-01', '2020-01-02', [$sids['test992_caba']]);
+    wa_ok(array_key_exists('sla_pct', $slaEmpty['summary']) && $slaEmpty['summary']['sla_pct'] === null,
+        'wa_omni_sla_report() mengembalikan sla_pct=null saat 0 balasan (bukan 100%)');
+
+    // Simulasi dua baris (@s.whatsapp.net sudah ada + @lid terpisah dengan nomor sama) agar tidak crash Duplicate entry
+    $c->query("INSERT INTO wa_conversations (company_id, session_id, remote_jid, is_group, phone, contact_name, status)
+        VALUES ({$CID}, {$sids['test992_cabb']}, '628771234567@s.whatsapp.net', 0, '628771234567', 'Existing Canonical', 'open'),
+               ({$CID}, {$sids['test992_cabb']}, '888999000111@lid', 0, '', '888999000111@lid', 'open')");
+    $safeMergeRes = wa_omni_ingest_webhook([
+        'event'          => 'message',
+        'session_key'    => 'test992_cabb',
+        'wa_message_id'  => 'WAMID_SAFE_MERGE',
+        'remote_jid'     => '888999000111@lid',
+        'remote_jid_alt' => '628771234567@s.whatsapp.net',
+        'from_me'        => false,
+        'push_name'      => 'Safe Merge',
+        'msg_type'       => 'text',
+        'body'           => 'Halo tes merge aman',
+        'timestamp'      => time(),
+    ]);
+    wa_ok(!empty($safeMergeRes['ok']), 'Penggabungan @lid saat canonical @s.whatsapp.net sudah ada tidak memicu Duplicate entry');
 } finally {
     $cleanup();
 }

@@ -42,19 +42,51 @@ if (!$allowedSids) {
         'unread_total'  => 0,
         'conversations' => [],
         'messages'      => [],
+        'ack_updates'   => [],
         'quick_replies' => [],
         'server_time'   => date('Y-m-d H:i:s'),
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
+// 0. Jika user membuka chat dengan hak balas & mark_seen=1, update viewing + reset unread_count
+//    SEBELUM menghitung stat SLA/unread dan daftar percakapan agar badge langsung sinkron.
+$rowA = null;
+if ($activeConvId > 0) {
+    $stA = $db->prepare("SELECT wc.*, ws.label AS session_label, ws.session_type, ws.status AS session_status,
+            ws.phone_number AS session_phone, ua.full_name AS assigned_name
+        FROM wa_conversations wc
+        JOIN wa_sessions ws ON ws.id = wc.session_id
+        LEFT JOIN users ua ON ua.id = wc.assigned_user_id
+        WHERE wc.id = ? LIMIT 1");
+    $stA->bind_param('i', $activeConvId);
+    $stA->execute();
+    $rowA = $stA->get_result()->fetch_assoc();
+    $stA->close();
+
+    if ($rowA && isset($sessMap[(int) $rowA['session_id']])) {
+        $sessAccess = $sessMap[(int) $rowA['session_id']];
+        $rowA['can_reply'] = (int) $sessAccess['access_can_reply'];
+        if ($markSeen && $rowA['can_reply'] === 1) {
+            $upV = $db->prepare('UPDATE wa_conversations SET viewing_user_id = ?, viewing_at = NOW(), unread_count = 0 WHERE id = ?');
+            $upV->bind_param('ii', $uid, $activeConvId);
+            $upV->execute();
+            $upV->close();
+            $rowA['unread_count'] = 0;
+        }
+    } else {
+        $rowA = null;
+    }
+}
+
 $phAll = implode(',', array_fill(0, count($allowedSids), '?'));
 $tyAll = str_repeat('i', count($allowedSids));
 
-// 1. Hitung unread & SLA > 5 menit per session (mengikuti index ix_wac_sla)
+// 1. Hitung unread & SLA > 5 menit per session (hanya chat 1-on-1 non-grup agar grup koordinasi tidak memicu merah)
 $statSql = "SELECT session_id,
         COALESCE(SUM(unread_count), 0) AS unread_total,
         COUNT(CASE WHEN status = 'open'
+                    AND is_group = 0
                     AND last_inbound_at IS NOT NULL
                     AND (last_outbound_at IS NULL OR last_inbound_at > last_outbound_at)
                     AND last_inbound_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
@@ -109,7 +141,7 @@ if ($filterMode === 'resolved') {
     } elseif ($filterMode === 'unread') {
         $cWhere[] = 'wc.unread_count > 0';
     } elseif ($filterMode === 'sla_overdue') {
-        $cWhere[] = "wc.last_inbound_at IS NOT NULL AND (wc.last_outbound_at IS NULL OR wc.last_inbound_at > wc.last_outbound_at) AND wc.last_inbound_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE)";
+        $cWhere[] = "wc.is_group = 0 AND wc.last_inbound_at IS NOT NULL AND (wc.last_outbound_at IS NULL OR wc.last_inbound_at > wc.last_outbound_at) AND wc.last_inbound_at < DATE_SUB(NOW(), INTERVAL 5 MINUTE)";
     } elseif ($filterMode === 'group') {
         $cWhere[] = 'wc.is_group = 1';
     }
@@ -160,7 +192,8 @@ foreach ($convs as &$cv) {
     $cv['passenger_id']     = $cv['passenger_id'] !== null ? (int) $cv['passenger_id'] : null;
     $cv['assigned_user_id'] = $cv['assigned_user_id'] !== null ? (int) $cv['assigned_user_id'] : null;
     $cv['unread_count']     = (int) $cv['unread_count'];
-    $needsReply = ($cv['status'] === 'open')
+    $needsReply = ($cv['is_group'] === 0)
+        && ($cv['status'] === 'open')
         && !empty($cv['last_inbound_at'])
         && (empty($cv['last_outbound_at']) || $cv['last_inbound_at'] > $cv['last_outbound_at']);
     $cv['needs_reply']  = $needsReply;
@@ -175,45 +208,35 @@ foreach ($convs as &$cv) {
 }
 unset($cv);
 
-// 3. Pesan + CRM untuk conversation aktif
-$activeConv = null;
+// 3. Pesan + ack_updates + CRM untuk conversation aktif
+$activeConv = $rowA;
 $messages   = [];
+$ackUpdates = [];
 $hasOlder   = false;
 $crm        = null;
 
-if ($activeConvId > 0) {
-    $stA = $db->prepare("SELECT wc.*, ws.label AS session_label, ws.session_type, ws.status AS session_status,
-            ws.phone_number AS session_phone, ua.full_name AS assigned_name
-        FROM wa_conversations wc
-        JOIN wa_sessions ws ON ws.id = wc.session_id
-        LEFT JOIN users ua ON ua.id = wc.assigned_user_id
-        WHERE wc.id = ? LIMIT 1");
-    $stA->bind_param('i', $activeConvId);
-    $stA->execute();
-    $rowA = $stA->get_result()->fetch_assoc();
-    $stA->close();
-
-    if ($rowA && isset($sessMap[(int) $rowA['session_id']])) {
-        $sessAccess = $sessMap[(int) $rowA['session_id']];
-        $rowA['can_reply'] = (int) $sessAccess['access_can_reply'];
-
-        // Update presence saat CS dengan izin balas sedang membuka chat
-        if ($markSeen && $rowA['can_reply'] === 1) {
-            $upV = $db->prepare('UPDATE wa_conversations SET viewing_user_id = ?, viewing_at = NOW(), unread_count = 0 WHERE id = ?');
-            $upV->bind_param('ii', $uid, $activeConvId);
-            $upV->execute();
-            $upV->close();
-            $rowA['unread_count'] = 0;
-        }
-        $activeConv = $rowA;
-
+if ($activeConv !== null) {
         if ($sinceMsgId > 0) {
-            // Delta polling: hanya pesan baru & update ack terbaru
+            // Delta polling: hanya pesan baru & update ack terbaru pesan keluar
             $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC LIMIT 80');
             $stM->bind_param('ii', $activeConvId, $sinceMsgId);
             $stM->execute();
             $messages = $stM->get_result()->fetch_all(MYSQLI_ASSOC);
             $stM->close();
+
+            $stAck = $db->prepare("SELECT id, ack_status, error_msg FROM wa_messages
+                WHERE conversation_id = ? AND direction = 'out' AND msg_type <> 'note'
+                ORDER BY id DESC LIMIT 30");
+            $stAck->bind_param('i', $activeConvId);
+            $stAck->execute();
+            foreach ($stAck->get_result()->fetch_all(MYSQLI_ASSOC) as $ak) {
+                $ackUpdates[] = [
+                    'id'         => (int) $ak['id'],
+                    'ack_status' => (string) $ak['ack_status'],
+                    'error_msg'  => $ak['error_msg'] !== null ? (string) $ak['error_msg'] : null,
+                ];
+            }
+            $stAck->close();
         } elseif ($beforeMsgId > 0) {
             $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? AND id < ? ORDER BY id DESC LIMIT 41');
             $stM->bind_param('ii', $activeConvId, $beforeMsgId);
@@ -248,7 +271,6 @@ if ($activeConvId > 0) {
         if ($includeCrm) {
             $crm = wa_omni_crm_context($activeConvId, (int) $rowA['company_id']);
         }
-    }
 }
 
 $quickReplies = [];
@@ -264,8 +286,15 @@ if ($includeMeta) {
         $quickReplies = $stQr->get_result()->fetch_all(MYSQLI_ASSOC);
         $stQr->close();
 
-        $stU = $db->prepare("SELECT id, full_name, username FROM users WHERE is_active = 1 AND (company_id IN ({$phC}) OR company_id IS NULL) ORDER BY full_name ASC");
-        $stU->bind_param($tyC, ...$compIds);
+        $supSql = is_super_admin() ? ' OR u.company_id IS NULL' : '';
+        $stU = $db->prepare("SELECT DISTINCT u.id, u.full_name, u.username
+            FROM users u
+            LEFT JOIN user_companies uc ON uc.user_id = u.id AND uc.company_id IN ({$phC})
+            WHERE u.is_active = 1 AND (u.company_id IN ({$phC}) OR uc.company_id IS NOT NULL{$supSql})
+            ORDER BY u.full_name ASC");
+        $tyU = $tyC . $tyC;
+        $parU = array_merge($compIds, $compIds);
+        $stU->bind_param($tyU, ...$parU);
         $stU->execute();
         $agents = $stU->get_result()->fetch_all(MYSQLI_ASSOC);
         $stU->close();
@@ -280,6 +309,7 @@ echo json_encode([
     'conversations' => $convs,
     'active_conv'   => $activeConv,
     'messages'      => $messages,
+    'ack_updates'   => $ackUpdates,
     'has_older'     => $hasOlder,
     'crm'           => $crm,
     'quick_replies' => $quickReplies,

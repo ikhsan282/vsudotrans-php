@@ -52,6 +52,8 @@ require __DIR__ . '/../../includes/header.php';
   .wa-col-chat { display: none; width: 100%; }
   .wa-omni-grid.mobile-chat-open .wa-col-list { display: none; }
   .wa-omni-grid.mobile-chat-open .wa-col-chat { display: flex; }
+  .wa-list-scroll { padding-bottom: 68px; }
+  body.wa-mobile-chat-open #vstAiFab { display: none !important; }
 }
 </style>
 
@@ -140,8 +142,8 @@ require __DIR__ . '/../../includes/header.php';
                         <div class="d-flex flex-wrap gap-1 mt-1" id="waHdrTags"></div>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <select class="form-select form-select-sm d-none d-sm-block" id="waAssignSelect" style="max-width:165px" title="Assign ke CS">
+                <div class="d-flex flex-wrap align-items-center gap-1 gap-sm-2 flex-shrink-0">
+                    <select class="form-select form-select-sm" id="waAssignSelect" style="max-width:145px" title="Assign ke CS">
                         <option value="0">— Belum Assign —</option>
                     </select>
                     <button type="button" class="btn btn-sm btn-outline-success" id="waResolveBtn" title="Tandai Selesai">
@@ -192,7 +194,7 @@ require __DIR__ . '/../../includes/header.php';
                     <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4">
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
-                    <button type="button" class="btn btn-sm btn-outline-warning text-dark" id="waNoteToggleBtn" title="Mode Catatan Internal (tidak terkirim ke WA customer)">
+                    <button type="button" class="btn btn-sm btn-outline-warning" id="waNoteToggleBtn" title="Mode Catatan Internal (tidak terkirim ke WA customer)">
                         <i class="bi bi-sticky"></i>
                     </button>
                     <textarea class="form-control form-control-sm" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut... (Enter kirim, Shift+Enter baris baru)" style="resize:none;max-height:110px"></textarea>
@@ -247,6 +249,9 @@ require __DIR__ . '/../../includes/header.php';
     quotedWamid: '',
     isSending: false,
     pollTimer: null,
+    pollSeq: 0,
+    pollCtrl: null,
+    wsPollTimer: null,
     ws: null,
     wsConnected: false
   };
@@ -485,30 +490,46 @@ require __DIR__ . '/../../includes/header.php';
       ? '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted text-decoration-none wa-btn-quote" data-wamid="' + esc(m.wa_message_id) + '" data-qtxt="' + esc((m.body || '[' + m.msg_type + ']').slice(0, 80)) + '" title="Balas pesan ini"><i class="bi bi-reply"></i></button>'
       : '';
 
+    var bodyHtml = '';
+    if (m.body) {
+      if (m.msg_type === 'location') {
+        var mUrl = String(m.body).match(/https:\/\/maps\.google\.com\/\?q=[^\s]+/i);
+        if (mUrl) {
+          var labelTxt = String(m.body).replace(mUrl[0], '').replace(/[—\-]\s*$/, '').trim();
+          bodyHtml = '<div>'
+            + (labelTxt ? '<div class="mb-1">' + esc(labelTxt) + '</div>' : '')
+            + '<a href="' + esc(mUrl[0]) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2">'
+            + '<i class="bi bi-geo-alt-fill me-1"></i>Buka Lokasi di Google Maps</a></div>';
+        } else {
+          bodyHtml = '<div>' + esc(m.body) + '</div>';
+        }
+      } else {
+        bodyHtml = '<div>' + esc(m.body) + '</div>';
+      }
+    }
+
     return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '">'
       + '<div class="wa-bubble ' + rowCls + '">'
       + partHtml + quoteHtml + mediaHtml
-      + (m.body ? '<div>' + esc(m.body) + '</div>' : '')
+      + bodyHtml
       + '<div class="d-flex justify-content-end align-items-center mt-1" style="font-size:.67rem;opacity:.8">'
       + senderBadge(m)
       + '<span>' + esc(fmtTime(m.wa_timestamp)) + '</span>'
-      + (m.direction === 'out' && m.msg_type !== 'note' ? ackIcon(m.ack_status) : '')
+      + '<span class="wa-ack-slot">' + (m.direction === 'out' && m.msg_type !== 'note' ? ackIcon(m.ack_status) : '') + '</span>'
       + replyBtn
       + '</div>'
-      + (m.error_msg ? '<div class="text-danger small mt-1">' + esc(m.error_msg) + '</div>' : '')
+      + '<div class="wa-err-slot">' + (m.error_msg ? '<div class="text-danger small mt-1">' + esc(m.error_msg) + '</div>' : '') + '</div>'
       + '</div></div>';
   }
 
-  function attachQuoteHandlers(scopeEl) {
-    (scopeEl || elMsgContainer).querySelectorAll('.wa-btn-quote').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state.quotedWamid = b.getAttribute('data-wamid') || '';
-        elQuoteText.textContent = b.getAttribute('data-qtxt') || 'Pesan';
-        elQuoteBar.classList.remove('d-none');
-        elMsgInput.focus();
-      });
-    });
-  }
+  elMsgContainer.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-quote') : null;
+    if (!b) return;
+    state.quotedWamid = b.getAttribute('data-wamid') || '';
+    elQuoteText.textContent = b.getAttribute('data-qtxt') || 'Pesan';
+    elQuoteBar.classList.remove('d-none');
+    elMsgInput.focus();
+  });
 
   function renderCrm(crm) {
     if (!crm) return;
@@ -543,6 +564,8 @@ require __DIR__ . '/../../includes/header.php';
     }
 
     var bks = crm.bookings || [];
+    var canReplyCur = CAN_REPLY_GLOBAL && (!state.activeConv || Number(state.activeConv.can_reply || 0) === 1);
+    var disAttr = canReplyCur ? '' : ' disabled';
     html += '<div class="fw-semibold mb-2">Riwayat Booking (' + bks.length + ')</div>';
     if (!bks.length) {
       html += '<div class="text-muted small">Belum ada booking tercatat untuk kontak ini.</div>';
@@ -560,10 +583,10 @@ require __DIR__ . '/../../includes/header.php';
           + (b.remaining > 0.01 ? ' <span class="text-danger">(Sisa Rp ' + Number(b.remaining).toLocaleString('id-ID') + ')</span>' : ' <span class="text-success">(Lunas)</span>')
           + '</div>'
           + '<div class="d-flex flex-wrap gap-1 mt-2">'
-          + '<button type="button" class="btn btn-sm btn-outline-success py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_ticket) + '">E-Tiket</button>'
-          + '<button type="button" class="btn btn-sm btn-danger py-0 px-2 wa-send-pdf" data-btype="' + esc(b.type) + '" data-bid="' + b.id + '"><i class="bi bi-file-earmark-pdf me-1"></i>Kirim PDF</button>'
-          + (b.remaining > 0.01 ? '<button type="button" class="btn btn-sm btn-outline-warning text-dark py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_bill) + '">Tagihan/QRIS</button>' : '')
-          + '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_driver) + '">Info Sopir</button>'
+          + '<button type="button" class="btn btn-sm btn-outline-success py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_ticket) + '"' + disAttr + '>E-Tiket</button>'
+          + '<button type="button" class="btn btn-sm btn-danger py-0 px-2 wa-send-pdf" data-btype="' + esc(b.type) + '" data-bid="' + b.id + '"' + disAttr + '><i class="bi bi-file-earmark-pdf me-1"></i>Kirim PDF</button>'
+          + (b.remaining > 0.01 ? '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_bill) + '"' + disAttr + '>Tagihan/QRIS</button>' : '')
+          + '<button type="button" class="btn btn-sm btn-outline-info py-0 px-2 wa-insert-tpl" data-tpl="' + esc(b.tpl_driver) + '"' + disAttr + '>Info Sopir</button>'
           + '</div></div></div>';
       });
     }
@@ -571,13 +594,15 @@ require __DIR__ . '/../../includes/header.php';
 
     elCrmBody.querySelectorAll('.wa-insert-tpl').forEach(function (btn) {
       btn.addEventListener('click', function () {
+        if (btn.disabled) return;
         elMsgInput.value = btn.getAttribute('data-tpl') || '';
+        elMsgInput.dispatchEvent(new Event('input'));
         elMsgInput.focus();
       });
     });
     elCrmBody.querySelectorAll('.wa-send-pdf').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        if (!state.convId) return;
+        if (btn.disabled || !state.convId) return;
         var origHtml = btn.innerHTML;
         btn.disabled = true;
         btn.textContent = 'Mengirim...';
@@ -603,6 +628,7 @@ require __DIR__ . '/../../includes/header.php';
     elCrmBody.querySelectorAll('.wa-ai-extract').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var bType = btn.getAttribute('data-type');
+        var preWin = window.open('about:blank', '_blank');
         btn.disabled = true;
         fetch(AI_URL + '?conv_id=' + encodeURIComponent(state.convId))
           .then(function (r) { return r.json(); })
@@ -610,8 +636,17 @@ require __DIR__ . '/../../includes/header.php';
             btn.disabled = false;
             if (d.ok && d.text) {
               sessionStorage.setItem('vst_wa_ai_prefill', d.text);
-              window.open(APP + '/pages/' + bType + '/bookings/form.php?from_wa=1', '_blank');
+              var targetUrl = APP + '/pages/' + bType + '/bookings/form.php?from_wa=1';
+              if (preWin && !preWin.closed) preWin.location.href = targetUrl;
+              else window.open(targetUrl, '_blank');
+            } else {
+              if (preWin && !preWin.closed) preWin.close();
+              alert(d.error || 'Belum ada teks percakapan yang cukup untuk diekstrak.');
             }
+          })
+          .catch(function () {
+            btn.disabled = false;
+            if (preWin && !preWin.closed) preWin.close();
           });
       });
     });
@@ -645,7 +680,7 @@ require __DIR__ . '/../../includes/header.php';
 
     elAssignSel.value = String(conv.assigned_user_id || 0);
     if (conv.status === 'resolved') {
-      elResolveBtn.className = 'btn btn-sm btn-outline-warning text-dark';
+      elResolveBtn.className = 'btn btn-sm btn-outline-warning';
       elResolveBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i><span>Buka Lagi</span>';
     } else {
       elResolveBtn.className = 'btn btn-sm btn-outline-success';
@@ -653,6 +688,8 @@ require __DIR__ . '/../../includes/header.php';
     }
 
     var canReply = CAN_REPLY_GLOBAL && Number(conv.can_reply || 0) === 1;
+    elAssignSel.disabled = !canReply;
+    elResolveBtn.disabled = !canReply;
     elSendForm.classList.toggle('d-none', !canReply);
     elReadonlyWarn.classList.toggle('d-none', canReply);
 
@@ -691,22 +728,34 @@ require __DIR__ . '/../../includes/header.php';
     state.hasOlder = false;
     elMsgContainer.innerHTML = '';
     elGrid.classList.add('mobile-chat-open');
+    document.body.classList.add('wa-mobile-chat-open');
+    if (state.pollCtrl) {
+      try { state.pollCtrl.abort(); } catch (e) {}
+    }
     pollNow(true, true, true);
   }
 
   function pollNow(includeMeta, includeCrm, markSeen) {
+    var reqConvId = state.convId;
+    var reqSeq = ++state.pollSeq;
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    if (state.pollCtrl && (includeCrm || markSeen)) {
+      try { state.pollCtrl.abort(); } catch (e) {}
+    }
+    state.pollCtrl = ctrl;
+
     var params = new URLSearchParams({
       session_id: String(state.sessionId),
       filter: state.filter,
       tag: state.tag,
       q: state.q,
-      conv_id: String(state.convId),
+      conv_id: String(reqConvId),
       since_msg_id: String(state.lastMsgId),
       include_meta: includeMeta ? '1' : '0',
       include_crm: includeCrm ? '1' : '0',
       mark_seen: markSeen ? '1' : '0'
     });
-    return fetch(POLL_URL + '?' + params.toString())
+    return fetch(POLL_URL + '?' + params.toString(), ctrl ? { signal: ctrl.signal } : {})
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.ok) return;
@@ -739,11 +788,30 @@ require __DIR__ . '/../../includes/header.php';
         renderSessionsUI();
         renderConversations(d.conversations || []);
 
+        // Abaikan pembaruan ruang chat bila user sudah pindah percakapan saat request di perjalanan
+        if (reqConvId !== state.convId || (reqConvId > 0 && reqSeq < state.pollSeq && includeCrm)) {
+          return;
+        }
+
         if (d.active_conv) {
           applyActiveConvHeader(d.active_conv);
         }
         if (d.crm) {
           renderCrm(d.crm);
+        }
+
+        var ackUpdates = d.ack_updates || [];
+        if (ackUpdates.length) {
+          ackUpdates.forEach(function (ak) {
+            var row = elMsgContainer.querySelector('[data-mid="' + ak.id + '"]');
+            if (!row) return;
+            var slot = row.querySelector('.wa-ack-slot');
+            if (slot) slot.innerHTML = ackIcon(ak.ack_status);
+            var errSlot = row.querySelector('.wa-err-slot');
+            if (errSlot) {
+              errSlot.innerHTML = ak.error_msg ? ('<div class="text-danger small mt-1">' + esc(ak.error_msg) + '</div>') : '';
+            }
+          });
         }
 
         var msgs = d.messages || [];
@@ -760,7 +828,6 @@ require __DIR__ . '/../../includes/header.php';
           });
           if (frag) {
             elMsgContainer.insertAdjacentHTML('beforeend', frag);
-            attachQuoteHandlers(elMsgContainer);
             if (isInitial || wasNearBottom) {
               elMsgScroll.scrollTop = elMsgScroll.scrollHeight;
             }
@@ -777,14 +844,15 @@ require __DIR__ . '/../../includes/header.php';
   // Load older cursor messages
   document.getElementById('waLoadOlderBtn').addEventListener('click', function () {
     if (!state.convId || !state.firstMsgId) return;
+    var reqCid = state.convId;
     var params = new URLSearchParams({
-      conv_id: String(state.convId),
+      conv_id: String(reqCid),
       before_msg_id: String(state.firstMsgId)
     });
     fetch(POLL_URL + '?' + params.toString())
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (!d.ok) return;
+        if (!d.ok || reqCid !== state.convId) return;
         var msgs = d.messages || [];
         var prevH = elMsgScroll.scrollHeight;
         var frag = '';
@@ -796,7 +864,6 @@ require __DIR__ . '/../../includes/header.php';
         });
         if (frag) {
           elMsgContainer.insertAdjacentHTML('afterbegin', frag);
-          attachQuoteHandlers(elMsgContainer);
           elMsgScroll.scrollTop = elMsgScroll.scrollHeight - prevH;
         }
         state.hasOlder = Boolean(d.has_older);
@@ -829,6 +896,7 @@ require __DIR__ . '/../../includes/header.php';
           return;
         }
         elMsgInput.value = '';
+        elMsgInput.style.height = 'auto';
         elFileInput.value = '';
         elFileChip.classList.add('d-none');
         state.quotedWamid = '';
@@ -896,6 +964,8 @@ require __DIR__ . '/../../includes/header.php';
     });
   }
   elMsgInput.addEventListener('input', function () {
+    elMsgInput.style.height = 'auto';
+    elMsgInput.style.height = Math.min(elMsgInput.scrollHeight, 110) + 'px';
     var val = elMsgInput.value;
     if (val.startsWith('/')) {
       showQuickPop(val.slice(1).split(/\s/)[0]);
@@ -938,14 +1008,16 @@ require __DIR__ . '/../../includes/header.php';
   // Assign / Resolve / Search / Filters / Mobile UI
   elAssignSel.addEventListener('change', function () {
     if (!state.convId) return;
-    postAction({ action: 'assign', conv_id: state.convId, user_id: Number(elAssignSel.value) }).then(function () {
+    postAction({ action: 'assign', conv_id: state.convId, user_id: Number(elAssignSel.value) }).then(function (r) {
+      if (r && !r.ok) alert(r.error || 'Gagal mengubah penugasan CS.');
       pollNow(false, false, false);
     });
   });
   elResolveBtn.addEventListener('click', function () {
     if (!state.convId || !state.activeConv) return;
     var act = state.activeConv.status === 'resolved' ? 'reopen' : 'resolve';
-    postAction({ action: act, conv_id: state.convId }).then(function () {
+    postAction({ action: act, conv_id: state.convId }).then(function (r) {
+      if (r && !r.ok) alert(r.error || 'Gagal memperbarui status percakapan.');
       pollNow(false, false, false);
     });
   });
@@ -982,6 +1054,7 @@ require __DIR__ . '/../../includes/header.php';
   });
   document.getElementById('waBackMobile').addEventListener('click', function () {
     elGrid.classList.remove('mobile-chat-open');
+    document.body.classList.remove('wa-mobile-chat-open');
   });
   document.getElementById('waToggleCrmBtn').addEventListener('click', function () {
     elCrmPanel.classList.add('show-mobile');
@@ -1018,13 +1091,21 @@ require __DIR__ . '/../../includes/header.php';
           elRtBadge.textContent = 'WebSocket Live';
           elRtBadge.className = 'badge bg-success-subtle text-success border border-success-subtle small';
         });
-        ws.addEventListener('message', function () {
-          pollNow(false, false, state.convId > 0 && !document.hidden);
+        ws.addEventListener('message', function (ev) {
+          try {
+            var dWs = JSON.parse(String(ev.data || '{}'));
+            if (dWs && dWs.event === 'ws_ready') return;
+          } catch (e) {}
+          clearTimeout(state.wsPollTimer);
+          state.wsPollTimer = setTimeout(function () {
+            pollNow(false, false, state.convId > 0 && !document.hidden);
+          }, 350);
         });
-        ws.addEventListener('close', function () {
+        ws.addEventListener('close', function (ev) {
           state.wsConnected = false;
           elRtBadge.textContent = 'Polling 2.5d';
           elRtBadge.className = 'badge bg-body-secondary text-body-secondary border small';
+          if (ev && (ev.code === 4001 || ev.code === 4003)) return;
           setTimeout(connectWebSocket, 10000);
         });
       })

@@ -162,8 +162,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $ins = $db->prepare('INSERT INTO wa_session_agents (session_id, user_id, can_reply) VALUES (?, ?, ?)');
                 foreach ($checkedUids as $auid) {
-                    $chkU = $db->prepare('SELECT 1 FROM users WHERE id = ? AND is_active = 1 AND (company_id = ? OR company_id IS NULL) LIMIT 1');
-                    $chkU->bind_param('ii', $auid, $cid);
+                    $chkU = $db->prepare('SELECT 1 FROM users u
+                        LEFT JOIN user_companies uc ON uc.user_id = u.id AND uc.company_id = ?
+                        WHERE u.id = ? AND u.is_active = 1 AND (u.company_id = ? OR uc.company_id IS NOT NULL OR u.company_id IS NULL)
+                        LIMIT 1');
+                    $chkU->bind_param('iii', $cid, $auid, $cid);
                     $chkU->execute();
                     $validU = $chkU->get_result()->num_rows > 0;
                     $chkU->close();
@@ -281,12 +284,14 @@ foreach ($stA->get_result()->fetch_all(MYSQLI_ASSOC) as $ar) {
 }
 $stA->close();
 
-// Daftar seluruh user aktif perusahaan & cabang
-$stU = $db->prepare('SELECT u.id, u.full_name, u.username, r.name AS role_name, u.company_id
-    FROM users u JOIN roles r ON r.id = u.role_id
-    WHERE u.is_active = 1 AND (u.company_id = ? OR u.company_id IS NULL)
+// Daftar seluruh user aktif perusahaan & cabang (termasuk user multi-perusahaan via user_companies)
+$stU = $db->prepare('SELECT DISTINCT u.id, u.full_name, u.username, r.name AS role_name, u.company_id
+    FROM users u
+    JOIN roles r ON r.id = u.role_id
+    LEFT JOIN user_companies uc ON uc.user_id = u.id AND uc.company_id = ?
+    WHERE u.is_active = 1 AND (u.company_id = ? OR uc.company_id IS NOT NULL OR u.company_id IS NULL)
     ORDER BY (r.name = "Super Admin") DESC, u.full_name ASC');
-$stU->bind_param('i', $cid);
+$stU->bind_param('ii', $cid, $cid);
 $stU->execute();
 $companyUsers = $stU->get_result()->fetch_all(MYSQLI_ASSOC);
 $stU->close();
@@ -364,7 +369,7 @@ require __DIR__ . '/../../includes/header.php';
 
     <?php if ($tab === 'automation'): ?>
         <div class="card shadow-sm border-0" style="max-width:760px">
-            <div class="card-header bg-white fw-semibold"><i class="bi bi-bell-fill text-warning me-2"></i>Alert Putus Koneksi ke Owner &amp; Pengingat Trip H-1</div>
+            <div class="card-header bg-body fw-semibold"><i class="bi bi-bell-fill text-warning me-2"></i>Alert Putus Koneksi ke Owner &amp; Pengingat Trip H-1</div>
             <div class="card-body">
                 <form method="post">
                     <?= csrf_field() ?>
@@ -413,7 +418,7 @@ require __DIR__ . '/../../includes/header.php';
         <div class="row g-3">
             <div class="col-lg-5">
                 <div class="card shadow-sm border-0">
-                    <div class="card-header bg-white fw-semibold">Tambah / Ubah Template Balasan Cepat</div>
+                    <div class="card-header bg-body fw-semibold">Tambah / Ubah Template Balasan Cepat</div>
                     <div class="card-body">
                         <form method="post">
                             <?= csrf_field() ?>
@@ -446,7 +451,7 @@ require __DIR__ . '/../../includes/header.php';
             </div>
             <div class="col-lg-7">
                 <div class="card shadow-sm border-0">
-                    <div class="card-header bg-white fw-semibold">Daftar Quick Replies</div>
+                    <div class="card-header bg-body fw-semibold">Daftar Quick Replies</div>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover mb-0 align-middle">
                             <thead><tr><th>Shortcut</th><th>Judul &amp; Isi</th><th class="text-end">Aksi</th></tr></thead>
@@ -582,6 +587,7 @@ require __DIR__ . '/../../includes/header.php';
                             <?php if ($s['status'] !== 'connected'): ?>
                                 <button type="button" class="btn btn-sm btn-success btn-open-qr"
                                         data-sid="<?= $sid ?>"
+                                        data-skey="<?= e($s['session_key']) ?>"
                                         data-label="<?= e($s['label']) ?>"
                                         data-qr="<?= e((string) ($s['qr_code'] ?? '')) ?>"
                                         data-pairing="<?= e((string) ($s['pairing_code'] ?? '')) ?>">
@@ -826,6 +832,7 @@ require __DIR__ . '/../../includes/header.php';
   // QR Scan Modal + Polling
   var qrTimer = null;
   var activeQrSid = 0;
+  var activeQrKey = '';
   function showQrState(status, qrData, pairCode, errText) {
     var stEl = document.getElementById('mqStatus');
     var box = document.getElementById('mqQrBox');
@@ -858,6 +865,7 @@ require __DIR__ . '/../../includes/header.php';
   document.querySelectorAll('.btn-open-qr').forEach(function (btn) {
     btn.addEventListener('click', function () {
       activeQrSid = Number(btn.getAttribute('data-sid'));
+      activeQrKey = btn.getAttribute('data-skey') || '';
       document.getElementById('mqLabel').textContent = btn.getAttribute('data-label') || '';
       showQrState('connecting', btn.getAttribute('data-qr') || '', btn.getAttribute('data-pairing') || '', '');
       bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQr')).show();
@@ -873,22 +881,15 @@ require __DIR__ . '/../../includes/header.php';
       qrTimer = setInterval(function () {
         postAction({ action: 'session_sync' }).then(function (r) {
           if (!r.ok || !r.gateway || !r.gateway.data) return;
-          fetch(pollUrl).then(function (pr) { return pr.json(); }).then(function (pd) {
-            if (!pd.ok) return;
-            var found = (pd.sessions || []).find(function (s) { return Number(s.id) === activeQrSid; });
-            if (found && found.status === 'connected') {
-              clearInterval(qrTimer);
-              showQrState('connected', '', '', '');
-            } else {
-              var gwKeys = Object.keys(r.gateway.data);
-              for (var i = 0; i < gwKeys.length; i++) {
-                var item = r.gateway.data[gwKeys[i]];
-                if (found && gwKeys[i] === found.session_key) {
-                  showQrState(item.status, item.qr_code, item.pairing_code, item.last_error);
-                }
-              }
-            }
-          });
+          var item = activeQrKey ? r.gateway.data[activeQrKey] : null;
+          if (!item) return;
+          if (item.status === 'connected') {
+            clearInterval(qrTimer);
+            qrTimer = null;
+            showQrState('connected', '', '', '');
+          } else {
+            showQrState(item.status || 'disconnected', item.qr_code || '', item.pairing_code || '', item.last_error || '');
+          }
         });
       }, 2500);
     });
