@@ -333,6 +333,13 @@ require __DIR__ . '/../../../includes/header.php';
                                 <tr><th style="width:40px">Pilih</th><th>Item Fasilitas</th><th style="width:84px" class="text-center">Qty</th><th class="text-end" style="width:120px">Modal (HPP)</th><th class="text-end" style="width:125px">Subtotal Jual</th></tr>
                             </thead>
                             <tbody id="tbItemsBody"></tbody>
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td colspan="3" class="text-end">Total Rincian</td>
+                                    <td class="text-end text-danger" id="tbItemsTotalHpp">Rp 0</td>
+                                    <td class="text-end text-primary" id="tbItemsTotalSell">Rp 0</td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div></div>
                 </div>
@@ -493,6 +500,10 @@ require __DIR__ . '/../../../includes/header.php';
     if (remEl) {
       remEl.textContent = fmtRp(Math.max(0, totalDeal - paidSoFar));
     }
+    var totHppEl = document.getElementById('tbItemsTotalHpp');
+    var totSellEl = document.getElementById('tbItemsTotalSell');
+    if (totHppEl) totHppEl.textContent = fmtRp(q.total_cost_hpp);
+    if (totSellEl) totSellEl.textContent = fmtRp(q.actual_sell_sum);
   }
 
   function filterScheduleOptions() {
