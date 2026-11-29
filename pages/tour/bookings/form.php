@@ -226,7 +226,7 @@ require __DIR__ . '/../../../includes/header.php';
                     <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
                             <span class="fw-bold">2. Rincian Fasilitas, Add-On &amp; Modal HPP (Live)</span>
-                            <div class="text-muted" style="font-size:.76rem">Pax genap di brosur memakai Harga Tier; pax ganjil otomatis memakai Kalkulator Komponen Aktual.</div>
+                            <div class="text-muted" style="font-size:.76rem">Harga paket dihitung otomatis berdasarkan rincian komponen, margin, pembulatan, dan jumlah pax.</div>
                         </div>
                         <span class="badge bg-info-subtle text-info-emphasis border" id="tbSourceBadge">Memuat...</span>
                     </div>
