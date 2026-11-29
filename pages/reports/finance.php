@@ -40,6 +40,23 @@ $cards = [
 ];
 
 $header_actions = report_header_actions('pages/reports/finance_export.php', $f);
+require_once __DIR__ . '/../../includes/finance_sync.php';
+$lockCid = is_super_admin()
+    ? ((int) ($f['filter_company_id'] ?? 0) ?: (int) (active_company_id() ?? 0))
+    : (int) (active_company_id() ?? 0);
+if ($lockCid <= 0 && !empty($f['company_ids'])) {
+    $lockCid = (int) $f['company_ids'][0];
+}
+$lockInfo      = $lockCid > 0 ? finance_lock_info($lockCid) : ['lock_date' => '', 'lock_note' => '', 'lock_by' => '', 'lock_at' => ''];
+$isPeriodLocked = ($lockInfo['lock_date'] ?? '') !== '';
+$lastMonthEnd  = date('Y-m-t', strtotime('first day of last month'));
+$defaultLockDt = $isPeriodLocked ? (string) $lockInfo['lock_date'] : $lastMonthEnd;
+$returnFinUrl  = 'pages/reports/finance.php?' . http_build_query(array_filter([
+    'from'         => $f['from'] ?? '',
+    'to'           => $f['to'] ?? '',
+    'company_id'   => !empty($f['filter_company_id']) ? (int) $f['filter_company_id'] : null,
+    'booking_type' => ($f['booking_type'] ?? 'all') !== 'all' ? $f['booking_type'] : null,
+], static fn($v): bool => $v !== null && $v !== ''));
 
 $active = 'reports';
 $title  = 'Laporan Keuangan';
@@ -52,6 +69,31 @@ require __DIR__ . '/../../includes/header.php';
         [['text' => tanggal_indo($f['from']) . ' – ' . tanggal_indo($f['to']), 'class' => 'bg-light text-secondary border']],
         $header_actions
     ) ?>
+
+    <?php if ($lockCid > 0 && (can('finance.manage') || $isPeriodLocked)): ?>
+    <div class="alert <?= $isPeriodLocked ? 'alert-warning' : 'alert-light border' ?> d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 mb-3 small">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi <?= $isPeriodLocked ? 'bi-lock-fill text-warning' : 'bi-unlock text-secondary' ?> fs-6"></i>
+            <div>
+                <?php if ($isPeriodLocked): ?>
+                    <strong>Tutup Buku Bulanan Aktif:</strong> Transaksi kas, pengeluaran/pemasukan, dan booking dengan tanggal efektif &le; <strong><?= e(tanggal_indo($lockInfo['lock_date'])) ?></strong> terkunci (hanya baca/export).
+                    <?php if (!empty($lockInfo['lock_note'])): ?>
+                        <span class="text-muted ms-1">(<?= e($lockInfo['lock_note']) ?>)</span>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <strong>Tutup Buku Bulanan:</strong> Periode belum dikunci — seluruh tanggal transaksi masih terbuka untuk edit/hapus.
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php if (can('finance.manage')): ?>
+            <button type="button" id="btnPeriodLock"
+                    class="btn btn-sm <?= $isPeriodLocked ? 'btn-warning' : 'btn-outline-secondary' ?> text-nowrap"
+                    data-bs-toggle="modal" data-bs-target="#modalPeriodLock">
+                <i class="bi <?= $isPeriodLocked ? 'bi-sliders' : 'bi-lock' ?> me-1"></i><?= $isPeriodLocked ? 'Kelola Tutup Buku' : 'Tutup Buku' ?>
+            </button>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
@@ -621,6 +663,79 @@ require __DIR__ . '/../../includes/header.php';
             </table>
         </div>
     </div>
+
+    <?php if (can('finance.manage') && $lockCid > 0): ?>
+    <div class="modal fade" id="modalPeriodLock" tabindex="-1" aria-labelledby="modalPeriodLockLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="post" action="<?= APP_URL ?>/pages/finance/period_lock.php" id="formPeriodLock">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="company_id" value="<?= $lockCid ?>">
+                    <input type="hidden" name="return_to" value="<?= e($returnFinUrl) ?>">
+                    <div class="modal-header">
+                        <h5 class="modal-title fs-6 fw-semibold" id="modalPeriodLockLabel">
+                            <i class="bi bi-lock-fill text-warning me-2"></i>Tutup Buku Bulanan (Period Lock)
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted mb-3">
+                            Mengunci transaksi Buku Kas, Pengeluaran, Pemasukan, Pembayaran, dan perubahan/pembatalan Booking pada atau sebelum tanggal tutup buku. Laporan, cetak PDF, dan export Excel/CSV tetap dapat dibuka.
+                        </p>
+                        <?php if ($isPeriodLocked): ?>
+                            <div class="alert alert-warning py-2 px-3 small mb-3">
+                                Saat ini terkunci s/d <strong><?= e(tanggal_indo($lockInfo['lock_date'])) ?></strong>
+                                <?php if (!empty($lockInfo['lock_by'])): ?> oleh <strong><?= e($lockInfo['lock_by']) ?></strong><?php endif; ?>.
+                            </div>
+                        <?php endif; ?>
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-semibold mb-0" for="periodLockDate">Kunci Transaksi s/d Tanggal</label>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="btnLastMonthEnd" data-last-month="<?= e($lastMonthEnd) ?>">
+                                    Pakai Akhir Bulan Lalu (<?= e(tanggal_indo($lastMonthEnd)) ?>)
+                                </button>
+                            </div>
+                            <input type="date" class="form-control form-control-sm" id="periodLockDate" name="lock_date" value="<?= e($defaultLockDt) ?>" required>
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label small fw-semibold" for="periodLockNote">Catatan / Alasan</label>
+                            <input type="text" class="form-control form-control-sm" id="periodLockNote" name="lock_note"
+                                   value="<?= e((string) ($lockInfo['lock_note'] ?? '')) ?>"
+                                   placeholder="Mis. Tutup buku bulan lalu / Koreksi admin" maxlength="255">
+                        </div>
+                    </div>
+                    <div class="modal-footer justify-content-between">
+                        <?php if ($isPeriodLocked): ?>
+                            <button type="submit" name="action" value="unlock" class="btn btn-sm btn-outline-danger" formnovalidate>
+                                <i class="bi bi-unlock me-1"></i>Buka Kunci Periode
+                            </button>
+                        <?php else: ?>
+                            <span></span>
+                        <?php endif; ?>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" name="action" value="lock" class="btn btn-sm btn-warning fw-semibold">
+                                <i class="bi bi-lock-fill me-1"></i>Simpan Kunci Periode
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function () {
+      var btnLast = document.getElementById('btnLastMonthEnd');
+      var inpDate = document.getElementById('periodLockDate');
+      if (btnLast && inpDate) {
+        btnLast.addEventListener('click', function () {
+          var v = btnLast.getAttribute('data-last-month');
+          if (v) inpDate.value = v;
+        });
+      }
+    })();
+    </script>
+    <?php endif; ?>
 </main>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>

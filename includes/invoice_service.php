@@ -96,6 +96,7 @@ function invoice_add_payment(int $invoice_id, int $company_id, float $amount, ?i
         if ($inv['status'] === 'cancelled') {
             throw new RuntimeException('Invoice sudah dibatalkan — tidak bisa menerima pembayaran.');
         }
+        finance_assert_unlocked($real_cid, date('Y-m-d'), 'Pembayaran invoice');
 
         $paid = invoice_paid_total($invoice_id);
         $remaining = round((float) $inv['total'] - $paid, 2);
@@ -262,6 +263,58 @@ function booking_payments_sync(string $type, int $booking_id, int $invoice_id, i
                 'Total pembayaran (' . rupiah($grandPaid) . ') tidak boleh melebihi total tagihan (' . rupiah($invTotal) . ').'
                 . ($qrisTotal > 0 ? ' Maksimal pembayaran manual tersisa ' . rupiah($remainingAllowed) . '.' : '')
             );
+        }
+    }
+
+    // Tutup Buku Bulanan: izinkan simpan baris lama yg tgl <= lockDate bila tidak berubah; blokir tambah/ubah/hapus pada tgl <= lockDate.
+    $lockInfo = finance_lock_info($company_id);
+    $lockDate = $lockInfo['lock_date'] ?? null;
+    if ($lockDate !== null) {
+        $normNote = static fn(string $pType, string $pMethod): string => trim($pType) . ' | ' . trim($pMethod);
+        $oldLocked = [];
+        foreach ($existing as $exId => $exRow) {
+            if (!empty($exRow['is_auto_qris'])) {
+                continue;
+            }
+            $exDate = substr(trim((string) ($exRow['created_date'] ?? '')), 0, 10);
+            if ($exDate !== '' && $exDate <= $lockDate) {
+                $oldLocked[(int) $exId] = [
+                    'date'   => $exDate,
+                    'amount' => round((float) ($exRow['amount'] ?? 0), 2),
+                    'note'   => trim((string) ($exRow['note'] ?? '')),
+                ];
+            }
+        }
+        $seenLockedIds = [];
+        foreach ($pay_rows as $r) {
+            $rowId = (int) ($r['id'] ?? 0);
+            if ($rowId > 0 && !empty($existing[$rowId]['is_auto_qris'])) {
+                continue;
+            }
+            $rawAmt = (float) ($r['amount'] ?? 0);
+            if ($rawAmt <= 0) {
+                continue;
+            }
+            $pType   = trim((string) ($r['pay_type'] ?? 'Down Payment (DP)')) ?: 'Down Payment (DP)';
+            $pMethod = trim((string) ($r['pay_method'] ?? 'Transfer')) ?: 'Transfer';
+            $pDate   = trim((string) ($r['pay_date'] ?? date('Y-m-d')));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $pDate)) {
+                $pDate = date('Y-m-d');
+            }
+            if ($rowId > 0 && isset($oldLocked[$rowId])) {
+                $ol = $oldLocked[$rowId];
+                if ($pDate !== $ol['date'] || abs($rawAmt - $ol['amount']) > 0.009 || $normNote($pType, $pMethod) !== $ol['note']) {
+                    finance_assert_unlocked($company_id, $ol['date'], 'Perubahan pembayaran pemesanan');
+                }
+                $seenLockedIds[$rowId] = true;
+            } elseif ($pDate <= $lockDate) {
+                finance_assert_unlocked($company_id, $pDate, 'Pembayaran pemesanan');
+            }
+        }
+        foreach ($oldLocked as $exId => $ol) {
+            if (empty($seenLockedIds[$exId])) {
+                finance_assert_unlocked($company_id, $ol['date'], 'Penghapusan pembayaran pemesanan');
+            }
         }
     }
 

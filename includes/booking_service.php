@@ -120,6 +120,34 @@ function booking_current_status(string $type, int $booking_id): string
     return $s ?: 'draft';
 }
 
+/** Tanggal efektif perjalanan / mulai sewa booking (untuk cek Tutup Buku Bulanan). */
+function booking_trip_date(string $type, int $booking_id, int $company_id): ?string
+{
+    $table = booking_table($type);
+    $col   = $type === 'rental' ? 'COALESCE(start_date, `date`)' : '`date`';
+    $st    = db()->prepare("SELECT {$col} FROM {$table} WHERE id = ? AND company_id = ? LIMIT 1");
+    $st->bind_param('ii', $booking_id, $company_id);
+    $st->execute();
+    $val = $st->get_result()->fetch_column();
+    $st->close();
+    return $val ? substr((string) $val, 0, 10) : null;
+}
+
+/** Kembalikan ID transaksi pengeluaran komisi pertama bila ada baris komisi booking yang sudah dicairkan. */
+function booking_paid_commission_tx_id(string $type, int $booking_id, int $company_id): int
+{
+    finance_ensure_schema();
+    $st = db()->prepare("SELECT commission_cash_tx_id FROM booking_cost_lines
+        WHERE booking_type = ? AND booking_id = ? AND company_id = ?
+          AND cost_type <> 'payment' AND commission_cash_tx_id IS NOT NULL AND commission_cash_tx_id > 0
+        ORDER BY id ASC LIMIT 1");
+    $st->bind_param('sii', $type, $booking_id, $company_id);
+    $st->execute();
+    $txId = (int) $st->get_result()->fetch_column();
+    $st->close();
+    return $txId;
+}
+
 /** Pajak perusahaan (%). Belum ada kolom -> default 0. */
 function booking_tax_percent(int $company_id): float
 {
@@ -263,7 +291,10 @@ function booking_create(string $type, array $data): array
     $db = db();
     $table = booking_table($type);
     $company_id = (int) $data['company_id'];
-    $doc_date = (string) ($data['date'] ?? $data['start_date'] ?? date('Y-m-d'));
+    $doc_date = (string) ($type === 'rental'
+        ? ($data['start_date'] ?? $data['date'] ?? date('Y-m-d'))
+        : ($data['date'] ?? date('Y-m-d')));
+    finance_assert_unlocked($company_id, $doc_date, 'Pemesanan baru');
     $doc = booking_unique_doc($type, $company_id, $doc_date);
 
     $db->begin_transaction();
@@ -351,6 +382,19 @@ function booking_change_status(string $type, int $booking_id, int $company_id, s
     $from = booking_current_status($type, $booking_id);
     if ($from === $to) {
         return;
+    }
+
+    $tripDate = booking_trip_date($type, $booking_id, $company_id);
+    if ($tripDate !== '') {
+        finance_assert_unlocked($company_id, $tripDate, 'Perubahan status pemesanan');
+    }
+    if ($to === 'cancelled') {
+        $paidTxId = booking_paid_commission_tx_id($type, $booking_id, $company_id);
+        if ($paidTxId > 0) {
+            throw new RuntimeException(
+                "Booking tidak dapat dibatalkan karena komisi sopir/kru sudah dicairkan di Pengeluaran (#{$paidTxId}). Hapus dulu transaksi Pengeluaran komisi tersebut."
+            );
+        }
     }
 
     $db = db();
@@ -498,6 +542,9 @@ function booking_reschedule(string $type, int $booking_id, int $company_id, stri
 {
     $table = booking_table($type);
     $db = db();
+    $oldTripDate = booking_trip_date($type, $booking_id, $company_id);
+    finance_assert_unlocked($company_id, $oldTripDate, 'Reschedule pemesanan');
+    finance_assert_unlocked($company_id, $date, 'Reschedule pemesanan ke');
     $from = booking_current_status($type, $booking_id);
     if (!booking_transition_ok($from, 'rescheduled') && $from !== 'rescheduled') {
         throw new RuntimeException("Tidak bisa reschedule dari status {$from}.");
@@ -662,7 +709,7 @@ function booking_crew_list(string $type, int $booking_id): array
 {
     booking_table($type);
     $st = db()->prepare("SELECT bcl.id, bcl.cost_type, bcl.description, bcl.employee_id,
-            bcl.amount, bcl.premi_value, bcl.premi_amount,
+            bcl.amount, bcl.premi_value, bcl.premi_amount, bcl.commission_cash_tx_id,
             e.code AS emp_code, e.name AS emp_name,
             COALESCE(e.job_title, '') AS job_title,
             COALESCE(e.job_position, '') AS job_position
@@ -725,27 +772,30 @@ function booking_crew_sync(string $type, int $booking_id, int $company_id, float
 {
     $table = booking_table($type);
     $db = db();
-    // Hapus baris biaya kru/non-payment lama pada booking ini
-    $del = $db->prepare("DELETE FROM booking_cost_lines WHERE booking_type = ? AND booking_id = ? AND company_id = ? AND cost_type <> 'payment'");
-    $del->bind_param('sii', $type, $booking_id, $company_id);
-    $del->execute();
-    $del->close();
+    $tripDate = booking_trip_date($type, $booking_id, $company_id);
+    if ($tripDate !== '') {
+        finance_assert_unlocked($company_id, $tripDate, 'ubah biaya & komisi kru booking');
+    }
 
-    $ins = $db->prepare("INSERT INTO booking_cost_lines
-        (company_id, booking_type, booking_id, cost_type, description, amount, employee_id, premi_type, premi_value, premi_amount, created_user)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'nominal', ?, ?, ?)");
+    // Ambil baris biaya kru/non-payment yang ada agar komisi yang sudah dibayar tetap terkunci & utuh
+    $existingSt = $db->prepare("SELECT id, cost_type, employee_id, amount, commission_cash_tx_id
+        FROM booking_cost_lines
+        WHERE booking_type = ? AND booking_id = ? AND company_id = ? AND cost_type <> 'payment'
+        ORDER BY id ASC");
+    $existingSt->bind_param('sii', $type, $booking_id, $company_id);
+    $existingSt->execute();
+    $existingRows = $existingSt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $existingSt->close();
 
-    $crew_total = 0.0;
-    $driver_assignments = [];
-    $bbm_clean = $type === 'rental' ? round(max(0.0, $bbm), 2) : 0.0;
-
+    // Normalisasi baris input dan validasi kepemilikan karyawan
+    $normalizedIncoming = [];
     foreach ($crew_rows as $r) {
         $ctype = trim((string) ($r['type'] ?? 'Sopir'));
         if ($ctype === '') {
             $ctype = 'Sopir';
         }
         $emp_id = (int) ($r['employee_id'] ?? 0);
-        $amt    = max(0.0, (float) ($r['amount'] ?? 0));
+        $amt    = round(max(0.0, (float) ($r['amount'] ?? 0)), 2);
         if ($emp_id <= 0 && $amt <= 0) {
             continue;
         }
@@ -758,6 +808,78 @@ function booking_crew_sync(string $type, int $booking_id, int $company_id, float
             }
             $chkEmp->close();
         }
+        $normalizedIncoming[] = [
+            'type'        => $ctype,
+            'employee_id' => $emp_id,
+            'amount'      => $amt,
+        ];
+    }
+
+    $crew_total         = 0.0;
+    $driver_assignments = [];
+    $bbm_clean          = $type === 'rental' ? round(max(0.0, $bbm), 2) : 0.0;
+    $matchedIncoming    = [];
+    $unpaidIds          = [];
+
+    foreach ($existingRows as $ex) {
+        $exTxId = (int) ($ex['commission_cash_tx_id'] ?? 0);
+        if ($exTxId > 0) {
+            $exType  = trim((string) ($ex['cost_type'] ?? ''));
+            $exEmpId = (int) ($ex['employee_id'] ?? 0);
+            $exAmt   = round((float) ($ex['amount'] ?? 0), 2);
+            $foundIdx = null;
+            foreach ($normalizedIncoming as $idx => $inc) {
+                if (!empty($matchedIncoming[$idx])) {
+                    continue;
+                }
+                if (strcasecmp($exType, $inc['type']) === 0
+                    && $exEmpId === (int) $inc['employee_id']
+                    && abs($exAmt - (float) $inc['amount']) < 0.01) {
+                    $foundIdx = $idx;
+                    break;
+                }
+            }
+            if ($foundIdx === null) {
+                throw new RuntimeException(
+                    'Komisi kru (' . $exType . ' — ' . rupiah($exAmt) . ') sudah dibayar lewat Pengeluaran #' . $exTxId
+                    . ' dan terkunci. Hapus Pengeluaran tersebut terlebih dahulu jika ingin mengubah atau menghapus baris ini.'
+                );
+            }
+            $matchedIncoming[$foundIdx] = true;
+            $crew_total += $exAmt;
+            if ($exEmpId > 0 && preg_match('/^(sopir|driver)/i', $exType)) {
+                if (!in_array($exEmpId, $driver_assignments, true)) {
+                    $driver_assignments[] = $exEmpId;
+                }
+            }
+        } else {
+            $unpaidIds[] = (int) $ex['id'];
+        }
+    }
+
+    // Hapus hanya baris kru yang belum dibayar komisinya
+    if ($unpaidIds) {
+        $ph = implode(',', array_fill(0, count($unpaidIds), '?'));
+        $delSql = "DELETE FROM booking_cost_lines WHERE company_id = ? AND id IN ({$ph}) AND (commission_cash_tx_id IS NULL OR commission_cash_tx_id = 0)";
+        $del = $db->prepare($delSql);
+        $types = 'i' . str_repeat('i', count($unpaidIds));
+        $params = array_merge([$company_id], $unpaidIds);
+        $del->bind_param($types, ...$params);
+        $del->execute();
+        $del->close();
+    }
+
+    $ins = $db->prepare("INSERT INTO booking_cost_lines
+        (company_id, booking_type, booking_id, cost_type, description, amount, employee_id, premi_type, premi_value, premi_amount, created_user)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'nominal', ?, ?, ?)");
+
+    foreach ($normalizedIncoming as $idx => $r) {
+        if (!empty($matchedIncoming[$idx])) {
+            continue;
+        }
+        $ctype    = $r['type'];
+        $emp_id   = (int) $r['employee_id'];
+        $amt      = (float) $r['amount'];
         $emp_null = $emp_id > 0 ? $emp_id : null;
         $desc     = $ctype;
         $ins->bind_param('isissdidds', $company_id, $type, $booking_id, $ctype, $desc, $amt, $emp_null, $amt, $amt, $user);
@@ -851,6 +973,18 @@ function booking_delete(string $type, int $booking_id, int $company_id): string
 
     $real_cid = (int) $row['company_id'];
     $doc_no   = (string) ($row['document_number'] ?? ('#' . $booking_id));
+
+    $tripDate = booking_trip_date($type, $booking_id, $real_cid);
+    if ($tripDate !== '') {
+        finance_assert_unlocked($real_cid, $tripDate, 'hapus booking ' . $doc_no);
+    }
+    $paidCommTxId = booking_paid_commission_tx_id($type, $booking_id, $real_cid);
+    if ($paidCommTxId > 0) {
+        throw new RuntimeException(
+            'Booking ' . $doc_no . ' memiliki komisi kru yang sudah dibayar lewat Pengeluaran #' . $paidCommTxId
+            . '. Hapus data Pengeluaran tersebut terlebih dahulu sebelum menghapus booking.'
+        );
+    }
 
     $db->begin_transaction();
     try {

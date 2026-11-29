@@ -20,6 +20,7 @@ if (is_super_admin()) {
 $p    = paginate(cash_tx_count($f), (int) ($_GET['page'] ?? 1));
 $rows = cash_tx_list($f, $p['per_page'], $p['offset']);
 $sum  = cash_summary($f);
+$lockCid = is_super_admin() ? $filter_cid : (int) (active_company_id() ?? 0);
 
 $categoriesOpt = cash_distinct_categories($f, 'in');
 
@@ -91,6 +92,7 @@ require __DIR__ . '/../../../includes/header.php';
         [['text' => number_format((int) $p['total'], 0, ',', '.') . ' Pemasukan', 'class' => 'bg-light text-secondary border']],
         $header_actions
     ) ?>
+    <?= finance_lock_banner_html($lockCid) ?>
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">

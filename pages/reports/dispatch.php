@@ -15,7 +15,7 @@ $header_actions = report_header_actions('pages/reports/dispatch_export.php', $f)
 $sum = $data['summary'];
 $drv = $data['drivers'];
 $det = $data['details'];
-$dt  = dispatch_totals($drv, ['tugas', 'selesai', 'berjalan', 'hari', 'komisi']);
+$dt  = dispatch_totals($drv, ['tugas', 'selesai', 'berjalan', 'hari', 'komisi', 'komisi_paid', 'komisi_unpaid']);
 
 $cards = [
     ['Total Penugasan',      $sum['total'],    'primary', 'clipboard-check'],
@@ -79,9 +79,16 @@ require __DIR__ . '/../../includes/header.php';
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span class="fw-semibold">Beban Kerja &amp; Hak Komisi per Driver</span>
+            <div>
+                <span class="fw-semibold">Beban Kerja &amp; Pencairan Komisi Driver</span>
+                <div class="small text-muted mt-1">
+                    Hak: <strong><?= e(rupiah((float) ($sum['total_komisi'] ?? 0))) ?></strong>
+                    · Sudah Dibayar: <strong class="text-success"><?= e(rupiah((float) ($sum['total_komisi_paid'] ?? 0))) ?></strong>
+                    · Belum Dibayar: <strong class="text-danger"><?= e(rupiah((float) ($sum['total_komisi_unpaid'] ?? 0))) ?></strong>
+                </div>
+            </div>
             <?php if (can('finance.manage')): ?>
-                <a class="btn btn-outline-danger btn-sm py-0 px-2" href="<?= e(APP_URL) ?>/pages/finance/expenses/form.php?category=<?= urlencode('Biaya Komisi Karyawan') ?>">
+                <a class="btn btn-outline-danger btn-sm py-0 px-2" href="<?= e(APP_URL) ?>/pages/finance/expenses/form.php?return=dispatch&amp;category=<?= urlencode('Biaya Komisi Karyawan') ?>">
                     <i class="bi bi-cash-coin me-1"></i>Catat Bayar Komisi
                 </a>
             <?php endif; ?>
@@ -93,9 +100,31 @@ require __DIR__ . '/../../includes/header.php';
                     <th class="text-end">Tugas</th><th class="text-end">Selesai</th>
                     <th class="text-end">Berjalan</th><th class="text-end">Hari Bertugas</th>
                     <th class="text-end">Hak Komisi</th>
+                    <th class="text-end">Sudah Dibayar</th>
+                    <th class="text-end">Belum Dibayar</th>
+                    <th class="text-end">Status / Aksi</th>
                 </tr></thead>
                 <tbody>
-                <?php foreach ($drv as $r): ?>
+                <?php foreach ($drv as $r):
+                    $komTot  = (float) ($r['komisi'] ?? 0);
+                    $komPaid = (float) ($r['komisi_paid'] ?? 0);
+                    $komUnp  = (float) ($r['komisi_unpaid'] ?? 0);
+                    $unpIds  = array_values(array_filter(array_map('intval', $r['unpaid_cost_ids'] ?? [])));
+                    $rowCid  = (int) ($r['company_id'] ?? 0);
+                    $payUrl  = '';
+                    if ($komUnp > 0 && $unpIds && can('finance.manage')) {
+                        $qs = array_filter([
+                            'return'      => 'dispatch',
+                            'category'    => 'Biaya Komisi Karyawan',
+                            'employee_id' => (int) $r['id'],
+                            'from'        => $f['from'],
+                            'to'          => $f['to'],
+                            'cost_ids'    => implode(',', $unpIds),
+                            'company_id'  => (is_super_admin() && active_company_id() === null && $rowCid > 0) ? $rowCid : null,
+                        ], static fn($v): bool => $v !== null && $v !== '');
+                        $payUrl = APP_URL . '/pages/finance/expenses/form.php?' . http_build_query($qs);
+                    }
+                ?>
                     <tr>
                         <td><?= e((string) $r['name']) ?></td>
                         <td class="text-muted small"><?= e((string) $r['code']) ?></td>
@@ -103,11 +132,24 @@ require __DIR__ . '/../../includes/header.php';
                         <td class="text-end"><?= (int) $r['selesai'] ?></td>
                         <td class="text-end"><?= (int) $r['berjalan'] ?></td>
                         <td class="text-end"><?= (int) $r['hari'] ?></td>
-                        <td class="text-end fw-semibold text-nowrap"><?= e(rupiah((float) ($r['komisi'] ?? 0))) ?></td>
+                        <td class="text-end fw-semibold text-nowrap"><?= e(rupiah($komTot)) ?></td>
+                        <td class="text-end text-success text-nowrap"><?= e(rupiah($komPaid)) ?></td>
+                        <td class="text-end fw-semibold text-nowrap <?= $komUnp > 0 ? 'text-danger' : 'text-muted' ?>"><?= e(rupiah($komUnp)) ?></td>
+                        <td class="text-end text-nowrap">
+                            <?php if ($komTot <= 0): ?>
+                                <span class="text-muted small">—</span>
+                            <?php elseif ($komUnp <= 0.01): ?>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle-fill me-1"></i>Lunas</span>
+                            <?php elseif ($payUrl !== ''): ?>
+                                <a class="btn btn-sm btn-danger py-0 px-2" href="<?= e($payUrl) ?>"><i class="bi bi-cash-coin me-1"></i>Bayar</a>
+                            <?php else: ?>
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Belum Dibayar</span>
+                            <?php endif; ?>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$drv): ?>
-                    <tr><td colspan="7" class="text-center text-muted py-3">Tidak ada penugasan atau hak komisi pada periode ini.</td></tr>
+                    <tr><td colspan="10" class="text-center text-muted py-3">Tidak ada penugasan atau hak komisi pada periode ini.</td></tr>
                 <?php endif; ?>
                 </tbody>
                 <tfoot class="table-light fw-semibold">
@@ -118,6 +160,9 @@ require __DIR__ . '/../../includes/header.php';
                         <td class="text-end"><?= (int) $dt['berjalan'] ?></td>
                         <td class="text-end"><?= (int) $dt['hari'] ?></td>
                         <td class="text-end text-nowrap"><?= e(rupiah((float) ($dt['komisi'] ?? 0))) ?></td>
+                        <td class="text-end text-success text-nowrap"><?= e(rupiah((float) ($dt['komisi_paid'] ?? 0))) ?></td>
+                        <td class="text-end text-danger text-nowrap"><?= e(rupiah((float) ($dt['komisi_unpaid'] ?? 0))) ?></td>
+                        <td></td>
                     </tr>
                 </tfoot>
             </table>

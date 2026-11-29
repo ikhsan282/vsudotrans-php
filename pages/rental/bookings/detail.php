@@ -159,6 +159,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db = db();
             $db->begin_transaction();
             try {
+                finance_assert_unlocked($booking_cid, (string) ($b['start_date'] ?? $b['date'] ?? ''), 'Perubahan pemesanan rental');
+                finance_assert_unlocked($booking_cid, $start_date, 'Tanggal mulai sewa');
+
                 $up = $db->prepare('UPDATE rental_car_bookings
                     SET branch_id = ?, date = ?, time = ?, start_date = ?, end_date = ?, trip = ?, bbm = ?,
                         pickup_address = ?, pickup_point_province_id = ?, pickup_point_city_id = ?, pickup_point_district_id = ?,

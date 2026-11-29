@@ -14,6 +14,7 @@ $returnMap = [
     'expenses'  => 'pages/finance/expenses/index.php',
     'cash'      => 'pages/finance/cash/index.php',
     'dashboard' => 'pages/dashboard/index.php',
+    'dispatch'  => 'pages/reports/dispatch.php',
 ];
 if (!isset($returnMap[$returnKey])) {
     $returnKey = 'expenses';
@@ -58,19 +59,74 @@ $masterCats    = cash_master_categories('out', $cid, true);
 $validCatNames = array_column($masterCats, 'name');
 $existingCat   = trim((string) ($row['category'] ?? ''));
 
+$rawCostIdsStr = $row === null ? trim((string) ($_POST['commission_cost_ids'] ?? $_GET['cost_ids'] ?? '')) : '';
+$reqCostIds    = array_values(array_unique(array_filter(array_map('intval', preg_split('/\s*,\s*/', $rawCostIdsStr) ?: []), static fn(int $v): bool => $v > 0)));
+$linkedCostRows = [];
+$linkedCostIds  = [];
+$linkedCostSum  = 0.0;
+$linkedEmpName  = '';
+
+if ($row === null && $reqCostIds) {
+    $ph   = implode(',', array_fill(0, count($reqCostIds), '?'));
+    $typ  = 'i' . str_repeat('i', count($reqCostIds));
+    $stCl = db()->prepare("SELECT bcl.id, bcl.booking_type, bcl.booking_id, bcl.cost_type, bcl.amount,
+                                  COALESCE(e.name, '') AS emp_name,
+                                  COALESCE(tb.document_number, rb.document_number, '') AS doc_no,
+                                  COALESCE(tb.date, rb.start_date, rb.date, DATE(bcl.created_date)) AS trip_date
+                             FROM booking_cost_lines bcl
+                             LEFT JOIN employees e ON e.id = bcl.employee_id
+                             LEFT JOIN travel_ticket_bookings tb ON bcl.booking_type = 'travel' AND tb.id = bcl.booking_id AND tb.company_id = bcl.company_id
+                             LEFT JOIN rental_car_bookings rb ON bcl.booking_type = 'rental' AND rb.id = bcl.booking_id AND rb.company_id = bcl.company_id
+                            WHERE bcl.company_id = ?
+                              AND bcl.id IN ({$ph})
+                              AND bcl.cost_type <> 'payment'
+                              AND bcl.commission_cash_tx_id IS NULL
+                              AND COALESCE((SELECT bsh.to_status FROM booking_status_history bsh WHERE bsh.booking_type = bcl.booking_type AND bsh.booking_id = bcl.booking_id ORDER BY bsh.id DESC LIMIT 1), 'draft') <> 'cancelled'
+                            ORDER BY trip_date ASC, bcl.id ASC");
+    $stCl->bind_param($typ, $cid, ...$reqCostIds);
+    $stCl->execute();
+    $linkedCostRows = $stCl->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stCl->close();
+    foreach ($linkedCostRows as $lcr) {
+        $linkedCostIds[] = (int) $lcr['id'];
+        $linkedCostSum  += round((float) ($lcr['amount'] ?? 0), 2);
+        if ($linkedEmpName === '' && !empty($lcr['emp_name'])) {
+            $linkedEmpName = (string) $lcr['emp_name'];
+        }
+    }
+    $linkedCostSum = round($linkedCostSum, 2);
+}
+
 $prefillCat = $row === null ? trim((string) ($_GET['category'] ?? '')) : '';
 if ($prefillCat !== '' && !in_array($prefillCat, $validCatNames, true)) {
     $prefillCat = '';
 }
-$prefillDesc = $row === null ? trim((string) ($_GET['description'] ?? '')) : '';
+$prefillDesc   = $row === null ? trim((string) ($_GET['description'] ?? '')) : '';
+$prefillAmount = '';
+if ($row === null && $linkedCostIds) {
+    if ($prefillCat === '' && in_array('Biaya Komisi Karyawan', $validCatNames, true)) {
+        $prefillCat = 'Biaya Komisi Karyawan';
+    }
+    $prefillAmount = number_format($linkedCostSum, 0, ',', '.');
+    if ($prefillDesc === '') {
+        $fromLbl = trim((string) ($_GET['from'] ?? ''));
+        $toLbl   = trim((string) ($_GET['to'] ?? ''));
+        $perLbl  = ($fromLbl !== '' && $toLbl !== '') ? " ({$fromLbl} s/d {$toLbl})" : '';
+        $whoLbl  = $linkedEmpName !== '' ? (' ' . $linkedEmpName) : '';
+        $docList = array_values(array_unique(array_filter(array_column($linkedCostRows, 'doc_no'))));
+        $docHint = $docList ? (' · ' . implode(', ', array_slice($docList, 0, 5)) . (count($docList) > 5 ? '…' : '')) : '';
+        $prefillDesc = 'Pembayaran komisi' . $whoLbl . $perLbl . $docHint;
+    }
+}
 
 $form = [
     'date'            => (string) ($row['date'] ?? date('Y-m-d')),
-    'amount_raw'      => $row !== null ? number_format((float) $row['amount'], 0, ',', '.') : '',
+    'amount_raw'      => $row !== null ? number_format((float) $row['amount'], 0, ',', '.') : $prefillAmount,
     'category_preset' => $row !== null ? $existingCat : $prefillCat,
     'description'     => (string) ($row['description'] ?? $prefillDesc),
 ];
-$existingProof = (string) ($row['proof_blob_path'] ?? '');
+$existingProof     = (string) ($row['proof_blob_path'] ?? '');
+$editCommLineCount = ($id > 0) ? (int) (finance_cash_tx_commission_counts([$id])[$id] ?? 0) : 0;
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -99,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'description'     => $form['description'],
         'proof_blob_path' => $existingProof,
     ];
-    $errors = array_merge($errors, cash_tx_validate($savePayload, $cid));
+    $errors = array_merge($errors, cash_tx_validate($savePayload, $cid, $row['date'] ?? null));
 
     if (!$errors) {
         $proofRes = cash_handle_proof_upload($cid, 'expenses', $existingProof, !empty($_POST['remove_proof']));
@@ -111,17 +167,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!$errors) {
-        $savedId = cash_tx_save($id, $savePayload, $cid, $_SESSION['username'] ?? null);
-        audit('kas.expense.' . ($id > 0 ? 'update' : 'create'), 'Pengeluaran #' . $savedId . ' [' . $chosenCategory . '] ' . rupiah($parsedAmount));
-        flash('success', 'Pengeluaran (' . $chosenCategory . ' — ' . rupiah($parsedAmount) . ') berhasil ' . ($id > 0 ? 'diperbarui' : 'dicatat') . '.');
-        if ($id === 0 && (string) ($_POST['save_and_new'] ?? '') === '1') {
-            $nextQs = array_filter([
-                'return'     => $returnKey !== 'expenses' ? $returnKey : null,
-                'company_id' => (is_super_admin() && active_company_id() === null) ? $cid : null,
-            ], static fn($v): bool => $v !== null);
-            redirect('pages/finance/expenses/form.php' . ($nextQs ? '?' . http_build_query($nextQs) : ''));
+        $db = db();
+        $db->begin_transaction();
+        try {
+            $savedId = cash_tx_save($id, $savePayload, $cid, $_SESSION['username'] ?? null);
+            $markedLines = 0;
+            if ($id === 0 && $linkedCostIds && strcasecmp($chosenCategory, 'Biaya Komisi Karyawan') === 0) {
+                $phMark  = implode(',', array_fill(0, count($linkedCostIds), '?'));
+                $typMark = 'ii' . str_repeat('i', count($linkedCostIds));
+                $stMark  = $db->prepare("UPDATE booking_cost_lines SET commission_cash_tx_id = ? WHERE company_id = ? AND commission_cash_tx_id IS NULL AND id IN ({$phMark})");
+                $stMark->bind_param($typMark, $savedId, $cid, ...$linkedCostIds);
+                $stMark->execute();
+                $markedLines = max(0, $stMark->affected_rows);
+                $stMark->close();
+            }
+            $db->commit();
+
+            audit('kas.expense.' . ($id > 0 ? 'update' : 'create'), 'Pengeluaran #' . $savedId . ' [' . $chosenCategory . '] ' . rupiah($parsedAmount) . ($markedLines > 0 ? " (tandai {$markedLines} baris komisi)" : ''));
+            $okMsg = 'Pengeluaran (' . $chosenCategory . ' — ' . rupiah($parsedAmount) . ') berhasil ' . ($id > 0 ? 'diperbarui' : 'dicatat') . '.';
+            if ($markedLines > 0) {
+                $okMsg .= ' ' . $markedLines . ' baris komisi sopir/kru ditandai Sudah Dibayar.';
+            }
+            flash('success', $okMsg);
+            if ($id === 0 && (string) ($_POST['save_and_new'] ?? '') === '1') {
+                $nextQs = array_filter([
+                    'return'     => $returnKey !== 'expenses' ? $returnKey : null,
+                    'company_id' => (is_super_admin() && active_company_id() === null) ? $cid : null,
+                ], static fn($v): bool => $v !== null);
+                redirect('pages/finance/expenses/form.php' . ($nextQs ? '?' . http_build_query($nextQs) : ''));
+            }
+            redirect($returnPath);
+        } catch (Throwable $e) {
+            $db->rollback();
+            $errors[] = $e->getMessage();
         }
-        redirect($returnPath);
     }
 }
 
@@ -131,6 +210,7 @@ $hasLegacyCat = $row !== null && $existingCat !== '' && !in_array($existingCat, 
 require __DIR__ . '/../../../includes/header.php';
 ?>
 <main class="p-2 p-md-3">
+    <?= finance_lock_banner_html($cid) ?>
     <?= ui_erp_toolbar(
         'Pengeluaran',
         'receipt-cutoff',
@@ -144,10 +224,31 @@ require __DIR__ . '/../../../includes/header.php';
     <?php if ($errors): ?>
         <div class="alert alert-danger py-2 mb-2"><?php foreach ($errors as $err): ?><div><?= e($err) ?></div><?php endforeach; ?></div>
     <?php endif; ?>
+    <?php if ($row === null && $linkedCostRows): ?>
+        <div class="alert alert-info py-2 px-3 small mb-2">
+            <div class="fw-semibold mb-1"><i class="bi bi-check2-square me-1"></i>Melunasi <?= count($linkedCostRows) ?> baris komisi <?= $linkedEmpName !== '' ? 'untuk <strong>' . e($linkedEmpName) . '</strong>' : '' ?> (total <?= e(rupiah($linkedCostSum)) ?>):</div>
+            <div class="text-muted">
+                <?php foreach (array_slice($linkedCostRows, 0, 6) as $idx => $lcr): ?>
+                    <?= $idx > 0 ? ' · ' : '' ?><?= e(($lcr['doc_no'] ?: ('#' . $lcr['booking_id'])) . ' (' . $lcr['cost_type'] . ': ' . rupiah((float) $lcr['amount']) . ')') ?>
+                <?php endforeach; ?>
+                <?php if (count($linkedCostRows) > 6): ?> · dan <?= count($linkedCostRows) - 6 ?> baris lainnya<?php endif; ?>
+            </div>
+        </div>
+    <?php elseif ($editCommLineCount > 0): ?>
+        <div class="alert alert-success py-2 px-3 small mb-2">
+            <i class="bi bi-link-45deg me-1"></i>Transaksi pengeluaran ini melunasi <strong><?= $editCommLineCount ?> baris komisi sopir/kru</strong>. Menghapus transaksi ini akan membuka kembali status komisi tersebut menjadi <em>Belum Dibayar</em>.
+        </div>
+    <?php endif; ?>
     <form method="post" action="form.php<?= $id > 0 ? '?id=' . $id : '' ?>" id="formExpense" enctype="multipart/form-data">
         <?= csrf_field() ?>
         <input type="hidden" name="id" value="<?= $id ?>">
         <input type="hidden" name="return" value="<?= e($returnKey) ?>">
+        <?php if ($id === 0 && $linkedCostIds): ?>
+            <input type="hidden" name="commission_cost_ids" value="<?= e(implode(',', $linkedCostIds)) ?>">
+        <?php endif; ?>
+        <?php if (is_super_admin() && $id === 0 && active_company_id() === null): ?>
+            <input type="hidden" name="company_id" value="<?= $cid ?>">
+        <?php endif; ?>
         <div class="erp-window-card">
             <ul class="nav nav-tabs erp-sub-tabs" role="tablist">
                 <li class="nav-item" role="presentation">

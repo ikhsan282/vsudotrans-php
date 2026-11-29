@@ -19,6 +19,8 @@ if (is_super_admin()) {
 $p = paginate(cash_tx_count($f), (int) ($_GET['page'] ?? 1));
 $rows = cash_tx_list($f, $p['per_page'], $p['offset']);
 $sum = cash_summary($f);
+$commCounts = finance_cash_tx_commission_counts(array_column($rows, 'id'));
+$lockCid    = is_super_admin() ? $filter_cid : (int) (active_company_id() ?? 0);
 
 $qsParams = [
     'format'    => 'csv',
@@ -63,6 +65,7 @@ require __DIR__ . '/../../../includes/header.php';
         [['text' => number_format((int) $p['total'], 0, ',', '.') . ' Transaksi', 'class' => 'bg-light text-secondary border']],
         $header_actions
     ) ?>
+    <?= finance_lock_banner_html($lockCid) ?>
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
@@ -152,6 +155,10 @@ require __DIR__ . '/../../../includes/header.php';
                                 <span class="badge bg-info-subtle text-info-emphasis border ms-1">Auto Gaji</span>
                             <?php elseif ($isAuto): ?>
                                 <span class="badge bg-secondary-subtle text-secondary border ms-1">Auto</span>
+                            <?php endif; ?>
+                            <?php $commCount = (int) ($commCounts[(int) $r['id']] ?? 0); ?>
+                            <?php if ($commCount > 0): ?>
+                                <span class="badge bg-success-subtle text-success-emphasis border ms-1" title="Terhubung ke pencairan komisi sopir">Komisi (<?= $commCount ?> baris)</span>
                             <?php endif; ?>
                         </td>
                         <td><?= e((string) $r['description']) ?></td>

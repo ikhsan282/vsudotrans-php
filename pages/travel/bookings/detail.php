@@ -233,6 +233,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db = db();
             $db->begin_transaction();
             try {
+                finance_assert_unlocked($booking_cid, (string) ($b['date'] ?? ''), 'Perubahan pemesanan travel');
+                finance_assert_unlocked($booking_cid, $date, 'Tanggal berangkat');
+
                 $timeFull    = $time . ':00';
                 $catIdOrNull = $category_vehicle_id > 0 ? $category_vehicle_id : null;
                 $vehIdOrNull = $vehicle_id > 0 ? $vehicle_id : null;

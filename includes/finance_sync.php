@@ -17,7 +17,7 @@ function finance_ensure_schema(): void
 {
     static $checked = false;
     $hasSess = session_status() === PHP_SESSION_ACTIVE;
-    if ($checked || ($hasSess && !empty($_SESSION['_vst_schema_fin_v12']))) {
+    if ($checked || ($hasSess && !empty($_SESSION['_vst_schema_fin_v13']))) {
         $checked = true;
         return;
     }
@@ -180,11 +180,217 @@ function finance_ensure_schema(): void
     $dropRedundantIdx($db, 'travel_ticket_bookings', 'ix_travel_bookings_company');
     $dropRedundantIdx($db, 'rental_car_bookings', 'ix_rental_bookings_company');
 
+    // Paket 3: tracking pencairan komisi sopir (Alternatif 1) & Tutup Buku Bulanan (Period Lock)
+    $bclCols2Res = $db->query('SHOW COLUMNS FROM `booking_cost_lines`');
+    $bclCols2 = [];
+    if ($bclCols2Res) {
+        while ($c = $bclCols2Res->fetch_assoc()) {
+            $bclCols2[(string) $c['Field']] = true;
+        }
+    }
+    if (empty($bclCols2['commission_cash_tx_id'])) {
+        $db->query("ALTER TABLE `booking_cost_lines` ADD COLUMN `commission_cash_tx_id` INT(11) DEFAULT NULL COMMENT 'id cash_transactions saat komisi kru dicairkan' AFTER `premi_amount`");
+    }
+    $ensureIdx($db, 'booking_cost_lines', 'ix_bcl_comm_tx', '`commission_cash_tx_id`');
+
+    $compColsRes = $db->query('SHOW COLUMNS FROM `companies`');
+    $compCols = [];
+    if ($compColsRes) {
+        while ($c = $compColsRes->fetch_assoc()) {
+            $compCols[(string) $c['Field']] = true;
+        }
+    }
+    if (empty($compCols['finance_lock_date'])) {
+        $db->query("ALTER TABLE `companies` ADD COLUMN `finance_lock_date` DATE DEFAULT NULL COMMENT 'Tutup buku: transaksi & booking <= tanggal ini terkunci' AFTER `bot_phone`");
+    }
+    if (empty($compCols['finance_lock_note'])) {
+        $db->query("ALTER TABLE `companies` ADD COLUMN `finance_lock_note` VARCHAR(255) DEFAULT NULL AFTER `finance_lock_date`");
+    }
+    if (empty($compCols['finance_lock_by'])) {
+        $db->query("ALTER TABLE `companies` ADD COLUMN `finance_lock_by` VARCHAR(100) DEFAULT NULL AFTER `finance_lock_note`");
+    }
+    if (empty($compCols['finance_lock_at'])) {
+        $db->query("ALTER TABLE `companies` ADD COLUMN `finance_lock_at` DATETIME DEFAULT NULL AFTER `finance_lock_by`");
+    }
+
     if ($hasSess) {
-        $_SESSION['_vst_schema_fin_v12'] = 1;
+        $_SESSION['_vst_schema_fin_v13'] = 1;
     }
     finance_ensure_global_cash_categories();
     finance_backfill_booking_bbm_to_cash();
+}
+
+/** Cache in-memory info Tutup Buku per company_id agar tidak query berulang dalam 1 request. */
+function finance_lock_cache_clear(?int $companyId = null): void
+{
+    $GLOBALS['_vst_fin_lock_cache'] ??= [];
+    if ($companyId === null) {
+        $GLOBALS['_vst_fin_lock_cache'] = [];
+    } else {
+        unset($GLOBALS['_vst_fin_lock_cache'][$companyId]);
+    }
+}
+
+/** Ambil informasi Tutup Buku Bulanan milik perusahaan. */
+function finance_lock_info(int $companyId): array
+{
+    if ($companyId <= 0) {
+        return ['lock_date' => null, 'lock_note' => null, 'lock_by' => null, 'lock_at' => null];
+    }
+    finance_ensure_schema();
+    $GLOBALS['_vst_fin_lock_cache'] ??= [];
+    if (isset($GLOBALS['_vst_fin_lock_cache'][$companyId])) {
+        return $GLOBALS['_vst_fin_lock_cache'][$companyId];
+    }
+    $st = db()->prepare('SELECT finance_lock_date, finance_lock_note, finance_lock_by, finance_lock_at FROM companies WHERE id = ? LIMIT 1');
+    $st->bind_param('i', $companyId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc() ?: null;
+    $st->close();
+    $info = [
+        'lock_date' => !empty($row['finance_lock_date']) ? substr((string) $row['finance_lock_date'], 0, 10) : null,
+        'lock_note' => $row['finance_lock_note'] ?? null,
+        'lock_by'   => $row['finance_lock_by'] ?? null,
+        'lock_at'   => $row['finance_lock_at'] ?? null,
+    ];
+    $GLOBALS['_vst_fin_lock_cache'][$companyId] = $info;
+    return $info;
+}
+
+/** Cek apakah tanggal YYYY-MM-DD (atau datetime) termasuk periode Tutup Buku perusahaan. */
+function finance_is_date_locked(int $companyId, ?string $dateYmd): bool
+{
+    $info = finance_lock_info($companyId);
+    $lockDate = $info['lock_date'] ?? null;
+    if ($lockDate === null || $lockDate === '') {
+        return false;
+    }
+    $d = substr(trim((string) $dateYmd), 0, 10);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {
+        return false;
+    }
+    return $d <= $lockDate;
+}
+
+/** Lempar RuntimeException bila tanggal berada di dalam periode Tutup Buku perusahaan. */
+function finance_assert_unlocked(int $companyId, ?string $dateYmd, string $context = 'Transaksi'): void
+{
+    if (!finance_is_date_locked($companyId, $dateYmd)) {
+        return;
+    }
+    $info     = finance_lock_info($companyId);
+    $lockDate = (string) ($info['lock_date'] ?? '');
+    $d        = substr(trim((string) $dateYmd), 0, 10);
+    $lockLbl  = function_exists('tanggal_indo') ? tanggal_indo($lockDate) : $lockDate;
+    $dateLbl  = function_exists('tanggal_indo') ? tanggal_indo($d) : $d;
+    throw new RuntimeException(
+        "Periode s/d {$lockLbl} sudah Tutup Buku. {$context} pada tanggal {$dateLbl} tidak dapat diubah. Buka kunci Tutup Buku terlebih dahulu bila diperlukan revisi."
+    );
+}
+
+/** Atur atau buka kunci tanggal Tutup Buku Bulanan perusahaan (`$lockDate = null` untuk membuka kunci). */
+function finance_set_lock_date(int $companyId, ?string $lockDate, string $note = '', ?string $user = null): void
+{
+    if ($companyId <= 0) {
+        throw new InvalidArgumentException('Perusahaan wajib dipilih.');
+    }
+    finance_ensure_schema();
+    $cleanDate = $lockDate !== null ? trim($lockDate) : '';
+    if ($cleanDate === '') {
+        $cleanDate = null;
+    } else {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $cleanDate)
+            || !checkdate((int) substr($cleanDate, 5, 2), (int) substr($cleanDate, 8, 2), (int) substr($cleanDate, 0, 4))) {
+            throw new InvalidArgumentException('Format tanggal Tutup Buku harus YYYY-MM-DD yang valid.');
+        }
+    }
+
+    $cleanNote = trim($note);
+    $noteOrNull = $cleanNote === '' ? null : mb_substr($cleanNote, 0, 255);
+    $byOrNull   = ($user !== null && trim($user) !== '') ? mb_substr(trim($user), 0, 100) : null;
+
+    if ($cleanDate === null) {
+        $st = db()->prepare('UPDATE companies SET finance_lock_date = NULL, finance_lock_note = ?, finance_lock_by = ?, finance_lock_at = NOW() WHERE id = ?');
+        $st->bind_param('ssi', $noteOrNull, $byOrNull, $companyId);
+        $st->execute();
+        $st->close();
+        finance_lock_cache_clear($companyId);
+        audit('finance.period_unlock', "Buka kunci Tutup Buku perusahaan #{$companyId}" . ($noteOrNull ? " ({$noteOrNull})" : ''));
+        return;
+    }
+
+    $st = db()->prepare('UPDATE companies SET finance_lock_date = ?, finance_lock_note = ?, finance_lock_by = ?, finance_lock_at = NOW() WHERE id = ?');
+    $st->bind_param('sssi', $cleanDate, $noteOrNull, $byOrNull, $companyId);
+    $st->execute();
+    $st->close();
+    finance_lock_cache_clear($companyId);
+    audit('finance.period_lock', "Tutup Buku perusahaan #{$companyId} s/d {$cleanDate}" . ($noteOrNull ? " ({$noteOrNull})" : ''));
+}
+
+/** Render banner info Tutup Buku aktif untuk halaman Keuangan/Laporan. */
+function finance_lock_banner_html(int $companyId, bool $showManageLink = true): string
+{
+    $info = finance_lock_info($companyId);
+    if (empty($info['lock_date'])) {
+        return '';
+    }
+    $lbl  = function_exists('tanggal_indo') ? tanggal_indo((string) $info['lock_date']) : (string) $info['lock_date'];
+    $note = trim((string) ($info['lock_note'] ?? ''));
+    $by   = trim((string) ($info['lock_by'] ?? ''));
+    $meta = [];
+    if ($note !== '') {
+        $meta[] = $note;
+    }
+    if ($by !== '') {
+        $meta[] = 'oleh ' . $by;
+    }
+    $linkHtml = '';
+    if ($showManageLink && function_exists('can') && can('finance.view')) {
+        $linkHtml = '<a class="btn btn-sm btn-outline-warning text-dark py-0 px-2 text-nowrap" href="' . e(APP_URL . '/pages/reports/finance.php') . '"><i class="bi bi-lock-fill me-1"></i>Kelola Tutup Buku</a>';
+    }
+    return '<div class="alert alert-warning py-2 px-3 small mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">'
+        . '<div><i class="bi bi-shield-lock-fill me-1"></i><strong>Tutup Buku Aktif s/d ' . e($lbl) . '</strong>'
+        . ($meta ? ' <span class="text-muted">(' . e(implode(' · ', $meta)) . ')</span>' : '')
+        . ' — transaksi kas &amp; perubahan booking s/d tanggal ini terkunci.</div>'
+        . $linkHtml
+        . '</div>';
+}
+
+/** Lepas status "Sudah Dibayar" pada baris komisi booking saat transaksi pengeluaran terkait dihapus. */
+function finance_unlock_commission_lines(int $cashTxId, int $companyId): int
+{
+    if ($cashTxId <= 0 || $companyId <= 0) {
+        return 0;
+    }
+    finance_ensure_schema();
+    $st = db()->prepare('UPDATE booking_cost_lines SET commission_cash_tx_id = NULL WHERE company_id = ? AND commission_cash_tx_id = ?');
+    $st->bind_param('ii', $companyId, $cashTxId);
+    $st->execute();
+    $affected = $st->affected_rows;
+    $st->close();
+    return max(0, $affected);
+}
+
+/** Hitung jumlah baris komisi tertaut per cash_transactions.id secara batch (anti N+1). */
+function finance_cash_tx_commission_counts(array $txIds): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $txIds), static fn(int $v): bool => $v > 0)));
+    if (!$ids) {
+        return [];
+    }
+    finance_ensure_schema();
+    $ph  = implode(',', array_fill(0, count($ids), '?'));
+    $st  = db()->prepare("SELECT commission_cash_tx_id, COUNT(*) AS cnt FROM booking_cost_lines WHERE commission_cash_tx_id IN ({$ph}) GROUP BY commission_cash_tx_id");
+    $typ = str_repeat('i', count($ids));
+    $st->bind_param($typ, ...$ids);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    $map = [];
+    foreach ($rows as $r) {
+        $map[(int) $r['commission_cash_tx_id']] = (int) $r['cnt'];
+    }
+    return $map;
 }
 
 /**

@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'description'     => $form['description'],
         'proof_blob_path' => $existingProof,
     ];
-    $errors = array_merge($errors, cash_tx_validate($savePayload, $cid));
+    $errors = array_merge($errors, cash_tx_validate($savePayload, $cid, $row['date'] ?? null));
 
     if (!$errors) {
         $proofRes = cash_handle_proof_upload($cid, 'incomes', $existingProof, !empty($_POST['remove_proof']));
@@ -110,17 +110,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!$errors) {
-        $savedId = cash_tx_save($id, $savePayload, $cid, $_SESSION['username'] ?? null);
-        audit('kas.income.' . ($id > 0 ? 'update' : 'create'), 'Pemasukan #' . $savedId . ' [' . $chosenCategory . '] ' . rupiah($parsedAmount));
-        flash('success', 'Pemasukan (' . $chosenCategory . ' — ' . rupiah($parsedAmount) . ') berhasil ' . ($id > 0 ? 'diperbarui' : 'dicatat') . '.');
-        if ($id === 0 && (string) ($_POST['save_and_new'] ?? '') === '1') {
-            $nextQs = array_filter([
-                'return'     => $returnKey !== 'incomes' ? $returnKey : null,
-                'company_id' => (is_super_admin() && active_company_id() === null) ? $cid : null,
-            ], static fn($v): bool => $v !== null);
-            redirect('pages/finance/incomes/form.php' . ($nextQs ? '?' . http_build_query($nextQs) : ''));
+        try {
+            $savedId = cash_tx_save($id, $savePayload, $cid, $_SESSION['username'] ?? null);
+            audit('kas.income.' . ($id > 0 ? 'update' : 'create'), 'Pemasukan #' . $savedId . ' [' . $chosenCategory . '] ' . rupiah($parsedAmount));
+            flash('success', 'Pemasukan (' . $chosenCategory . ' — ' . rupiah($parsedAmount) . ') berhasil ' . ($id > 0 ? 'diperbarui' : 'dicatat') . '.');
+            if ($id === 0 && (string) ($_POST['save_and_new'] ?? '') === '1') {
+                $nextQs = array_filter([
+                    'return'     => $returnKey !== 'incomes' ? $returnKey : null,
+                    'company_id' => (is_super_admin() && active_company_id() === null) ? $cid : null,
+                ], static fn($v): bool => $v !== null);
+                redirect('pages/finance/incomes/form.php' . ($nextQs ? '?' . http_build_query($nextQs) : ''));
+            }
+            redirect($returnPath);
+        } catch (Throwable $e) {
+            $errors[] = $e->getMessage();
         }
-        redirect($returnPath);
     }
 }
 
@@ -140,6 +144,7 @@ require __DIR__ . '/../../../includes/header.php';
             ['label' => 'Simpan', 'icon' => 'check2', 'type' => 'submit', 'form' => 'formIncome', 'class' => 'btn-success'],
         ]
     ) ?>
+    <?= finance_lock_banner_html($cid) ?>
     <?php if ($errors): ?>
         <div class="alert alert-danger py-2 mb-2"><?php foreach ($errors as $err): ?><div><?= e($err) ?></div><?php endforeach; ?></div>
     <?php endif; ?>

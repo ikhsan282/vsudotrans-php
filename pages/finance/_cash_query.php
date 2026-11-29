@@ -360,7 +360,7 @@ function cash_tx_find(int $id): ?array
 /**
  * Validasi input transaksi buku kas.
  */
-function cash_tx_validate(array $in, int $cid): array
+function cash_tx_validate(array $in, int $cid, ?string $existingDate = null): array
 {
     $errors = [];
     $date = (string) ($in['date'] ?? '');
@@ -369,6 +369,15 @@ function cash_tx_validate(array $in, int $cid): array
 
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4))) {
         $errors[] = 'Tanggal wajib diisi dengan format tanggal yang benar.';
+    } else {
+        if (finance_is_date_locked($cid, $date)) {
+            $lockDate = (string) (finance_lock_info($cid)['lock_date'] ?? '');
+            $errors[] = 'Periode s/d ' . tanggal_indo($lockDate) . ' sudah Tutup Buku. Transaksi pada tanggal ' . tanggal_indo($date) . ' tidak dapat disimpan.';
+        }
+        if ($existingDate !== null && $existingDate !== '' && $existingDate !== $date && finance_is_date_locked($cid, $existingDate)) {
+            $lockDate = (string) (finance_lock_info($cid)['lock_date'] ?? '');
+            $errors[] = 'Periode s/d ' . tanggal_indo($lockDate) . ' sudah Tutup Buku. Transaksi asli tanggal ' . tanggal_indo($existingDate) . ' tidak dapat diubah.';
+        }
     }
     if (!isset(cash_directions()[$direction])) {
         $errors[] = 'Arah transaksi harus masuk atau keluar.';
@@ -404,6 +413,8 @@ function cash_tx_save(int $id, array $in, int $cid, ?string $user): int
     $category = $category === '' ? null : mb_substr($category, 0, 50);
     $description = $description === '' ? null : mb_substr($description, 0, 1000);
 
+    finance_assert_unlocked($cid, $date, 'Transaksi kas');
+
     if ($id === 0) {
         $st = db()->prepare('INSERT INTO cash_transactions'
             . ' (company_id, date, direction, amount, category, description, proof_blob_path, created_user, created_date)'
@@ -413,6 +424,15 @@ function cash_tx_save(int $id, array $in, int $cid, ?string $user): int
         $new_id = $st->insert_id;
         $st->close();
         return $new_id;
+    }
+
+    $stOld = db()->prepare('SELECT `date` FROM cash_transactions WHERE id = ? AND company_id = ? LIMIT 1');
+    $stOld->bind_param('ii', $id, $cid);
+    $stOld->execute();
+    $oldDate = $stOld->get_result()->fetch_column();
+    $stOld->close();
+    if ($oldDate) {
+        finance_assert_unlocked($cid, (string) $oldDate, 'Perubahan transaksi kas');
     }
 
     $sets = ['date = ?', 'direction = ?', 'amount = ?', 'category = ?', 'description = ?'];

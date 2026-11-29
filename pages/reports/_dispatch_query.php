@@ -58,24 +58,35 @@ function dispatch_summary(array $f): array
         COUNT(DISTINCT ta.employee_id) AS driver
         FROM trip_assignments ta WHERE {$s['where']}", $s['types'], $s['params']);
     $x = $r[0] ?? [];
-    $commMap = dispatch_driver_commissions($f);
+    $commDet = dispatch_driver_commission_details($f);
+    $totKom  = 0.0;
+    $totPaid = 0.0;
+    $totUnp  = 0.0;
+    foreach ($commDet as $cd) {
+        $totKom  += (float) ($cd['total'] ?? 0);
+        $totPaid += (float) ($cd['paid'] ?? 0);
+        $totUnp  += (float) ($cd['unpaid'] ?? 0);
+    }
     return [
-        'total'        => (int) ($x['total'] ?? 0),
-        'selesai'      => (int) ($x['selesai'] ?? 0),
-        'berjalan'     => (int) ($x['berjalan'] ?? 0),
-        'driver'       => (int) ($x['driver'] ?? 0),
-        'total_komisi' => round(array_sum($commMap), 2),
+        'total'               => (int) ($x['total'] ?? 0),
+        'selesai'             => (int) ($x['selesai'] ?? 0),
+        'berjalan'            => (int) ($x['berjalan'] ?? 0),
+        'driver'              => (int) ($x['driver'] ?? 0),
+        'total_komisi'        => round($totKom, 2),
+        'total_komisi_paid'   => round($totPaid, 2),
+        'total_komisi_unpaid' => round($totUnp, 2),
     ];
 }
 
 /**
- * Rekap hak komisi per karyawan (`employee_id`) dari `booking_cost_lines`
- * pada rentang tanggal trip, mengecualikan booking berstatus 'cancelled'.
+ * Rincian hak komisi per karyawan (`employee_id`) beserta status pencairan (Alternatif 1):
+ * total, paid (sudah tertaut commission_cash_tx_id), unpaid, dan daftar unpaid_ids.
  *
- * @return array<int, float>
+ * @return array<int, array{total:float, paid:float, unpaid:float, unpaid_ids:int[], company_id:int}>
  */
-function dispatch_driver_commissions(array $f): array
+function dispatch_driver_commission_details(array $f): array
 {
+    finance_ensure_schema();
     $btFilter     = (string) ($f['booking_type'] ?? 'all');
     $parts        = [];
     $types        = '';
@@ -87,7 +98,7 @@ function dispatch_driver_commissions(array $f): array
 
     if ($btFilter !== 'rental') {
         [$w, $wt, $wp] = report_scope('tb.company_id', $f);
-        $parts[] = "SELECT bcl.employee_id, bcl.amount
+        $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                       FROM travel_ticket_bookings tb
                       JOIN booking_cost_lines bcl
                         ON bcl.booking_type = 'travel' AND bcl.booking_id = tb.id AND bcl.company_id = tb.company_id
@@ -103,7 +114,7 @@ function dispatch_driver_commissions(array $f): array
 
     if ($btFilter !== 'travel') {
         [$w, $wt, $wp] = report_scope('rb.company_id', $f);
-        $parts[] = "SELECT bcl.employee_id, bcl.amount
+        $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                       FROM rental_car_bookings rb
                       JOIN booking_cost_lines bcl
                         ON bcl.booking_type = 'rental' AND bcl.booking_id = rb.id AND bcl.company_id = rb.company_id
@@ -132,7 +143,7 @@ function dispatch_driver_commissions(array $f): array
         $orpTypes   .= 's';
         $orpParams[] = $btFilter;
     }
-    $parts[] = "SELECT bcl.employee_id, bcl.amount
+    $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                   FROM booking_cost_lines bcl
                   LEFT JOIN travel_ticket_bookings tb
                          ON bcl.booking_type = 'travel' AND tb.id = bcl.booking_id AND tb.company_id = bcl.company_id
@@ -142,26 +153,62 @@ function dispatch_driver_commissions(array $f): array
     $types  .= $orpTypes;
     $params  = array_merge($params, $orpParams);
 
-    $sql = 'SELECT c.employee_id, COALESCE(SUM(c.amount), 0) AS komisi
-              FROM (' . implode(' UNION ALL ', $parts) . ') c
-             GROUP BY c.employee_id';
+    $sql = 'SELECT c.id, c.company_id, c.employee_id, c.amount, c.commission_cash_tx_id
+              FROM (' . implode(' UNION ALL ', $parts) . ') c';
 
     $rows = report_run($sql, $types, $params);
     $map  = [];
     foreach ($rows as $row) {
-        $empId = (int) ($row['employee_id'] ?? 0);
-        if ($empId > 0) {
-            $map[$empId] = round((float) ($row['komisi'] ?? 0), 2);
+        $empId  = (int) ($row['employee_id'] ?? 0);
+        $lineId = (int) ($row['id'] ?? 0);
+        $amt    = round((float) ($row['amount'] ?? 0), 2);
+        $txId   = (int) ($row['commission_cash_tx_id'] ?? 0);
+        $cid    = (int) ($row['company_id'] ?? 0);
+        if ($empId <= 0 || $amt <= 0) {
+            continue;
         }
+        if (!isset($map[$empId])) {
+            $map[$empId] = ['total' => 0.0, 'paid' => 0.0, 'unpaid' => 0.0, 'unpaid_ids' => [], 'company_id' => $cid];
+        }
+        $map[$empId]['total'] += $amt;
+        if ($txId > 0) {
+            $map[$empId]['paid'] += $amt;
+        } else {
+            $map[$empId]['unpaid'] += $amt;
+            if ($lineId > 0) {
+                $map[$empId]['unpaid_ids'][] = $lineId;
+            }
+        }
+    }
+    foreach ($map as &$m) {
+        $m['total']  = round($m['total'], 2);
+        $m['paid']   = round($m['paid'], 2);
+        $m['unpaid'] = round($m['unpaid'], 2);
+    }
+    unset($m);
+    return $map;
+}
+
+/**
+ * Rekap total hak komisi per karyawan (`employee_id`) untuk kompatibilitas pemanggil lama.
+ *
+ * @return array<int, float>
+ */
+function dispatch_driver_commissions(array $f): array
+{
+    $details = dispatch_driver_commission_details($f);
+    $map = [];
+    foreach ($details as $empId => $d) {
+        $map[(int) $empId] = (float) ($d['total'] ?? 0);
     }
     return $map;
 }
 
-/** Beban kerja & hak komisi per driver/kru: jumlah tugas, selesai, berjalan, hari bertugas, dan komisi. */
+/** Beban kerja & hak komisi per driver/kru: jumlah tugas, selesai, berjalan, hari bertugas, dan status komisi. */
 function dispatch_driver_load(array $f): array
 {
     $s = dispatch_assign_source($f);
-    $rows = report_run("SELECT e.id, e.name, e.code,
+    $rows = report_run("SELECT e.id, e.company_id, e.name, e.code,
         COUNT(*) AS tugas,
         COALESCE(SUM(ta.ended_at IS NOT NULL), 0) AS selesai,
         COALESCE(SUM(ta.ended_at IS NULL), 0) AS berjalan,
@@ -169,43 +216,53 @@ function dispatch_driver_load(array $f): array
         FROM trip_assignments ta
         JOIN employees e ON e.id = ta.employee_id
         WHERE {$s['where']}
-        GROUP BY e.id, e.name, e.code
+        GROUP BY e.id, e.company_id, e.name, e.code
         ORDER BY tugas DESC, e.name ASC", $s['types'], $s['params']);
 
-    $commMap = dispatch_driver_commissions($f);
+    $commDet = dispatch_driver_commission_details($f);
     $seen    = [];
     foreach ($rows as &$r) {
         $empId = (int) ($r['id'] ?? 0);
-        $seen[$empId] = true;
-        $r['komisi']  = (float) ($commMap[$empId] ?? 0.0);
+        $seen[$empId]       = true;
+        $cd                 = $commDet[$empId] ?? ['total' => 0.0, 'paid' => 0.0, 'unpaid' => 0.0, 'unpaid_ids' => []];
+        $r['company_id']    = (int) ($r['company_id'] ?? ($cd['company_id'] ?? 0));
+        $r['komisi']        = (float) $cd['total'];
+        $r['komisi_paid']   = (float) $cd['paid'];
+        $r['komisi_unpaid'] = (float) $cd['unpaid'];
+        $r['unpaid_cost_ids'] = $cd['unpaid_ids'];
     }
     unset($r);
 
     // Sertakan karyawan/kru (mis. kernet/montir atau driver dengan komisi tanpa row trip_assignments) yang memiliki komisi > 0.
     $missingIds = [];
-    foreach ($commMap as $empId => $amt) {
-        if ($amt > 0 && empty($seen[$empId])) {
+    foreach ($commDet as $empId => $cd) {
+        if ((float) ($cd['total'] ?? 0) > 0 && empty($seen[$empId])) {
             $missingIds[] = (int) $empId;
         }
     }
     if ($missingIds) {
         $ph   = implode(',', array_fill(0, count($missingIds), '?'));
         $emps = report_run(
-            "SELECT id, name, code FROM employees WHERE id IN ({$ph}) ORDER BY name ASC",
+            "SELECT id, company_id, name, code FROM employees WHERE id IN ({$ph}) ORDER BY name ASC",
             str_repeat('i', count($missingIds)),
             $missingIds
         );
         foreach ($emps as $em) {
             $empId  = (int) $em['id'];
+            $cd     = $commDet[$empId] ?? ['total' => 0.0, 'paid' => 0.0, 'unpaid' => 0.0, 'unpaid_ids' => []];
             $rows[] = [
-                'id'       => $empId,
-                'name'     => (string) ($em['name'] ?? ''),
-                'code'     => (string) ($em['code'] ?? ''),
-                'tugas'    => 0,
-                'selesai'  => 0,
-                'berjalan' => 0,
-                'hari'     => 0,
-                'komisi'   => (float) ($commMap[$empId] ?? 0.0),
+                'id'              => $empId,
+                'company_id'      => (int) ($em['company_id'] ?? ($cd['company_id'] ?? 0)),
+                'name'            => (string) ($em['name'] ?? ''),
+                'code'            => (string) ($em['code'] ?? ''),
+                'tugas'           => 0,
+                'selesai'         => 0,
+                'berjalan'        => 0,
+                'hari'            => 0,
+                'komisi'          => (float) $cd['total'],
+                'komisi_paid'     => (float) $cd['paid'],
+                'komisi_unpaid'   => (float) $cd['unpaid'],
+                'unpaid_cost_ids' => $cd['unpaid_ids'],
             ];
         }
     }

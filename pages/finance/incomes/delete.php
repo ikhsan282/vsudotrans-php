@@ -17,6 +17,9 @@ if (!$row) {
     flash('error', 'Transaksi pengeluaran tidak dapat dihapus melalui menu Pemasukan.');
 } elseif (!empty($row['source_type'])) {
     flash('error', 'Transaksi sinkronisasi otomatis tidak dapat dihapus manual.');
+} elseif (finance_is_date_locked((int) $row['company_id'], (string) ($row['date'] ?? ''))) {
+    $lockLbl = tanggal_indo((string) (finance_lock_info((int) $row['company_id'])['lock_date'] ?? ''));
+    flash('error', 'Periode s/d ' . $lockLbl . ' sudah Tutup Buku. Transaksi ini tidak dapat dihapus.');
 } else {
     $cid = (int) $row['company_id'];
     $st  = db()->prepare("DELETE FROM cash_transactions WHERE id = ? AND company_id = ? AND direction = 'in' AND source_type IS NULL");

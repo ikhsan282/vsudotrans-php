@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $form['amount'] = (string) cash_parse_amount($_POST['amount'] ?? '');
     $form['proof_blob_path'] = $existingProof;
-    $errors = cash_tx_validate($form, $cid);
+    $errors = cash_tx_validate($form, $cid, $row['date'] ?? null);
     if (!$errors) {
         $subFolder = $form['direction'] === 'in' ? 'incomes' : 'expenses';
         $proofRes = cash_handle_proof_upload($cid, $subFolder, $existingProof, !empty($_POST['remove_proof']));
@@ -69,11 +69,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     if (!$errors) {
-        cash_tx_save($id, $form, $cid, $_SESSION['username'] ?? null);
-        audit('kas.' . ($id > 0 ? 'update' : 'create'), 'Transaksi kas #' . ($id > 0 ? $id : '-')
-            . ' ' . $form['direction'] . ' ' . rupiah((float) $form['amount']));
-        flash('success', 'Transaksi berhasil ' . ($id > 0 ? 'diperbarui' : 'disimpan') . '.');
-        redirect('pages/finance/cash/index.php');
+        try {
+            cash_tx_save($id, $form, $cid, $_SESSION['username'] ?? null);
+            audit('kas.' . ($id > 0 ? 'update' : 'create'), 'Transaksi kas #' . ($id > 0 ? $id : '-')
+                . ' ' . $form['direction'] . ' ' . rupiah((float) $form['amount']));
+            flash('success', 'Transaksi berhasil ' . ($id > 0 ? 'diperbarui' : 'disimpan') . '.');
+            redirect('pages/finance/cash/index.php');
+        } catch (Throwable $e) {
+            $errors[] = $e->getMessage();
+        }
     }
 }
 
@@ -94,6 +98,7 @@ require __DIR__ . '/../../../includes/header.php';
             ['label' => 'Simpan', 'icon' => 'check2', 'type' => 'submit', 'form' => 'formCash', 'class' => 'btn-primary'],
         ]
     ) ?>
+    <?= finance_lock_banner_html($cid) ?>
     <?php if ($errors): ?>
         <div class="alert alert-danger py-2 mb-2"><?php foreach ($errors as $err): ?><div><?= e($err) ?></div><?php endforeach; ?></div>
     <?php endif; ?>

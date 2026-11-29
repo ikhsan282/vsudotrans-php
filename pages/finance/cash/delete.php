@@ -17,6 +17,9 @@ if (!$row) {
     flash('error', 'BBM sewa kendaraan tersinkron otomatis dari pemesanan rental dan hanya dapat diubah melalui detail booking asal.');
 } elseif (!empty($row['source_type'])) {
     flash('error', 'Transaksi sinkronisasi otomatis tidak dapat dihapus langsung dari Buku Kas. Ubah/hapus dari Invoice atau Booking terkait.');
+} elseif (finance_is_date_locked((int) $row['company_id'], (string) ($row['date'] ?? ''))) {
+    $lockLbl = tanggal_indo((string) (finance_lock_info((int) $row['company_id'])['lock_date'] ?? ''));
+    flash('error', 'Periode s/d ' . $lockLbl . ' sudah Tutup Buku. Transaksi ini tidak dapat dihapus.');
 } else {
     $st = db()->prepare('DELETE FROM cash_transactions WHERE id = ? AND company_id = ?');
     $cid = (int) $row['company_id'];
@@ -25,12 +28,17 @@ if (!$row) {
     $deleted = $st->affected_rows;
     $st->close();
     if ($deleted > 0) {
+        $unlockedLines = finance_unlock_commission_lines($id, $cid);
         if (!empty($row['proof_blob_path'])) {
             azure_blob_delete((string) $row['proof_blob_path']);
         }
         audit('kas.delete', 'Transaksi kas #' . $id . ' ' . $row['date'] . ' '
             . $row['direction'] . ' ' . rupiah((float) $row['amount']));
-        flash('success', 'Transaksi berhasil dihapus.');
+        $msg = 'Transaksi berhasil dihapus.';
+        if ($unlockedLines > 0) {
+            $msg .= ' ' . $unlockedLines . ' baris komisi sopir/kru dikembalikan ke status Belum Dibayar.';
+        }
+        flash('success', $msg);
     } else {
         flash('error', 'Transaksi tidak ditemukan.');
     }

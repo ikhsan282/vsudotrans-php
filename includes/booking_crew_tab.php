@@ -105,30 +105,37 @@ $isCrewActive    = ($activeTab === 'crew');
                 </thead>
                 <tbody id="crewTableBody">
                     <?php foreach ($crewRowsIn as $idx => $cr):
-                        $crType  = (string) ($cr['cost_type'] ?? $cr['type'] ?? 'Sopir');
-                        $crEmpId = (int) ($cr['employee_id'] ?? 0);
-                        $crAmt   = max(0.0, (float) ($cr['amount'] ?? 0));
-                        $empMeta = $crEmpId > 0 ? ($empMetaById[$crEmpId] ?? null) : null;
-                        $crOrg   = (string) ($cr['organization'] ?? $empMeta['job_title'] ?? '');
-                        $crPos   = (string) ($cr['position'] ?? $empMeta['job_position'] ?? '');
-                        $rowRoles = in_array($crType, $crewRolesList, true) ? $crewRolesList : array_merge($crewRolesList, [$crType]);
+                        $crType    = (string) ($cr['cost_type'] ?? $cr['type'] ?? 'Sopir');
+                        $crEmpId   = (int) ($cr['employee_id'] ?? 0);
+                        $crAmt     = max(0.0, (float) ($cr['amount'] ?? 0));
+                        $paidTxId  = (int) ($cr['commission_cash_tx_id'] ?? 0);
+                        $isPaidRow = $paidTxId > 0;
+                        $empMeta   = $crEmpId > 0 ? ($empMetaById[$crEmpId] ?? null) : null;
+                        $crOrg     = (string) ($cr['organization'] ?? $empMeta['job_title'] ?? '');
+                        $crPos     = (string) ($cr['position'] ?? $empMeta['job_position'] ?? '');
+                        $rowRoles  = in_array($crType, $crewRolesList, true) ? $crewRolesList : array_merge($crewRolesList, [$crType]);
                     ?>
-                        <tr class="crew-row">
+                        <tr class="crew-row<?= $isPaidRow ? ' table-success bg-opacity-10' : '' ?>" data-paid-tx="<?= $paidTxId ?>">
                             <td class="text-center text-muted crew-row-num"><?= $idx + 1 ?></td>
                             <td>
-                                <select class="form-select form-select-sm crew-type-select" name="crew_type[]" form="<?= e($formId) ?>" <?= $canManage ? '' : 'disabled' ?>>
+                                <?php if ($isPaidRow && $canManage): ?>
+                                    <input type="hidden" name="crew_type[]" form="<?= e($formId) ?>" value="<?= e($crType) ?>">
+                                <?php endif; ?>
+                                <select class="form-select form-select-sm crew-type-select"<?= ($canManage && !$isPaidRow) ? ' name="crew_type[]" form="' . e($formId) . '"' : ' disabled' ?>>
                                     <?php foreach ($rowRoles as $tp): ?>
                                         <option value="<?= e($tp) ?>"<?= $tp === $crType ? ' selected' : '' ?>><?= e($tp) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </td>
                             <td>
-                                <select class="form-select form-select-sm ts-select crew-emp-select" name="crew_employee_id[]" form="<?= e($formId) ?>"
+                                <?php if ($isPaidRow && $canManage): ?>
+                                    <input type="hidden" name="crew_employee_id[]" form="<?= e($formId) ?>" value="<?= $crEmpId ?>">
+                                <?php endif; ?>
+                                <select class="form-select form-select-sm ts-select crew-emp-select"<?= ($canManage && !$isPaidRow) ? ' name="crew_employee_id[]" form="' . e($formId) . '"' : ' disabled' ?>
                                     data-ts-url="<?= e(APP_URL) ?>/pages/employees/options.php"
                                     data-ts-company="<?= $companyId ?>"
                                     data-ts-limit="30"
-                                    data-ts-dropdown-parent="body"
-                                    <?= $canManage ? '' : 'disabled' ?>>
+                                    data-ts-dropdown-parent="body">
                                     <option value="">-- Pilih Karyawan --</option>
                                     <?php foreach ($employees as $emp):
                                         $eid = (int) ($emp['id'] ?? 0);
@@ -140,6 +147,13 @@ $isCrewActive    = ($activeTab === 'crew');
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
+                                <?php if ($isPaidRow): ?>
+                                    <div class="mt-1">
+                                        <a href="<?= e(APP_URL) ?>/pages/finance/expenses/form.php?id=<?= $paidTxId ?>" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none" title="Komisi sudah dicairkan lewat Pengeluaran #<?= $paidTxId ?>. Hapus transaksi pengeluaran tersebut bila ingin mengubah.">
+                                            <i class="bi bi-check-circle-fill me-1"></i>Sudah Dibayar (#<?= $paidTxId ?>)
+                                        </a>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <input type="text" class="form-control form-control-sm bg-light crew-org-input" value="<?= e($crOrg) ?>" readonly>
@@ -148,14 +162,18 @@ $isCrewActive    = ($activeTab === 'crew');
                                 <input type="text" class="form-control form-control-sm bg-light crew-pos-input" value="<?= e($crPos) ?>" readonly>
                             </td>
                             <td>
-                                <input type="text" inputmode="numeric" class="form-control form-control-sm text-end fw-semibold crew-amt-display" value="<?= e(format_nominal($crAmt)) ?>" placeholder="0" <?= $canManage ? '' : 'readonly' ?>>
+                                <input type="text" inputmode="numeric" class="form-control form-control-sm text-end fw-semibold crew-amt-display" value="<?= e(format_nominal($crAmt)) ?>" placeholder="0" <?= ($canManage && !$isPaidRow) ? '' : 'readonly' ?>>
                                 <input type="hidden" name="crew_amount[]" class="crew-amt-value" form="<?= e($formId) ?>" value="<?= (int) round($crAmt) ?>">
                             </td>
                             <?php if ($canManage): ?>
                                 <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-remove-crew" title="Hapus baris">
-                                        <i class="bi bi-x-lg"></i>
-                                    </button>
+                                    <?php if ($isPaidRow): ?>
+                                        <span class="text-success" title="Komisi sudah dicairkan (#<?= $paidTxId ?>). Hapus di Pengeluaran jika ingin ubah."><i class="bi bi-lock-fill"></i></span>
+                                    <?php else: ?>
+                                        <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-remove-crew" title="Hapus baris">
+                                            <i class="bi bi-x-lg"></i>
+                                        </button>
+                                    <?php endif; ?>
                                 </td>
                             <?php endif; ?>
                         </tr>

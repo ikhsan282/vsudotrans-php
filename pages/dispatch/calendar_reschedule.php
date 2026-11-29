@@ -140,6 +140,10 @@ if ($kind === 'rental' && $vehId > 0) {
 $user = $_SESSION['username'] ?? null;
 $db->begin_transaction();
 try {
+    $oldTripDate = booking_trip_date($kind, $bookingId, $bookingCid);
+    finance_assert_unlocked($bookingCid, $oldTripDate, 'Reschedule jadwal');
+    finance_assert_unlocked($bookingCid, $newStart, 'Reschedule jadwal ke');
+
     if ($kind === 'rental') {
         $stUp = $db->prepare('UPDATE rental_car_bookings SET date = ?, start_date = ?, end_date = ?, time = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?');
         $stUp->bind_param('sssssii', $newStart, $newStart, $newEnd, $newTimeFull, $user, $bookingId, $bookingCid);
