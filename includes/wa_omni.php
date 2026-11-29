@@ -211,10 +211,9 @@ function wa_omni_ensure_schema(): void
             ('wa.view',   'Lihat Inbox WhatsApp Omnichannel & SLA', 'wa'),
             ('wa.reply',  'Balas chat & kelola status percakapan WA', 'wa'),
             ('wa.manage', 'Kelola perangkat WA, QR Code, akses CS & quick reply', 'wa')");
-        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 1, id FROM permissions WHERE module = 'wa'");
-        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 2, id FROM permissions WHERE module = 'wa'");
-        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 4, id FROM permissions WHERE name IN ('wa.view','wa.reply')");
-        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT 5, id FROM permissions WHERE name = 'wa.view'");
+        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r JOIN permissions p ON p.module = 'wa' WHERE r.id = 1");
+        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r JOIN permissions p ON p.module = 'wa' WHERE r.id = 2");
+        $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r JOIN permissions p ON p.name IN ('wa.view','wa.reply') WHERE r.id = 4");
     }
 
     if (session_status() === PHP_SESSION_ACTIVE) {

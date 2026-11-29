@@ -103,10 +103,8 @@ CREATE TABLE `roles` (
 
 INSERT INTO `roles` (`id`, `name`, `description`, `level`) VALUES
 (1, 'Super Admin', 'Akses penuh lintas semua perusahaan', 1),
-(2, 'Admin Perusahaan', 'Mengelola data dalam perusahaannya', 2),
-(3, 'HRD', 'Manajemen karyawan & struktur organisasi', 3),
-(4, 'Staff', 'Akses terbatas sesuai penugasan', 4),
-(5, 'Viewer', 'Hanya melihat data', 5);
+(2, 'Admin Perusahaan', 'Mengelola operasional, keuangan, SDM & armada dalam perusahaannya', 2),
+(4, 'CS / Admin Booking', 'Layanan pelanggan WA, input booking Travel/Rental, AI booking & tagihan', 3);
 
 -- ---------------------------------------------------------------------
 -- 5. PERMISSIONS
@@ -146,15 +144,10 @@ CREATE TABLE `role_permissions` (
 -- Super Admin: semua
 INSERT INTO `role_permissions` (`role_id`, `permission_id`)
 SELECT 1, `id` FROM `permissions`;
--- Admin Perusahaan: semua kecuali kelola perusahaan/grup & role
+-- Admin Perusahaan: semua kecuali kelola grup & role
 INSERT INTO `role_permissions` (`role_id`, `permission_id`)
-SELECT 2, `id` FROM `permissions` WHERE `name` NOT IN ('companies.manage', 'groups.manage', 'roles.manage');
--- HRD: cabang + karyawan (view & manage), lihat perusahaan
-INSERT INTO `role_permissions` (`role_id`, `permission_id`)
-SELECT 3, `id` FROM `permissions` WHERE `name` IN
-  ('companies.view','branches.view','branches.manage','employees.view','employees.manage');
--- Staff (4) & Viewer (5): grant dilakukan SETELAH semua permission modul baru dibuat
--- (lihat blok "PERMISSION MODUL BARU" di bawah), agar '%.view' mencakup travel/rental/dll.
+SELECT 2, `id` FROM `permissions` WHERE `name` NOT IN ('groups.manage', 'roles.manage');
+-- CS / Admin Booking (4): grant dilakukan SETELAH semua permission modul baru & WA dibuat di bawah.
 
 -- ---------------------------------------------------------------------
 -- 6. USERS + multi-company access
@@ -321,11 +314,9 @@ INSERT INTO `branches` (`id`, `company_id`, `code`, `name`, `phone_number`) VALU
 INSERT INTO `users` (`id`, `username`, `email`, `password`, `full_name`, `phone_number`, `role_id`, `company_id`) VALUES
 (1, 'superadmin', 'superadmin@vsudotrans.test', '$2y$12$ScOvxQDzeZH0EKULI1EQWOFjSG0M4VFNNtWOy0/KtdG2qWSCUosiK', 'Super Administrator', '6281200000001', 1, NULL),
 (2, 'admin',      'admin@vsudotrans.test',      '$2y$12$ScOvxQDzeZH0EKULI1EQWOFjSG0M4VFNNtWOy0/KtdG2qWSCUosiK', 'Administrator Perusahaan', '6281200000002', 2, 1),
-(3, 'hrd',        'hrd@vsudotrans.test',        '$2y$12$ScOvxQDzeZH0EKULI1EQWOFjSG0M4VFNNtWOy0/KtdG2qWSCUosiK', 'HRD', '6281200000003', 3, 1),
-(4, 'staff',      'staff@vsudotrans.test',      '$2y$12$ScOvxQDzeZH0EKULI1EQWOFjSG0M4VFNNtWOy0/KtdG2qWSCUosiK', 'Staff', '6281200000004', 4, 1),
-(5, 'viewer',     'viewer@vsudotrans.test',     '$2y$12$ScOvxQDzeZH0EKULI1EQWOFjSG0M4VFNNtWOy0/KtdG2qWSCUosiK', 'Viewer', '6281200000005', 5, 1);
+(4, 'staff',      'staff@vsudotrans.test',      '$2y$12$ScOvxQDzeZH0EKULI1EQWOFjSG0M4VFNNtWOy0/KtdG2qWSCUosiK', 'CS / Admin Booking', '6281200000004', 4, 1);
 
-INSERT INTO `user_companies` (`user_id`, `company_id`) VALUES (2, 1), (3, 1), (4, 1), (5, 1);
+INSERT INTO `user_companies` (`user_id`, `company_id`) VALUES (2, 1), (4, 1);
 
 INSERT INTO `employees` (`company_id`, `branch_id`, `code`, `name`, `email`, `phone_number`, `join_date`, `job_title`, `job_position`, `status`) VALUES
 (1, 1, 'EMP-0001', 'Budi Santoso', 'budi@vsudotrans.test', '6281200000011', '2024-01-15', 'Staff Operasional', 'Driver', 'aktif');
@@ -1370,24 +1361,23 @@ INSERT INTO `role_permissions` (`role_id`, `permission_id`)
 SELECT 2, p.id FROM `permissions` p
 WHERE (p.module IN ('masters','hr','vehicles','travel','rental','invoices','dispatch','finance','bookings'))
   AND p.id NOT IN (SELECT permission_id FROM `role_permissions` WHERE role_id = 2);
--- HRD (3): HR + operasi (view & manage)
+-- CS / Admin Booking (4): fokus layanan WA, AI booking, pemesanan Travel/Rental, tagihan & cek jadwal/armada
 INSERT INTO `role_permissions` (`role_id`, `permission_id`)
-SELECT 3, p.id FROM `permissions` p
-WHERE p.name IN ('masters.view','hr.view','hr.manage','travel.view','rental.view','vehicles.view');
--- Staff (4) & Viewer (5): semua .view kecuali audit/user directory/finance
--- (finance mengandung nominal sensitif; users = direktori pengguna).
-INSERT INTO `role_permissions` (`role_id`, `permission_id`)
-SELECT r.id, p.id FROM `permissions` p JOIN (SELECT 4 AS id UNION ALL SELECT 5) r
-WHERE p.name LIKE '%.view'
-  AND p.name NOT IN ('audit.view','users.view','finance.view');
+SELECT 4, p.id FROM `permissions` p
+WHERE p.name IN (
+  'booking.ai_input',
+  'travel.view','travel.manage',
+  'rental.view','rental.manage',
+  'invoices.view','invoices.manage',
+  'dispatch.view','vehicles.view'
+);
 
--- Laporan Booking: halaman babar membaca angka operasional booking (bukan buku kas),
--- jadi modul-nya 'reports' dan ikut ".view" seperti modul lain → Staff & Viewer dapat.
+-- Laporan Booking: hanya untuk Super Admin (1) & Admin Perusahaan (2)
 INSERT INTO `permissions` (`name`, `description`, `module`) VALUES
 ('reports.view', 'Lihat Laporan Booking', 'reports');
 
 INSERT INTO `role_permissions` (`role_id`, `permission_id`)
-SELECT r.id, p.id FROM `permissions` p JOIN (SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT 4 UNION ALL SELECT 5) r
+SELECT r.id, p.id FROM `permissions` p JOIN (SELECT 1 AS id UNION ALL SELECT 2) r
 WHERE p.name = 'reports.view';
 
 -- ---------------------------------------------------------------------
@@ -1548,8 +1538,5 @@ SELECT 2, `id` FROM `permissions` WHERE `module` = 'wa';
 
 INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
 SELECT 4, `id` FROM `permissions` WHERE `name` IN ('wa.view', 'wa.reply');
-
-INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
-SELECT 5, `id` FROM `permissions` WHERE `name` = 'wa.view';
 
 COMMIT;
