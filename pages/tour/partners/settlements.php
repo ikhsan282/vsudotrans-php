@@ -105,7 +105,7 @@ require __DIR__ . '/../../../includes/header.php';
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-semibold">Nominal (Rp) *</label>
-                            <input type="number" step="100" min="1" name="amount" class="form-control form-control-sm" value="<?= $amountPre > 0 ? e((string) $amountPre) : '' ?>" required>
+                            <input type="text" inputmode="numeric" name="amount" class="form-control form-control-sm js-rupiah-input text-end" data-allow-empty="1" value="<?= $amountPre > 0 ? e(format_nominal($amountPre)) : '' ?>" placeholder="0" required>
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-semibold">Metode Bayar</label>

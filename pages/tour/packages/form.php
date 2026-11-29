@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $days = max(1, (int) ($_POST['duration_days'] ?? 1));
     $nights = max(0, (int) ($_POST['duration_nights'] ?? 0));
     $marginPct = max(0.0, (float) ($_POST['default_margin_pct'] ?? 10));
-    $roundStep = max(1, (int) ($_POST['rounding_step'] ?? 5000));
+    $roundStep = max(1, (int) round(parse_rupiah_input($_POST['rounding_step'] ?? 5000)));
     $openPrice = parse_rupiah_input($_POST['open_trip_price'] ?? 0);
     $minPax = max(1, (int) ($_POST['min_pax'] ?? 1));
     $maxPax = trim((string) ($_POST['max_pax'] ?? '')) !== '' ? max($minPax, (int) $_POST['max_pax']) : null;
@@ -256,11 +256,11 @@ require __DIR__ . '/../../../includes/header.php';
                     </div>
                     <div class="col-6 col-md-2">
                         <label class="form-label small fw-semibold">Pembulatan (Rp)</label>
-                        <input type="number" step="1000" min="1" name="rounding_step" id="pkgRoundStep" class="form-control form-control-sm" value="<?= (int) $pkg['rounding_step'] ?>">
+                        <input type="text" inputmode="numeric" name="rounding_step" id="pkgRoundStep" class="form-control form-control-sm js-rupiah-input text-end" value="<?= e(format_nominal((float) $pkg['rounding_step'])) ?>">
                     </div>
                     <div class="col-6 col-md-2" id="pkgOpenPriceWrap">
                         <label class="form-label small fw-semibold">Harga Open Trip / Pax</label>
-                        <input type="number" step="1000" min="0" name="open_trip_price" class="form-control form-control-sm" value="<?= (float) $pkg['open_trip_price'] ?>">
+                        <input type="text" inputmode="numeric" name="open_trip_price" class="form-control form-control-sm js-rupiah-input text-end" value="<?= e(format_nominal((float) $pkg['open_trip_price'])) ?>">
                     </div>
                     <div class="col-12 col-md-2 d-flex align-items-end">
                         <div class="form-check form-switch mb-1">
@@ -292,8 +292,8 @@ require __DIR__ . '/../../../includes/header.php';
                                 <th style="width:58px;min-width:58px" class="text-center">Min</th>
                                 <th style="width:58px;min-width:58px" class="text-center">Max</th>
                                 <th style="min-width:170px">Mitra / Vendor</th>
-                                <th style="width:98px;min-width:98px" class="text-end">Tarif Mitra</th>
-                                <th style="width:98px;min-width:98px" class="text-end">Tarif Jual</th>
+                                <th style="width:104px;min-width:104px" class="text-end">Tarif Mitra</th>
+                                <th style="width:104px;min-width:104px" class="text-end">Tarif Jual</th>
                                 <th style="width:46px" class="text-center" title="Default Aktif">Def</th>
                                 <th style="width:38px"></th>
                             </tr>
@@ -343,8 +343,8 @@ require __DIR__ . '/../../../includes/header.php';
                                         <?php endforeach; ?>
                                     </select>
                                 </td>
-                                <td><input type="number" step="500" min="0" name="item_cost[<?= $idx ?>]" class="form-control form-control-sm js-it-cost text-end" value="<?= (float) ($it['cost_price'] ?? 0) ?>"></td>
-                                <td><input type="number" step="500" min="0" name="item_sell[<?= $idx ?>]" class="form-control form-control-sm js-it-sell text-end" value="<?= (float) ($it['sell_price'] ?? 0) ?>"></td>
+                                <td><input type="text" inputmode="numeric" name="item_cost[<?= $idx ?>]" class="form-control form-control-sm js-it-cost js-rupiah-input text-end" value="<?= e(format_nominal((float) ($it['cost_price'] ?? 0))) ?>"></td>
+                                <td><input type="text" inputmode="numeric" name="item_sell[<?= $idx ?>]" class="form-control form-control-sm js-it-sell js-rupiah-input text-end" value="<?= e(format_nominal((float) ($it['sell_price'] ?? 0))) ?>"></td>
                                 <td class="text-center">
                                     <input type="checkbox" name="item_default[<?= $idx ?>]" value="1" class="form-check-input js-it-def" <?= !empty($it['default_selected']) ? 'checked' : '' ?>>
                                 </td>
@@ -377,9 +377,9 @@ require __DIR__ . '/../../../includes/header.php';
                             <tbody id="pkgTiersBody">
                             <?php foreach ($tiers as $ti => $tr): ?>
                                 <tr class="pkg-tier-row">
-                                    <td><input type="number" min="1" name="tier_pax[<?= $ti ?>]" class="form-control form-control-sm js-tr-pax" value="<?= (int) $tr['pax_count'] ?>"></td>
-                                    <td><input type="number" step="500" min="0" name="tier_price_per_pax[<?= $ti ?>]" class="form-control form-control-sm js-tr-ppx" value="<?= (float) $tr['price_per_pax'] ?>"></td>
-                                    <td><input type="number" step="1000" min="0" name="tier_total[<?= $ti ?>]" class="form-control form-control-sm js-tr-tot" value="<?= (float) $tr['total_price'] ?>"></td>
+                                    <td><input type="number" min="1" name="tier_pax[<?= $ti ?>]" class="form-control form-control-sm js-tr-pax text-center" value="<?= (int) $tr['pax_count'] ?>"></td>
+                                    <td><input type="text" inputmode="numeric" name="tier_price_per_pax[<?= $ti ?>]" class="form-control form-control-sm js-tr-ppx js-rupiah-input text-end" value="<?= e(format_nominal((float) $tr['price_per_pax'])) ?>"></td>
+                                    <td><input type="text" inputmode="numeric" name="tier_total[<?= $ti ?>]" class="form-control form-control-sm js-tr-tot js-rupiah-input text-end" value="<?= e(format_nominal((float) $tr['total_price'])) ?>"></td>
                                     <td><button type="button" class="btn btn-sm btn-outline-danger js-del-tier"><i class="bi bi-x"></i></button></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -445,6 +445,13 @@ require __DIR__ . '/../../../includes/header.php';
   function fmtRp(n) {
     return 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
   }
+  function parseRp(v) {
+    return window.parseRupiah ? window.parseRupiah(v) : (Number(String(v || '0').replace(/[^0-9]/g, '')) || 0);
+  }
+  function fmtInputRp(n) {
+    var num = Math.max(0, Math.round(Number(n || 0)));
+    return window.formatRupiah ? window.formatRupiah(num) : String(num);
+  }
 
   function calcActualForPax(pax) {
     var costSum = 0, sellSum = 0;
@@ -459,19 +466,19 @@ require __DIR__ . '/../../../includes/header.php';
       if (maxP && pax > Number(maxP)) return;
       var calc = tr.querySelector('.js-it-calc').value;
       var qty  = calc === 'per_group' ? 1 : pax;
-      costSum += Number(tr.querySelector('.js-it-cost').value || 0) * qty;
-      sellSum += Number(tr.querySelector('.js-it-sell').value || 0) * qty;
+      costSum += parseRp(tr.querySelector('.js-it-cost').value) * qty;
+      sellSum += parseRp(tr.querySelector('.js-it-sell').value) * qty;
     });
     return { cost: costSum, sell: sellSum };
   }
 
   function renderSimulation() {
     var margin = Number(document.getElementById('pkgMarginPct').value || 0);
-    var step   = Math.max(1, Number(document.getElementById('pkgRoundStep').value || 5000));
+    var step   = Math.max(1, parseRp(document.getElementById('pkgRoundStep').value) || 5000);
     var tierMap = {};
     tiersBody.querySelectorAll('tr.pkg-tier-row').forEach(function (tr) {
-      var px = Number(tr.querySelector('.js-tr-pax').value || 0);
-      var tot = Number(tr.querySelector('.js-tr-tot').value || 0);
+      var px  = Number(tr.querySelector('.js-tr-pax').value || 0);
+      var tot = parseRp(tr.querySelector('.js-tr-tot').value);
       if (px > 0 && tot > 0) tierMap[px] = tot;
     });
     var samplePaxes = [2, 3, 4, 6, 8, 10, 12, 15];
@@ -502,8 +509,8 @@ require __DIR__ . '/../../../includes/header.php';
       + '<td><input type="number" min="1" name="item_min_pax[' + k + ']" class="form-control form-control-sm js-it-min text-center" placeholder="1"></td>'
       + '<td><input type="number" min="1" name="item_max_pax[' + k + ']" class="form-control form-control-sm js-it-max text-center" placeholder="∞"></td>'
       + '<td><select name="item_partner_id[' + k + ']" class="form-select form-select-sm">' + partnerOptsHtml + '</select></td>'
-      + '<td><input type="number" step="500" min="0" name="item_cost[' + k + ']" class="form-control form-control-sm js-it-cost text-end" value="0"></td>'
-      + '<td><input type="number" step="500" min="0" name="item_sell[' + k + ']" class="form-control form-control-sm js-it-sell text-end" value="0"></td>'
+      + '<td><input type="text" inputmode="numeric" name="item_cost[' + k + ']" class="form-control form-control-sm js-it-cost js-rupiah-input text-end" value="0"></td>'
+      + '<td><input type="text" inputmode="numeric" name="item_sell[' + k + ']" class="form-control form-control-sm js-it-sell js-rupiah-input text-end" value="0"></td>'
       + '<td class="text-center"><input type="checkbox" name="item_default[' + k + ']" value="1" class="form-check-input js-it-def" checked></td>'
       + '<td><button type="button" class="btn btn-sm btn-outline-danger js-del-row"><i class="bi bi-x"></i></button></td>';
     itemsBody.appendChild(tr);
@@ -514,9 +521,9 @@ require __DIR__ . '/../../../includes/header.php';
     var k = tierSeq++;
     var tr = document.createElement('tr');
     tr.className = 'pkg-tier-row';
-    tr.innerHTML = '<td><input type="number" min="1" name="tier_pax[' + k + ']" class="form-control form-control-sm js-tr-pax" value="' + (px || '') + '"></td>'
-      + '<td><input type="number" step="500" min="0" name="tier_price_per_pax[' + k + ']" class="form-control form-control-sm js-tr-ppx" value="' + (ppx || 0) + '"></td>'
-      + '<td><input type="number" step="1000" min="0" name="tier_total[' + k + ']" class="form-control form-control-sm js-tr-tot" value="' + (tot || 0) + '"></td>'
+    tr.innerHTML = '<td><input type="number" min="1" name="tier_pax[' + k + ']" class="form-control form-control-sm js-tr-pax text-center" value="' + (px || '') + '"></td>'
+      + '<td><input type="text" inputmode="numeric" name="tier_price_per_pax[' + k + ']" class="form-control form-control-sm js-tr-ppx js-rupiah-input text-end" value="' + fmtInputRp(ppx || 0) + '"></td>'
+      + '<td><input type="text" inputmode="numeric" name="tier_total[' + k + ']" class="form-control form-control-sm js-tr-tot js-rupiah-input text-end" value="' + fmtInputRp(tot || 0) + '"></td>'
       + '<td><button type="button" class="btn btn-sm btn-outline-danger js-del-tier"><i class="bi bi-x"></i></button></td>';
     tiersBody.appendChild(tr);
   }
@@ -524,7 +531,7 @@ require __DIR__ . '/../../../includes/header.php';
 
   document.getElementById('btnAutoFillTiers').addEventListener('click', function () {
     var margin = Number(document.getElementById('pkgMarginPct').value || 10);
-    var step   = Math.max(1, Number(document.getElementById('pkgRoundStep').value || 5000));
+    var step   = Math.max(1, parseRp(document.getElementById('pkgRoundStep').value) || 5000);
     tiersBody.innerHTML = '';
     [2, 4, 6, 8, 10, 12].forEach(function (px) {
       var r = calcActualForPax(px);
@@ -540,9 +547,12 @@ require __DIR__ . '/../../../includes/header.php';
     if (row) {
       var px = Math.max(1, Number(row.querySelector('.js-tr-pax').value || 1));
       if (e.target.classList.contains('js-tr-ppx')) {
-        row.querySelector('.js-tr-tot').value = Math.round(Number(e.target.value || 0) * px);
+        row.querySelector('.js-tr-tot').value = fmtInputRp(parseRp(e.target.value) * px);
       } else if (e.target.classList.contains('js-tr-tot')) {
-        row.querySelector('.js-tr-ppx').value = Math.round(Number(e.target.value || 0) / px);
+        row.querySelector('.js-tr-ppx').value = fmtInputRp(Math.round(parseRp(e.target.value) / px));
+      } else if (e.target.classList.contains('js-tr-pax')) {
+        var curPpx = parseRp(row.querySelector('.js-tr-ppx').value);
+        if (curPpx > 0) row.querySelector('.js-tr-tot').value = fmtInputRp(curPpx * px);
       }
     }
     renderSimulation();

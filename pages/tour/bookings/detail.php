@@ -295,7 +295,7 @@ require __DIR__ . '/../../../includes/header.php';
                             <?= csrf_field() ?>
                             <input type="hidden" name="act" value="pay_manual">
                             <input type="hidden" name="active_tab" value="payment">
-                            <div class="col-6"><label class="form-label small mb-1">Nominal (Rp)</label><input type="number" step="1000" min="1" name="pay_amount" class="form-control form-control-sm" value="<?= (int) round($rem) ?>" required></div>
+                            <div class="col-6"><label class="form-label small mb-1">Nominal (Rp)</label><input type="text" inputmode="numeric" name="pay_amount" class="form-control form-control-sm js-rupiah-input text-end" value="<?= e(format_nominal($rem)) ?>" required></div>
                             <div class="col-6"><label class="form-label small mb-1">Jenis</label><select name="pay_type" class="form-select form-select-sm"><option value="Down Payment (DP)">DP</option><option value="Pelunasan" selected>Pelunasan</option></select></div>
                             <div class="col-12"><label class="form-label small mb-1">Metode Pembayaran</label><select name="payment_method_id" class="form-select form-select-sm"><?php foreach ($payMethods as $pm): ?><option value="<?= (int) $pm['id'] ?>"><?= e((string) $pm['name']) ?></option><?php endforeach; ?></select></div>
                             <div class="col-12"><label class="form-label small mb-1">Catatan</label><input type="text" name="pay_note" class="form-control form-control-sm"></div>
@@ -351,7 +351,7 @@ require __DIR__ . '/../../../includes/header.php';
                                         <input type="hidden" name="active_tab" value="settlement">
                                         <input type="hidden" name="partner_id" value="<?= $pb['partner_id'] ?>">
                                         <input type="hidden" name="settlement_date" value="<?= e(date('Y-m-d')) ?>">
-                                        <input type="number" step="100" name="amount" value="<?= (int) round($sisa) ?>" class="form-control form-control-sm" style="width:120px">
+                                        <input type="text" inputmode="numeric" name="amount" value="<?= e(format_nominal($sisa)) ?>" class="form-control form-control-sm js-rupiah-input text-end" style="width:130px">
                                         <button type="submit" class="btn btn-sm btn-success text-nowrap">Bayar HPP</button>
                                     </form>
                                     <?php elseif ($sisa <= 0.01): ?>

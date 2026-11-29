@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $qMax, $minGo, $ovPrice, $vehId, $drvId, $guideNm, $guidePh, $status, $note, $user
                 );
                 $st->execute();
-                $targetId = (int) $db->insert_id;
+                $targetId = (int) db()->insert_id;
                 $st->close();
             }
             flash('success', "Jadwal Open Trip {$code} berhasil disimpan.");
@@ -172,7 +172,7 @@ require __DIR__ . '/../../../includes/header.php';
             </div>
             <div class="col-6 col-md-4">
                 <label class="form-label small fw-semibold">Harga Khusus Batch / Pax (Opsional)</label>
-                <input type="number" step="5000" min="0" name="price_per_pax_override" class="form-control form-control-sm" value="<?= e((string) ($row['price_per_pax_override'] ?? '')) ?>" placeholder="Ikut harga master paket">
+                <input type="text" inputmode="numeric" name="price_per_pax_override" class="form-control form-control-sm js-rupiah-input text-end" data-allow-empty="1" value="<?= ($row['price_per_pax_override'] !== null && (float) $row['price_per_pax_override'] > 0) ? e(format_nominal((float) $row['price_per_pax_override'])) : '' ?>" placeholder="Ikut harga master paket">
             </div>
             <div class="col-6 col-md-3">
                 <label class="form-label small fw-semibold">Cabang</label>

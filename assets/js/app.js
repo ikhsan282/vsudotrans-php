@@ -254,6 +254,76 @@ window.attachRupiahInput = function (inputEl, hiddenEl, onChangeCallback) {
   });
 };
 
+// Auto-binder Rupiah terdelegasi untuk textbox berkelas `.js-rupiah-input` (statis maupun dinamis)
+(function () {
+  function formatRupiahInputEl(el) {
+    if (!el) return;
+    var maxDigits = window.RUPIAH_MAX_DIGITS || 15;
+    var oldVal = String(el.value || '');
+    var caretPos = typeof el.selectionStart === 'number' ? el.selectionStart : oldVal.length;
+    var digitsBeforeCaret = oldVal.slice(0, caretPos).replace(/[^0-9]/g, '').length;
+
+    var clean = oldVal.replace(/[^0-9]/g, '');
+    if (clean.length > maxDigits) {
+      clean = clean.slice(0, maxDigits);
+      if (digitsBeforeCaret > maxDigits) digitsBeforeCaret = maxDigits;
+    }
+    var formatted = '';
+    if (clean !== '') {
+      var num = Number(clean) || 0;
+      formatted = window.formatRupiah(num);
+    }
+    if (el.value !== formatted) {
+      el.value = formatted;
+    }
+    if (document.activeElement === el && el.setSelectionRange && formatted) {
+      var newCaret = 0;
+      var digitCount = 0;
+      for (var i = 0; i < formatted.length; i++) {
+        if (/[0-9]/.test(formatted[i])) {
+          digitCount++;
+        }
+        if (digitCount === digitsBeforeCaret) {
+          newCaret = i + 1;
+          break;
+        }
+      }
+      if (digitCount < digitsBeforeCaret) newCaret = formatted.length;
+      try { el.setSelectionRange(newCaret, newCaret); } catch (e) {}
+    }
+  }
+
+  document.addEventListener('input', function (e) {
+    var target = e.target;
+    if (target && target.classList && target.classList.contains('js-rupiah-input')) {
+      formatRupiahInputEl(target);
+    }
+  });
+
+  document.addEventListener('blur', function (e) {
+    var target = e.target;
+    if (target && target.classList && target.classList.contains('js-rupiah-input')) {
+      if (target.value.trim() === '') {
+        if (target.getAttribute('data-allow-empty') !== '1') {
+          target.value = '0';
+        }
+      } else {
+        formatRupiahInputEl(target);
+      }
+    }
+  }, true);
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.js-rupiah-input').forEach(function (el) {
+      if (el.value.trim() !== '') {
+        formatRupiahInputEl(el);
+      } else if (el.getAttribute('data-allow-empty') !== '1') {
+        el.value = '0';
+      }
+    });
+  });
+})();
+
 // ── Tom Select v2.3.1: Inisialisasi Standar & Remote Search (Skala Jutaan Data) ──
 window._collectSelectMeta = function (el) {
   const metaMap = {};

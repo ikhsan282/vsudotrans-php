@@ -276,7 +276,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <div class="d-flex justify-content-between mb-1"><span class="text-muted">Penyesuaian Optional/Add-on</span><strong id="sumAddon">Rp 0</strong></div>
                         <div class="mb-2">
                             <label class="form-label small text-muted mb-1">Diskon Grup (Rp)</label>
-                            <input type="number" step="5000" min="0" name="discount_amount" id="tbDiscount" class="form-control form-control-sm" value="0">
+                            <input type="text" inputmode="numeric" name="discount_amount" id="tbDiscount" class="form-control form-control-sm js-rupiah-input text-end" value="0">
                         </div>
                         <div class="border-top pt-2 mt-2 d-flex justify-content-between align-items-center">
                             <span class="fw-bold">TOTAL TAGIHAN GRUP</span>
@@ -285,7 +285,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <div class="d-flex justify-content-between text-muted mb-2"><span>Harga Rata-rata / Orang</span><strong id="sumPerPax">Rp 0</strong></div>
                         <div class="mb-2">
                             <label class="form-label small text-muted mb-1">Override Total Kesepakatan (Kosongkan = Otomatis)</label>
-                            <input type="number" step="5000" min="0" name="total_price_override" class="form-control form-control-sm" placeholder="Opsional harga deal khusus">
+                            <input type="text" inputmode="numeric" name="total_price_override" class="form-control form-control-sm js-rupiah-input text-end" data-allow-empty="1" placeholder="Opsional harga deal khusus">
                         </div>
                         <div class="bg-body-tertiary rounded p-2 mb-3">
                             <div class="d-flex justify-content-between"><span class="text-muted">Estimasi Modal Mitra (HPP)</span><strong class="text-danger" id="sumHpp">Rp 0</strong></div>
@@ -296,7 +296,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <div class="row g-2 mb-3">
                             <div class="col-6">
                                 <label class="form-label small mb-1">Nominal DP (Rp)</label>
-                                <input type="number" step="10000" min="0" name="dp_amount" class="form-control form-control-sm" value="0">
+                                <input type="text" inputmode="numeric" name="dp_amount" class="form-control form-control-sm js-rupiah-input text-end" value="0">
                             </div>
                             <div class="col-6">
                                 <label class="form-label small mb-1">Tipe</label>
@@ -358,11 +358,12 @@ require __DIR__ . '/../../../includes/header.php';
   }
 
   function refreshQuote() {
+    var discVal = window.parseRupiah ? window.parseRupiah(discInp.value) : (Number(String(discInp.value || '0').replace(/[^0-9]/g, '')) || 0);
     var payload = {
       package_id: Number(pkgSel.value || 0),
       schedule_id: Number(schedSel.value || 0),
       pax_count: Math.max(1, Number(paxInp.value || 1)),
-      discount_amount: Math.max(0, Number(discInp.value || 0))
+      discount_amount: Math.max(0, discVal)
     };
     if (userTouchedItems) {
       var incIds = [];
