@@ -861,26 +861,27 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
     $pkgId = (int) $db->insert_id;
     $insPkg->close();
 
-    // 17 item komponen sesuai CSV user (+ 1 kapal snorkeling 13-20)
+    // 19 item komponen sesuai CSV user (Kapal Berangkat & Pulang dipisah + kapal snorkeling 13-20)
     $rawItems = [
-        ['sort' => 1,  'name' => 'Transportasi Kapal PP',                  'name_en' => 'Round-trip Boat Tickets (Kali Adem – Pari Island)', 'cat' => 'wajib',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 150000, 'sell' => 150000, 'def' => 1],
-        ['sort' => 2,  'name' => 'Makan 3x + BBQ (Prasmanan)',             'name_en' => '3x Meals + BBQ (Grilled Fish)',                    'cat' => 'wajib',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 80000,  'sell' => 80000,  'def' => 1],
-        ['sort' => 3,  'name' => 'Peron Pelabuhan',                        'name_en' => 'Port Boarding Fee',                                'cat' => 'wajib',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2000,   'sell' => 2000,   'def' => 1],
-        ['sort' => 4,  'name' => 'Alat Snorkeling',                        'name_en' => 'Complete Snorkeling Gear',                         'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 15000,  'sell' => 20000,  'def' => 1],
-        ['sort' => 5,  'name' => 'Sewa Sepeda 2 Hari',                     'name_en' => '2-Day Bicycle Rental',                             'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 15000,  'sell' => 20000,  'def' => 1],
-        ['sort' => 6,  'name' => 'Sewa Sepeda Listrik (Add-On)',           'name_en' => 'Electric Bicycle Rental (Add-On)',                 'cat' => 'addon',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 150000, 'sell' => 150000, 'def' => 0],
-        ['sort' => 7,  'name' => 'Sewa Motor (Add-On)',                    'name_en' => 'Motorbike Rental (Add-On)',                        'cat' => 'addon',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 250000, 'sell' => 250000, 'def' => 0],
-        ['sort' => 8,  'name' => 'Tiket Pantai Pasir Perawan',             'name_en' => 'Pasir Perawan Beach Entrance',                     'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 5000,   'sell' => 5000,   'def' => 0],
-        ['sort' => 9,  'name' => 'Tiket Pantai Bintang',                   'name_en' => 'Bintang Beach Entrance',                           'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2500,   'sell' => 2500,   'def' => 0],
-        ['sort' => 10, 'name' => 'Tiket Pantai Rengge',                    'name_en' => 'Rengge Beach Entrance',                            'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2500,   'sell' => 2500,   'def' => 0],
-        ['sort' => 11, 'name' => 'Penginapan / Homestay AC (2–12 org)',    'name_en' => 'AC Homestay / Accommodation',                      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 500000, 'sell' => 500000, 'def' => 1],
-        ['sort' => 12, 'name' => 'Penginapan / Homestay Besar (13+ org)',  'name_en' => 'Large AC Homestay / Accommodation (13+ pax)',      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => null,  'cost' => 750000, 'sell' => 750000, 'def' => 1],
-        ['sort' => 13, 'name' => 'Guide Lokal Khusus Grup',                'name_en' => 'Dedicated Local Tour Guide',                       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'dep' => null,  'cost' => 250000, 'sell' => 250000, 'def' => 1],
-        ['sort' => 14, 'name' => 'Sewa Sepeda Guide',                      'name_en' => 'Guide Bicycle Rental',                             'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'dep' => null,  'cost' => 20000,  'sell' => 20000,  'def' => 1],
-        ['sort' => 15, 'name' => 'Kapal Snorkeling (2–12 org)',            'name_en' => 'Private Snorkeling Boat (2–12 pax)',               'cat' => 'optional', 'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 350000, 'sell' => 350000, 'def' => 1],
-        ['sort' => 16, 'name' => 'Kapal Snorkeling Besar (13–20 org)',     'name_en' => 'Private Snorkeling Boat (13–20 pax)',              'cat' => 'optional', 'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => null,  'cost' => 450000, 'sell' => 450000, 'def' => 1],
-        ['sort' => 17, 'name' => 'Kamera Bawah Laut (Underwater)',         'name_en' => 'Underwater Documentation (Underwater Camera)',       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => 'boat_small', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
-        ['sort' => 18, 'name' => 'Kamera Bawah Laut (Grup 13+ org)',       'name_en' => 'Underwater Documentation (13+ pax)',               'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => 'boat_large', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
+        ['sort' => 1,  'name' => 'Transportasi Kapal Berangkat',           'name_en' => 'Boat Ticket Depart (Kali Adem – Pari Island)', 'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 75000,  'sell' => 75000,  'def' => 1],
+        ['sort' => 2,  'name' => 'Transportasi Kapal Pulang',              'name_en' => 'Boat Ticket Return (Pari Island – Kali Adem)', 'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 75000,  'sell' => 75000,  'def' => 1],
+        ['sort' => 3,  'name' => 'Makan 3x + BBQ (Prasmanan)',             'name_en' => '3x Meals + BBQ (Grilled Fish)',                    'cat' => 'wajib',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 80000,  'sell' => 80000,  'def' => 1],
+        ['sort' => 4,  'name' => 'Peron Pelabuhan',                        'name_en' => 'Port Boarding Fee',                                'cat' => 'wajib',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2000,   'sell' => 2000,   'def' => 1],
+        ['sort' => 5,  'name' => 'Alat Snorkeling',                        'name_en' => 'Complete Snorkeling Gear',                         'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 15000,  'sell' => 20000,  'def' => 1],
+        ['sort' => 6,  'name' => 'Sewa Sepeda 2 Hari',                     'name_en' => '2-Day Bicycle Rental',                             'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 15000,  'sell' => 20000,  'def' => 1],
+        ['sort' => 7,  'name' => 'Sewa Sepeda Listrik (Add-On)',           'name_en' => 'Electric Bicycle Rental (Add-On)',                 'cat' => 'addon',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 150000, 'sell' => 150000, 'def' => 0],
+        ['sort' => 8,  'name' => 'Sewa Motor (Add-On)',                    'name_en' => 'Motorbike Rental (Add-On)',                        'cat' => 'addon',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 250000, 'sell' => 250000, 'def' => 0],
+        ['sort' => 9,  'name' => 'Tiket Pantai Pasir Perawan',             'name_en' => 'Pasir Perawan Beach Entrance',                     'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 5000,   'sell' => 5000,   'def' => 0],
+        ['sort' => 10, 'name' => 'Tiket Pantai Bintang',                   'name_en' => 'Bintang Beach Entrance',                           'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2500,   'sell' => 2500,   'def' => 0],
+        ['sort' => 11, 'name' => 'Tiket Pantai Rengge',                    'name_en' => 'Rengge Beach Entrance',                            'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2500,   'sell' => 2500,   'def' => 0],
+        ['sort' => 12, 'name' => 'Penginapan / Homestay AC (2–12 org)',    'name_en' => 'AC Homestay / Accommodation',                      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 500000, 'sell' => 500000, 'def' => 1],
+        ['sort' => 13, 'name' => 'Penginapan / Homestay Besar (13+ org)',  'name_en' => 'Large AC Homestay / Accommodation (13+ pax)',      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => null,  'cost' => 750000, 'sell' => 750000, 'def' => 1],
+        ['sort' => 14, 'name' => 'Guide Lokal Khusus Grup',                'name_en' => 'Dedicated Local Tour Guide',                       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'dep' => null,  'cost' => 250000, 'sell' => 250000, 'def' => 1],
+        ['sort' => 15, 'name' => 'Sewa Sepeda Guide',                      'name_en' => 'Guide Bicycle Rental',                             'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'dep' => null,  'cost' => 20000,  'sell' => 20000,  'def' => 1],
+        ['sort' => 16, 'name' => 'Kapal Snorkeling (2–12 org)',            'name_en' => 'Private Snorkeling Boat (2–12 pax)',               'cat' => 'optional', 'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 350000, 'sell' => 350000, 'def' => 1, 'ref' => 'boat_small'],
+        ['sort' => 17, 'name' => 'Kapal Snorkeling Besar (13–20 org)',     'name_en' => 'Private Snorkeling Boat (13–20 pax)',              'cat' => 'optional', 'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => null,  'cost' => 450000, 'sell' => 450000, 'def' => 1, 'ref' => 'boat_large'],
+        ['sort' => 18, 'name' => 'Kamera Bawah Laut (Underwater)',         'name_en' => 'Underwater Documentation (Underwater Camera)',       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => 'boat_small', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
+        ['sort' => 19, 'name' => 'Kamera Bawah Laut (Grup 13+ org)',       'name_en' => 'Underwater Documentation (13+ pax)',               'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => 'boat_large', 'cost' => 150000, 'sell' => 150000, 'def' => 1],
     ];
 
     $insIt = $db->prepare('INSERT INTO tour_package_items
@@ -908,9 +909,9 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
         );
         $insIt->execute();
         $newItemId = (int) $db->insert_id;
-        if ($ri['sort'] === 15) {
+        if (($ri['ref'] ?? '') === 'boat_small') {
             $boatSmallId = $newItemId;
-        } elseif ($ri['sort'] === 16) {
+        } elseif (($ri['ref'] ?? '') === 'boat_large') {
             $boatLargeId = $newItemId;
         }
         if ($ri['dep'] !== null) {

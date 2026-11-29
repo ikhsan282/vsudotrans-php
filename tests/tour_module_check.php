@@ -84,8 +84,8 @@ try {
     echo "=== 2. Seed Pulau Pari + Tier vs Odd-Pax Calculator Check ===\n";
     $pkgId  = tour_seed_pulau_pari_sample($CID, 'tour-test');
     $loaded = tour_package_load($pkgId, $CID);
-    tour_ok($loaded !== null && count($loaded['items']) === 18 && count($loaded['tiers']) === 6,
-        'Seed Pulau Pari 2H1M memuat 18 komponen biaya & 6 tier harga');
+    tour_ok($loaded !== null && count($loaded['items']) === 19 && count($loaded['tiers']) === 6,
+        'Seed Pulau Pari 2H1M memuat 19 komponen biaya (Kapal Berangkat & Pulang terpisah) & 6 tier harga');
 
     $q4 = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 4);
     tour_ok($q4['pricing_source'] === 'tier'
@@ -113,11 +113,13 @@ try {
 
     // Test Add-on (Sewa Sepeda Listrik 2 unit @150rb = +300rb) & depends_on (Kamera mati jika Kapal Snorkeling dimatikan)
     $idSepedaListrik = 0;
+    $idKapalPulang   = 0;
     $idKapalSmall    = 0;
     $idKameraSmall   = 0;
     $defaultKeepIds  = [];
     foreach ($loaded['items'] as $it) {
         if (str_contains($it['name'], 'Sepeda Listrik')) $idSepedaListrik = (int) $it['id'];
+        if (str_contains($it['name'], 'Kapal Pulang')) $idKapalPulang = (int) $it['id'];
         if (str_contains($it['name'], 'Kapal Snorkeling (2–12')) $idKapalSmall = (int) $it['id'];
         if (str_contains($it['name'], 'Kamera Bawah Laut (Underwater)')) $idKameraSmall = (int) $it['id'];
         if ($it['category'] !== 'exclude' && !empty($it['default_selected'])) {
@@ -131,6 +133,13 @@ try {
     ]);
     tour_ok(abs($q4Addon['total_price'] - 2900000) < 0.01 && abs($q4Addon['total_cost_hpp'] - 2618000) < 0.01,
         '4 Pax + 2 Add-on Sepeda Listrik menambah Jual & HPP +Rp 300.000 (Total Rp 2.900.000)');
+
+    $selNoPulang = array_values(array_diff($defaultKeepIds, [$idKapalPulang]));
+    $q4OneWay    = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 4, [
+        'included_item_ids' => $selNoPulang,
+    ]);
+    tour_ok(abs($q4OneWay['total_price'] - 2300000) < 0.01 && abs($q4OneWay['total_cost_hpp'] - 2018000) < 0.01,
+        'Melepas Transportasi Kapal Pulang (4 pax) mengurangi Jual & HPP -Rp 300.000 (Jual Rp 2.300.000, HPP Rp 2.018.000)');
 
     $selNoBoat = array_values(array_diff($defaultKeepIds, [$idKapalSmall]));
     $q4NoBoat  = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 4, [

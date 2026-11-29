@@ -173,11 +173,13 @@ if ($otPkgId <= 0) {
     $insOt->close();
 
     $otItems = [
-        [1, 'Kapal PP + Peron Pelabuhan',       'Round-trip Boat & Port Fee',    'wajib', 'per_pax', 152000, 152000, 1],
-        [2, 'Homestay AC Sharing & Makan 3x+BBQ', 'Sharing AC Homestay & 3x+BBQ', 'wajib', 'per_pax', 130000, 130000, 1],
-        [3, 'Kapal, Alat Snorkeling & Kamera',  'Snorkeling Gear, Boat & Photo', 'wajib', 'per_pax', 55000,  55000,  1],
-        [4, 'Sepeda Santai & Guide Lokal',      'Bicycle Rental & Local Guide',  'wajib', 'per_pax', 30000,  30000,  1],
-        [5, 'Tiket Pantai Pasir Perawan & Bintang', 'Beach Entrance Fees',         'exclude', 'per_pax', 10000, 10000, 0],
+        [1, 'Transportasi Kapal Berangkat',         'Boat Ticket Depart (Kali Adem – Pari Island)', 'optional', 'per_pax', 75000,  75000,  1],
+        [2, 'Transportasi Kapal Pulang',            'Boat Ticket Return (Pari Island – Kali Adem)', 'optional', 'per_pax', 75000,  75000,  1],
+        [3, 'Peron Pelabuhan',                      'Port Boarding Fee',                             'wajib',    'per_pax', 2000,   2000,   1],
+        [4, 'Homestay AC Sharing & Makan 3x+BBQ',   'Sharing AC Homestay & 3x+BBQ',                'wajib',    'per_pax', 130000, 130000, 1],
+        [5, 'Kapal, Alat Snorkeling & Kamera',    'Snorkeling Gear, Boat & Photo',               'wajib',    'per_pax', 55000,  55000,  1],
+        [6, 'Sepeda Santai & Guide Lokal',        'Bicycle Rental & Local Guide',                'wajib',    'per_pax', 30000,  30000,  1],
+        [7, 'Tiket Pantai Pasir Perawan & Bintang', 'Beach Entrance Fees',                         'exclude',  'per_pax', 10000,  10000,  0],
     ];
     $insOi = $db->prepare('INSERT INTO tour_package_items (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, partner_id, cost_price, sell_price, default_selected) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, ?, ?)');
     foreach ($otItems as $oi) {

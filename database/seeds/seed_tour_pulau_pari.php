@@ -69,6 +69,99 @@ $alreadyExisted = (int) ($stEx->get_result()->fetch_column() ?: 0) > 0;
 $stEx->close();
 
 $pkgId = tour_seed_pulau_pari_sample($companyId, 'seed-cli');
+
+// Migrasi idempoten paket eksisting: pisahkan 'Transportasi Kapal PP' & 'Kapal PP + Peron Pelabuhan' -> Berangkat + Pulang
+$resequencePackageItems = static function (int $pid) use ($db, $companyId): void {
+    $stAll = $db->prepare('SELECT id FROM tour_package_items WHERE package_id = ? AND company_id = ? ORDER BY sort_order ASC, id ASC');
+    $stAll->bind_param('ii', $pid, $companyId);
+    $stAll->execute();
+    $rowsAll = $stAll->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stAll->close();
+    $seq = 1;
+    $stUp = $db->prepare('UPDATE tour_package_items SET sort_order = ? WHERE id = ?');
+    foreach ($rowsAll as $ra) {
+        $iid = (int) $ra['id'];
+        $stUp->bind_param('ii', $seq, $iid);
+        $stUp->execute();
+        $seq++;
+    }
+    $stUp->close();
+};
+
+$migratedItems = 0;
+$stOldItems = $db->prepare("SELECT * FROM tour_package_items WHERE company_id = ? AND name IN ('Transportasi Kapal PP', 'Kapal PP + Peron Pelabuhan') ORDER BY id ASC");
+$stOldItems->bind_param('i', $companyId);
+$stOldItems->execute();
+$oldItems = $stOldItems->get_result()->fetch_all(MYSQLI_ASSOC);
+$stOldItems->close();
+
+foreach ($oldItems as $oi) {
+    $oiId   = (int) $oi['id'];
+    $oiPkg  = (int) $oi['package_id'];
+    $oiPart = !empty($oi['partner_id']) ? (int) $oi['partner_id'] : null;
+    $oiSort = (int) $oi['sort_order'];
+
+    if ($oi['name'] === 'Kapal PP + Peron Pelabuhan') {
+        $halfCost = 75000.0;
+        $halfSell = 75000.0;
+        $up1 = $db->prepare("UPDATE tour_package_items
+            SET name = 'Transportasi Kapal Berangkat', name_en = 'Boat Ticket Depart (Kali Adem – Pari Island)',
+                category = 'optional', cost_price = ?, sell_price = ?, default_selected = 1
+            WHERE id = ?");
+        $up1->bind_param('ddi', $halfCost, $halfSell, $oiId);
+        $up1->execute();
+        $up1->close();
+
+        $shift = $db->prepare('UPDATE tour_package_items SET sort_order = sort_order + 2 WHERE package_id = ? AND company_id = ? AND sort_order > ?');
+        $shift->bind_param('iii', $oiPkg, $companyId, $oiSort);
+        $shift->execute();
+        $shift->close();
+
+        $s2 = $oiSort + 1;
+        $s3 = $oiSort + 2;
+        $ins2 = $db->prepare("INSERT INTO tour_package_items
+            (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, depends_on_item_id, partner_id, cost_price, sell_price, default_selected)
+            VALUES (?, ?, ?, 'Transportasi Kapal Pulang', 'Boat Ticket Return (Pari Island – Kali Adem)', 'optional', 'per_pax', 1, NULL, NULL, ?, ?, ?, 1)");
+        $ins2->bind_param('iiiidd', $oiPkg, $companyId, $s2, $oiPart, $halfCost, $halfSell);
+        $ins2->execute();
+        $ins2->close();
+
+        $peronCost = 2000.0;
+        $peronSell = 2000.0;
+        $ins3 = $db->prepare("INSERT INTO tour_package_items
+            (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, depends_on_item_id, partner_id, cost_price, sell_price, default_selected)
+            VALUES (?, ?, ?, 'Peron Pelabuhan', 'Port Boarding Fee', 'wajib', 'per_pax', 1, NULL, NULL, ?, ?, ?, 1)");
+        $ins3->bind_param('iiiidd', $oiPkg, $companyId, $s3, $oiPart, $peronCost, $peronSell);
+        $ins3->execute();
+        $ins3->close();
+    } else {
+        $halfCost = round(((float) $oi['cost_price']) / 2, 2);
+        $halfSell = round(((float) $oi['sell_price']) / 2, 2);
+        $up1 = $db->prepare("UPDATE tour_package_items
+            SET name = 'Transportasi Kapal Berangkat', name_en = 'Boat Ticket Depart (Kali Adem – Pari Island)',
+                category = 'optional', cost_price = ?, sell_price = ?, default_selected = 1
+            WHERE id = ?");
+        $up1->bind_param('ddi', $halfCost, $halfSell, $oiId);
+        $up1->execute();
+        $up1->close();
+
+        $shift = $db->prepare('UPDATE tour_package_items SET sort_order = sort_order + 1 WHERE package_id = ? AND company_id = ? AND sort_order > ?');
+        $shift->bind_param('iii', $oiPkg, $companyId, $oiSort);
+        $shift->execute();
+        $shift->close();
+
+        $s2 = $oiSort + 1;
+        $ins2 = $db->prepare("INSERT INTO tour_package_items
+            (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, depends_on_item_id, partner_id, cost_price, sell_price, default_selected)
+            VALUES (?, ?, ?, 'Transportasi Kapal Pulang', 'Boat Ticket Return (Pari Island – Kali Adem)', 'optional', 'per_pax', 1, NULL, NULL, ?, ?, ?, 1)");
+        $ins2->bind_param('iiiidd', $oiPkg, $companyId, $s2, $oiPart, $halfCost, $halfSell);
+        $ins2->execute();
+        $ins2->close();
+    }
+    $resequencePackageItems($oiPkg);
+    $migratedItems++;
+}
+
 $loaded = tour_package_load($pkgId, $companyId);
 if (!$loaded) {
     fwrite(STDERR, "Gagal memuat paket setelah seed (package_id={$pkgId}).\n");
