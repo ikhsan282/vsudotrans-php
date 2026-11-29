@@ -107,7 +107,7 @@ if (in_array($export_format, ['xlsx', 'pdf'], true)) {
 // 3. Query Halaman Aktif (Server-Side Pagination LIMIT / OFFSET)
 // ---------------------------------------------------------------------
 $p = paginate($total, (int) ($_GET['page'] ?? 1), $per_page);
-$st = db()->prepare("SELECT c.id, c.code, c.name, c.city, c.is_active, g.name AS group_name
+$st = db()->prepare("SELECT c.id, c.code, c.name, c.city, c.is_active, c.logo, g.name AS group_name
                      FROM companies c JOIN groups g ON g.id = c.group_id
                      WHERE {$where} ORDER BY c.name LIMIT ? OFFSET ?");
 $st->bind_param($types . 'ii', ...[...$params, $p['per_page'], $p['offset']]);
@@ -190,7 +190,14 @@ require __DIR__ . '/../../includes/header.php';
                     <tr>
                         <td class="text-center text-muted small"><?= number_format($p['offset'] + $idx + 1, 0, ',', '.') ?></td>
                         <td><span class="fw-semibold"><?= e($r['code']) ?></span></td>
-                        <td><a class="text-decoration-none fw-medium" href="<?= e(APP_URL) ?>/pages/companies/detail.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a></td>
+                        <td>
+                            <div class="d-inline-flex align-items-center gap-2">
+                                <?php if (!empty($r['logo'])): ?>
+                                    <img class="company-list-logo" src="<?= e(resolve_asset_url((string) $r['logo'])) ?>" alt="" onerror="this.style.display='none'">
+                                <?php endif; ?>
+                                <a class="text-decoration-none fw-medium" href="<?= e(APP_URL) ?>/pages/companies/detail.php?id=<?= (int) $r['id'] ?>"><?= e($r['name']) ?></a>
+                            </div>
+                        </td>
                         <td><?= e($r['group_name']) ?></td>
                         <td><?= e($r['city'] ?: '-') ?></td>
                         <td><span class="badge bg-<?= $r['is_active'] ? 'success' : 'secondary' ?>"><?= $r['is_active'] ? 'Aktif' : 'Nonaktif' ?></span></td>

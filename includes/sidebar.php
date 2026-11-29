@@ -134,6 +134,7 @@ $sidebarCompanyName = trim((string) ($activeName ?? ''));
 if ($sidebarCompanyName === '') {
     $sidebarCompanyName = APP_NAME;
 }
+$sidebarLogoUrl = trim((string) ($activeLogo ?? '')) !== '' ? resolve_asset_url((string) $activeLogo) : '';
 $sbUserName = trim((string) ($user['name'] ?? ($user['full_name'] ?? 'User')));
 $sbParts    = preg_split('/\s+/', $sbUserName) ?: ['U'];
 $sbInitials = strtoupper(substr($sbParts[0], 0, 1) . (isset($sbParts[1]) ? substr($sbParts[1], 0, 1) : ''));
@@ -143,8 +144,11 @@ if ($sbInitials === '') {
 ?>
 <nav id="sidebar" class="sidebar d-flex flex-column flex-shrink-0 p-0">
   <a href="<?= e(APP_URL) ?>/pages/dashboard/index.php"
-     class="d-flex align-items-center justify-content-center px-3 py-3 text-white text-decoration-none sidebar-brand"
+     class="d-flex align-items-center justify-content-center gap-2 px-3 py-3 text-white text-decoration-none sidebar-brand"
      title="<?= e($sidebarCompanyName) ?>">
+    <?php if ($sidebarLogoUrl !== ''): ?>
+      <img class="sidebar-brand-logo" src="<?= e($sidebarLogoUrl) ?>" alt="" onerror="this.style.display='none'">
+    <?php endif; ?>
     <span class="sidebar-company-name text-center"><?= e($sidebarCompanyName) ?></span>
   </a>
 

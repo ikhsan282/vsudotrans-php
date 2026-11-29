@@ -187,6 +187,11 @@ $backUrl = $no !== ''
 
     <div class="card shadow-sm border-0">
         <div class="card-body p-4 text-center">
+            <?php if (!empty($comp['logo'])): ?>
+                <div class="mb-2">
+                    <img src="<?= e(resolve_asset_url((string) $comp['logo'])) ?>" alt="<?= e($comp['name']) ?>" style="max-height:44px;max-width:160px;object-fit:contain;background:#fff;padding:4px 8px;border-radius:8px;border:1px solid var(--bs-border-color);" onerror="this.parentElement.style.display='none'">
+                </div>
+            <?php endif; ?>
             <h5 class="fw-bold mb-1"><?= e($comp['name']) ?></h5>
             <div class="text-muted small mb-3">No. Tiket: <strong><?= e($inv['document_number']) ?></strong> · Invoice: <?= e($inv['invoice_no']) ?></div>
 

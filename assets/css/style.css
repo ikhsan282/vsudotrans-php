@@ -120,6 +120,28 @@ body {
   background-color: rgba(255, 255, 255, .03);
 }
 
+.sidebar-brand-logo {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  border-radius: 7px;
+  background: #fff;
+  padding: 3px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+}
+
+.company-list-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #fff;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
 .sidebar-company-name {
   font-size: .96rem;
   font-weight: 700;

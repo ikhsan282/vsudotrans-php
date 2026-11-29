@@ -166,8 +166,9 @@ $backBookUrl = $inv
     <!-- Kop: logo + judul INVOICE -->
     <table class="iv-lay"><tr>
         <td style="width:60%;vertical-align:middle">
-            <?php if ($logo): ?>
-                <img class="iv-logo" src="<?= e(resolve_asset_url((string) $logo)) ?>" alt="<?= e((string) ($company['name'] ?? COMPANY_NAME)) ?>">
+            <?php $logoSrc = $logo ? ($pdf ? resolve_asset_data_uri((string) $logo) : resolve_asset_url((string) $logo)) : ''; ?>
+            <?php if ($logoSrc !== ''): ?>
+                <img class="iv-logo" src="<?= e($logoSrc) ?>" alt="<?= e((string) ($company['name'] ?? COMPANY_NAME)) ?>">
             <?php else: ?>
                 <div class="fw-bold" style="font-size:14pt;color:#0f2942"><?= e((string) ($company['name'] ?? COMPANY_NAME)) ?></div>
             <?php endif; ?>
