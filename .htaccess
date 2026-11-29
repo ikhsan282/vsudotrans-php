@@ -51,7 +51,7 @@ ServerSignature Off
 </FilesMatch>
 
 # Blokir akses langsung ke direktori sensitif & backup
-RedirectMatch 403 ^.*/(config|includes|tests|database|backup|docs|scratch|wa-gateway|storage)/.*$
+RedirectMatch 403 ^.*/(config|includes|tests|database|backup|docs|scratch|wa-gateway|storage|scripts)/.*$
 
 <IfModule mod_rewrite.c>
     RewriteEngine On

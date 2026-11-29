@@ -220,6 +220,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Quick Reply dihapus.');
             redirect('pages/wa/sessions.php' . ($returnQs !== '' ? $returnQs . '&tab=quick' : '?tab=quick'));
         }
+
+        if ($postAct === 'save_automation') {
+            wa_omni_settings_save($cid, $_POST, $_SESSION['username'] ?? null);
+            audit('wa.automation.save', "Perbarui setelan alert disconnect & reminder H-1 company #{$cid}");
+            flash('success', 'Pengaturan Otomasi & Alert berhasil disimpan.');
+            redirect('pages/wa/sessions.php' . ($returnQs !== '' ? $returnQs . '&tab=automation' : '?tab=automation'));
+        }
     } catch (Throwable $e) {
         flash('error', $e->getMessage());
         redirect('pages/wa/sessions.php' . $returnQs);
@@ -296,6 +303,7 @@ $stQr->execute();
 $quickReplies = $stQr->get_result()->fetch_all(MYSQLI_ASSOC);
 $stQr->close();
 
+$omniCfg = wa_omni_settings_get($cid);
 $tab = (string) ($_GET['tab'] ?? 'devices');
 $active = 'wa_sessions';
 $title  = 'Perangkat & Akses WhatsApp';
@@ -338,7 +346,7 @@ require __DIR__ . '/../../includes/header.php';
 
     <ul class="nav nav-tabs mb-3">
         <li class="nav-item">
-            <a class="nav-link<?= $tab !== 'quick' ? ' active' : '' ?>" href="sessions.php<?= e($returnQs) ?>">
+            <a class="nav-link<?= ($tab !== 'quick' && $tab !== 'automation') ? ' active' : '' ?>" href="sessions.php<?= e($returnQs) ?>">
                 <i class="bi bi-phone me-1"></i>Perangkat WA &amp; Akses CS (<?= count($sessions) ?>)
             </a>
         </li>
@@ -347,9 +355,61 @@ require __DIR__ . '/../../includes/header.php';
                 <i class="bi bi-lightning-charge me-1"></i>Balasan Cepat / Shortcut (<?= count($quickReplies) ?>)
             </a>
         </li>
+        <li class="nav-item">
+            <a class="nav-link<?= $tab === 'automation' ? ' active' : '' ?>" href="sessions.php<?= e($returnQs !== '' ? $returnQs . '&tab=automation' : '?tab=automation') ?>">
+                <i class="bi bi-bell me-1"></i>Otomasi &amp; Alert
+            </a>
+        </li>
     </ul>
 
-    <?php if ($tab === 'quick'): ?>
+    <?php if ($tab === 'automation'): ?>
+        <div class="card shadow-sm border-0" style="max-width:760px">
+            <div class="card-header bg-white fw-semibold"><i class="bi bi-bell-fill text-warning me-2"></i>Alert Putus Koneksi ke Owner &amp; Pengingat Trip H-1</div>
+            <div class="card-body">
+                <form method="post">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="company_id" value="<?= $cid ?>">
+                    <input type="hidden" name="form_action" value="save_automation">
+
+                    <h6 class="fw-bold mb-2">1. Alert Otomatis WA ke Owner Jika Nomor Terputus</h6>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Nomor WhatsApp Owner (Tujuan Alert)</label>
+                        <input type="text" class="form-control form-control-sm" name="owner_alert_phone"
+                               value="<?= e($omniCfg['owner_alert_phone']) ?>" placeholder="6281234567890">
+                        <div class="form-text small">Jika salah satu dari 4 nomor WA terputus &gt; 5 menit, VPS mengirim alert lewat nomor lain yang masih aktif (maksimal 1x/jam per nomor).</div>
+                    </div>
+                    <div class="form-check form-switch mb-4">
+                        <input class="form-check-input" type="checkbox" name="alert_disconnect_enabled" id="chkAlertDisc" value="1"<?= $omniCfg['alert_disconnect_enabled'] ? ' checked' : '' ?>>
+                        <label class="form-check-label small" for="chkAlertDisc">Aktifkan Alert Otomatis ke Owner</label>
+                    </div>
+
+                    <hr>
+                    <h6 class="fw-bold mb-2">2. Pengingat Jadwal Penumpang H-1 (Otomatis Tiap 18:00 WIB)</h6>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="reminder_h1_enabled" id="chkRemH1" value="1"<?= $omniCfg['reminder_h1_enabled'] ? ' checked' : '' ?>>
+                        <label class="form-check-label small" for="chkRemH1">Kirim Pengingat WA Otomatis untuk Trip Besok (Non-Cancelled)</label>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Kirim Lewat Nomor WA</label>
+                        <select class="form-select form-select-sm" name="reminder_session_key">
+                            <option value="">— Otomatis pilih nomor CS aktif (Pusat/Cabang) —</option>
+                            <?php foreach ($sessions as $ss): if (($ss['session_type'] ?? '') === 'bot_hermes') continue; ?>
+                                <option value="<?= e($ss['session_key']) ?>"<?= $omniCfg['reminder_session_key'] === $ss['session_key'] ? ' selected' : '' ?>>
+                                    <?= e($ss['label'] . ($ss['phone_number'] ? ' (' . $ss['phone_number'] . ')' : '')) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Template Pengingat H-1</label>
+                        <textarea class="form-control form-control-sm" name="reminder_h1_template" rows="6"><?= e($omniCfg['reminder_h1_template']) ?></textarea>
+                        <div class="form-text small">Placeholder tersedia: <code>{nama}</code>, <code>{nomor}</code>, <code>{tanggal}</code>, <code>{jam}</code>, <code>{jenis}</code>, <code>{asal}</code>, <code>{tujuan}</code>, <code>{armada}</code>, <code>{sopir}</code>, <code>{tiket_url}</code>.</div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save me-1"></i>Simpan Pengaturan Otomasi</button>
+                </form>
+            </div>
+        </div>
+    <?php elseif ($tab === 'quick'): ?>
         <div class="row g-3">
             <div class="col-lg-5">
                 <div class="card shadow-sm border-0">

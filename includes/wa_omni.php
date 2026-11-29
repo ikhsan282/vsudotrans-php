@@ -21,13 +21,13 @@ function wa_omni_ensure_schema(): void
     if ($done) {
         return;
     }
-    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v1'])) {
+    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v2'])) {
         $done = true;
         return;
     }
 
     $db = db();
-    $chk = $db->query("SHOW TABLES LIKE 'wa_quick_replies'");
+    $chk = $db->query("SHOW TABLES LIKE 'wa_omni_settings'");
     $hasTables = $chk && $chk->num_rows > 0;
     if ($chk) {
         $chk->close();
@@ -53,6 +53,8 @@ function wa_omni_ensure_schema(): void
               `qr_code` MEDIUMTEXT DEFAULT NULL,
               `pairing_code` VARCHAR(32) DEFAULT NULL,
               `last_error` VARCHAR(500) DEFAULT NULL,
+              `disconnected_at` DATETIME DEFAULT NULL,
+              `last_alerted_at` DATETIME DEFAULT NULL,
               `last_connected_at` DATETIME DEFAULT NULL,
               `last_seen_at` DATETIME DEFAULT NULL,
               `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -87,6 +89,7 @@ function wa_omni_ensure_schema(): void
               `passenger_id` INT(11) DEFAULT NULL,
               `assigned_user_id` INT(11) DEFAULT NULL,
               `status` VARCHAR(20) NOT NULL DEFAULT 'open',
+              `tags` VARCHAR(255) NOT NULL DEFAULT '',
               `unread_count` INT(11) NOT NULL DEFAULT 0,
               `last_inbound_at` DATETIME DEFAULT NULL,
               `last_outbound_at` DATETIME DEFAULT NULL,
@@ -167,9 +170,39 @@ function wa_omni_ensure_schema(): void
               PRIMARY KEY (`id`),
               UNIQUE KEY `uq_waqr_comp_short` (`company_id`, `shortcut`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
+            "CREATE TABLE IF NOT EXISTS `wa_omni_settings` (
+              `company_id` INT(11) NOT NULL,
+              `owner_alert_phone` VARCHAR(32) NOT NULL DEFAULT '',
+              `alert_disconnect_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+              `reminder_h1_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+              `reminder_h1_template` VARCHAR(2000) DEFAULT NULL,
+              `reminder_session_key` VARCHAR(64) NOT NULL DEFAULT '',
+              `modified_user` VARCHAR(100) DEFAULT NULL,
+              `modified_date` DATETIME DEFAULT NULL,
+              PRIMARY KEY (`company_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         ];
         foreach ($ddls as $sql) {
             $db->query($sql);
+        }
+
+        // Upgrade idempoten bila tabel v1 sudah ada sebelumnya
+        $colS = $db->query("SHOW COLUMNS FROM `wa_sessions` LIKE 'disconnected_at'");
+        if ($colS && $colS->num_rows === 0) {
+            $db->query("ALTER TABLE `wa_sessions`
+                ADD COLUMN `disconnected_at` DATETIME DEFAULT NULL AFTER `last_error`,
+                ADD COLUMN `last_alerted_at` DATETIME DEFAULT NULL AFTER `disconnected_at`");
+        }
+        if ($colS) {
+            $colS->close();
+        }
+        $colC = $db->query("SHOW COLUMNS FROM `wa_conversations` LIKE 'tags'");
+        if ($colC && $colC->num_rows === 0) {
+            $db->query("ALTER TABLE `wa_conversations` ADD COLUMN `tags` VARCHAR(255) NOT NULL DEFAULT '' AFTER `status`");
+        }
+        if ($colC) {
+            $colC->close();
         }
     }
 
@@ -185,7 +218,7 @@ function wa_omni_ensure_schema(): void
     }
 
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['_vst_schema_wa_omni_v1'] = 1;
+        $_SESSION['_vst_schema_wa_omni_v2'] = 1;
         // Refresh permission array di session bila baru ditambahkan agar halaman langsung bisa diakses
         if (!empty($_SESSION['user_id']) && !empty($_SESSION['role_name']) && function_exists('load_permissions')) {
             $_SESSION['permissions'] = load_permissions((int) $_SESSION['user_id'], (string) $_SESSION['role_name']);
@@ -695,10 +728,17 @@ function wa_omni_ingest_webhook(array $event): array
         if ($status === 'connected') {
             $up = $db->prepare('UPDATE wa_sessions
                 SET status = ?, qr_code = NULL, pairing_code = NULL, last_error = NULL,
+                    disconnected_at = NULL, last_alerted_at = NULL,
                     phone_number = COALESCE(NULLIF(?, \'\'), phone_number),
                     last_connected_at = NOW(), last_seen_at = NOW()
                 WHERE id = ?');
             $up->bind_param('ssi', $status, $phone, $sid);
+        } elseif ($status === 'disconnected') {
+            $up = $db->prepare('UPDATE wa_sessions
+                SET status = ?, qr_code = ?, pairing_code = ?, last_error = ?,
+                    disconnected_at = COALESCE(disconnected_at, NOW()), last_seen_at = NOW()
+                WHERE id = ?');
+            $up->bind_param('ssssi', $status, $qr, $pairing, $errMsg, $sid);
         } else {
             $up = $db->prepare('UPDATE wa_sessions
                 SET status = ?, qr_code = ?, pairing_code = ?, last_error = ?, last_seen_at = NOW()
@@ -1523,5 +1563,212 @@ function wa_omni_sla_report(int $companyId, string $fromYmd, string $toYmd, arra
         'summary'  => $sum,
         'sessions' => $sessRows,
         'agents'   => $agRows,
+    ];
+}
+
+/** Preset tag percakapan WA Omnichannel. */
+function wa_omni_preset_tags(): array
+{
+    return ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up'];
+}
+
+/** Default template pengingat H-1 keberangkatan. */
+function wa_omni_default_reminder_template(): string
+{
+    return "*Pengingat Perjalanan Besok ({tanggal})*\n"
+        . "Halo Kak *{nama}*, kami mengingatkan jadwal {jenis} Anda:\n"
+        . "No. Booking: *{nomor}*\n"
+        . "Rute: {asal} -> {tujuan}\n"
+        . "Jam Jemput: *{jam} WIB*\n"
+        . "Armada: {armada} | Sopir: {sopir}\n"
+        . "Cek E-Tiket: {tiket_url}";
+}
+
+/** Ambil pengaturan otomasi & alert WA Omnichannel per perusahaan. */
+function wa_omni_settings_get(int $companyId): array
+{
+    wa_omni_ensure_schema();
+    $st = db()->prepare('SELECT * FROM wa_omni_settings WHERE company_id = ? LIMIT 1');
+    $st->bind_param('i', $companyId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+
+    return [
+        'company_id'               => $companyId,
+        'owner_alert_phone'        => (string) ($row['owner_alert_phone'] ?? ''),
+        'alert_disconnect_enabled' => (int) ($row['alert_disconnect_enabled'] ?? 0),
+        'reminder_h1_enabled'      => (int) ($row['reminder_h1_enabled'] ?? 0),
+        'reminder_h1_template'     => trim((string) ($row['reminder_h1_template'] ?? '')) ?: wa_omni_default_reminder_template(),
+        'reminder_session_key'     => (string) ($row['reminder_session_key'] ?? ''),
+    ];
+}
+
+/** Simpan pengaturan otomasi & alert WA Omnichannel per perusahaan. */
+function wa_omni_settings_save(int $companyId, array $in, ?string $user = null): void
+{
+    wa_omni_ensure_schema();
+    $phone = trim((string) ($in['owner_alert_phone'] ?? ''));
+    if ($phone !== '') {
+        $norm  = normalize_phone_62($phone);
+        $phone = $norm ?: preg_replace('/\D+/', '', $phone);
+    }
+    $alertEn   = !empty($in['alert_disconnect_enabled']) ? 1 : 0;
+    $remEn     = !empty($in['reminder_h1_enabled']) ? 1 : 0;
+    $remTpl    = trim((string) ($in['reminder_h1_template'] ?? ''));
+    $remSess   = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string) ($in['reminder_session_key'] ?? '')));
+
+    $st = db()->prepare('INSERT INTO wa_omni_settings
+        (company_id, owner_alert_phone, alert_disconnect_enabled, reminder_h1_enabled, reminder_h1_template, reminder_session_key, modified_user, modified_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE
+            owner_alert_phone = VALUES(owner_alert_phone),
+            alert_disconnect_enabled = VALUES(alert_disconnect_enabled),
+            reminder_h1_enabled = VALUES(reminder_h1_enabled),
+            reminder_h1_template = VALUES(reminder_h1_template),
+            reminder_session_key = VALUES(reminder_session_key),
+            modified_user = VALUES(modified_user),
+            modified_date = NOW()');
+    $st->bind_param('isiisss', $companyId, $phone, $alertEn, $remEn, $remTpl, $remSess, $user);
+    $st->execute();
+    $st->close();
+}
+
+/**
+ * Bangun dokumen PDF E-Tiket ringkas + QR Code Verifikasi untuk dikirim langsung ke chat WA.
+ *
+ * @return array{ok:bool, pdf_binary?:string, filename?:string, caption?:string, error?:string}
+ */
+function wa_omni_build_ticket_pdf(string $btype, int $bookingId, int $companyId): array
+{
+    $btype = ($btype === 'rental') ? 'rental' : 'travel';
+    $table = $btype === 'rental' ? 'rental_car_bookings' : 'travel_ticket_bookings';
+    $db    = db();
+
+    require_once __DIR__ . '/booking_service.php';
+    require_once __DIR__ . '/invoice_service.php';
+    require_once __DIR__ . '/pdf.php';
+    require_once __DIR__ . '/qr_svg.php';
+
+    if (!pdf_supported()) {
+        return ['ok' => false, 'error' => 'Ekstensi Dompdf tidak tersedia di server.'];
+    }
+
+    $extraCols = $btype === 'rental' ? 'b.start_date, b.end_date,' : 'NULL AS start_date, NULL AS end_date,';
+    $sql = "SELECT b.id, b.company_id, b.document_number, b.date, b.time, b.pickup_address, b.delivery_address,
+            b.total_price, b.total_payment, b.passenger_id, {$extraCols}
+            c.code AS company_code, c.name AS company_name, c.address AS comp_addr, c.phone_number AS comp_phone, c.logo AS comp_logo,
+            i.id AS invoice_id, i.total AS invoice_total,
+            d1.name AS dist_from, d2.name AS dist_to,
+            cp1.name AS city_from, cp2.name AS city_to,
+            p.name AS passenger_name, p.phone_number AS passenger_phone,
+            v.vehicle_number,
+            (SELECT e.name FROM trip_assignments ta JOIN employees e ON e.id = ta.employee_id
+              WHERE ta.booking_type = '{$btype}' AND ta.booking_id = b.id ORDER BY ta.id DESC LIMIT 1) AS driver_name
+        FROM {$table} b
+        JOIN companies c ON c.id = b.company_id
+        LEFT JOIN invoices i ON i.document_number = b.document_number
+        LEFT JOIN districts d1 ON d1.id = b.pickup_point_district_id
+        LEFT JOIN districts d2 ON d2.id = b.delivery_point_district_id
+        LEFT JOIN cities cp1 ON cp1.id = b.pickup_point_city_id
+        LEFT JOIN cities cp2 ON cp2.id = b.delivery_point_city_id
+        LEFT JOIN passengers p ON p.id = b.passenger_id
+        LEFT JOIN vehicles v ON v.id = b.vehicle_id
+        WHERE b.id = ? AND b.company_id = ? LIMIT 1";
+    $st = $db->prepare($sql);
+    $st->bind_param('ii', $bookingId, $companyId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$row) {
+        return ['ok' => false, 'error' => 'Booking tidak ditemukan.'];
+    }
+
+    $doc    = (string) $row['document_number'];
+    $cCode  = (string) ($row['company_code'] ?? '');
+    $verUrl = APP_URL . '/verifikasi.php?no=' . rawurlencode($doc) . ($cCode !== '' ? '&company=' . rawurlencode($cCode) : '');
+    $qrUri  = qr_svg_data_uri($verUrl, 2, 130);
+    $logoUri = !empty($row['comp_logo']) ? resolve_asset_data_uri((string) $row['comp_logo']) : '';
+
+    $invTot = (float) ($row['invoice_total'] ?? $row['total_price']);
+    $paid   = !empty($row['invoice_id']) ? invoice_paid_total((int) $row['invoice_id']) : (float) $row['total_payment'];
+    $rem    = max(0.0, round($invTot - $paid, 2));
+    $paySt  = $rem <= 0.01 ? 'LUNAS' : ('BELUM LUNAS (Sisa ' . rupiah($rem) . ')');
+
+    $tglLbl = ($btype === 'rental' && !empty($row['end_date']) && $row['end_date'] !== $row['start_date'])
+        ? (tanggal_indo((string) $row['start_date']) . ' s/d ' . tanggal_indo((string) $row['end_date']))
+        : tanggal_indo((string) ($row['start_date'] ?: $row['date']));
+    $jamLbl = !empty($row['time']) ? (substr((string) $row['time'], 0, 5) . ' WIB') : '-';
+    $asal   = implode(', ', array_filter([$row['pickup_address'] ?? '', $row['dist_from'] ?? '', $row['city_from'] ?? '']));
+    $tujuan = implode(', ', array_filter([$row['delivery_address'] ?? '', $row['dist_to'] ?? '', $row['city_to'] ?? '']));
+
+    $passengers = booking_passengers_list($btype, $bookingId, (int) $row['passenger_id']);
+    $paxRowsHtml = '';
+    foreach ($passengers as $idx => $px) {
+        $paxRowsHtml .= '<tr>'
+            . '<td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">' . ($idx + 1) . '</td>'
+            . '<td style="padding:6px;border:1px solid #cbd5e1;">' . e((string) ($px['name'] ?? '-')) . '</td>'
+            . '<td style="padding:6px;border:1px solid #cbd5e1;">' . e((string) ($px['phone_number'] ?? '-')) . '</td>'
+            . '</tr>';
+    }
+    if ($paxRowsHtml === '') {
+        $paxRowsHtml = '<tr><td colspan="3" style="padding:6px;border:1px solid #cbd5e1;">' . e((string) ($row['passenger_name'] ?? '-')) . '</td></tr>';
+    }
+
+    $logoImg = $logoUri !== '' ? '<img src="' . $logoUri . '" style="height:44px;margin-right:10px;vertical-align:middle;">' : '';
+    $html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+        body { font-family: "DejaVu Sans", sans-serif; font-size: 11px; color: #1e293b; margin: 18px; }
+        .hdr { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
+        .badge { display: inline-block; padding: 3px 8px; background: #0d6efd; color: #fff; font-weight: bold; border-radius: 3px; font-size: 10px; }
+        .box { border: 1px solid #cbd5e1; border-radius: 4px; padding: 10px; margin-bottom: 12px; }
+        .tbl { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        .lbl { color: #64748b; width: 130px; font-weight: bold; }
+    </style></head><body>
+    <div class="hdr">
+        <table style="width:100%;"><tr>
+            <td>' . $logoImg . '<span style="font-size:16px;font-weight:bold;">' . e((string) $row['company_name']) . '</span><br>
+                <span style="font-size:9px;color:#475569;">' . e((string) ($row['comp_addr'] ?? '')) . ' · Telp: ' . e((string) ($row['comp_phone'] ?? '-')) . '</span></td>
+            <td style="text-align:right;vertical-align:top;">
+                <span class="badge">E-TIKET ' . ($btype === 'rental' ? 'RENTAL' : 'TRAVEL') . '</span><br>
+                <strong style="font-size:13px;">' . e($doc) . '</strong>
+            </td>
+        </tr></table>
+    </div>
+    <div class="box">
+        <table style="width:100%;">
+            <tr><td class="lbl">Jadwal Berangkat</td><td>: <strong>' . e($tglLbl . ' · ' . $jamLbl) . '</strong></td>
+                <td rowspan="5" style="width:135px;text-align:center;vertical-align:middle;">
+                    <img src="' . $qrUri . '" style="width:110px;height:110px;"><br><span style="font-size:8px;color:#64748b;">Scan Verifikasi</span>
+                </td></tr>
+            <tr><td class="lbl">Penjemputan</td><td>: ' . e($asal ?: '-') . '</td></tr>
+            <tr><td class="lbl">Tujuan / Antar</td><td>: ' . e($tujuan ?: '-') . '</td></tr>
+            <tr><td class="lbl">Armada / Sopir</td><td>: ' . e(($row['vehicle_number'] ?: 'Menunggu konfirmasi') . ' / ' . ($row['driver_name'] ?: 'Menunggu penugasan')) . '</td></tr>
+            <tr><td class="lbl">Status Tagihan</td><td>: <strong>' . e($paySt) . '</strong> (Total: ' . e(rupiah($invTot)) . ')</td></tr>
+        </table>
+    </div>
+    <div style="font-weight:bold;margin-bottom:4px;">Daftar Penumpang</div>
+    <table class="tbl">
+        <thead><tr style="background:#f1f5f9;">
+            <th style="padding:6px;border:1px solid #cbd5e1;width:36px;">No</th>
+            <th style="padding:6px;border:1px solid #cbd5e1;text-align:left;">Nama</th>
+            <th style="padding:6px;border:1px solid #cbd5e1;text-align:left;">Telepon</th>
+        </tr></thead>
+        <tbody>' . $paxRowsHtml . '</tbody>
+    </table>
+    <p style="margin-top:12px;font-size:9px;color:#64748b;">Link verifikasi online: ' . e($verUrl) . '</p>
+    </body></html>';
+
+    try {
+        $pdfBin = pdf_render($html, 'A4', 'portrait');
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Gagal render PDF: ' . $e->getMessage()];
+    }
+
+    $safeDoc = preg_replace('/[^a-zA-Z0-9_-]/', '-', $doc);
+    return [
+        'ok'         => true,
+        'pdf_binary' => $pdfBin,
+        'filename'   => 'ETiket_' . $safeDoc . '.pdf',
+        'caption'    => "E-Tiket resmi *{$doc}* ({$tglLbl} · {$jamLbl}). Cek keaslian tiket: {$verUrl}",
     ];
 }

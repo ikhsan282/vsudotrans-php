@@ -25,6 +25,7 @@ $allowedSids = array_keys($sessMap);
 
 $filterSid   = (int) ($_GET['session_id'] ?? 0);
 $filterMode  = trim((string) ($_GET['filter'] ?? 'all'));
+$filterTag   = trim((string) ($_GET['tag'] ?? ''));
 $searchQ     = trim((string) ($_GET['q'] ?? ''));
 $activeConvId = (int) ($_GET['conv_id'] ?? 0);
 $sinceMsgId  = (int) ($_GET['since_msg_id'] ?? 0);
@@ -114,6 +115,12 @@ if ($filterMode === 'resolved') {
     }
 }
 
+if ($filterTag !== '') {
+    $cWhere[] = 'FIND_IN_SET(?, wc.tags) > 0';
+    $cTypes  .= 's';
+    $cParams[] = $filterTag;
+}
+
 if ($searchQ !== '') {
     $like = '%' . $searchQ . '%';
     $cWhere[] = '(wc.contact_name LIKE ? OR wc.phone LIKE ? OR wc.last_message_preview LIKE ?)';
@@ -124,7 +131,7 @@ if ($searchQ !== '') {
 }
 
 $sqlConv = "SELECT wc.id, wc.company_id, wc.session_id, wc.remote_jid, wc.is_group, wc.phone, wc.contact_name,
-        wc.passenger_id, wc.assigned_user_id, wc.status, wc.unread_count,
+        wc.passenger_id, wc.assigned_user_id, wc.status, wc.tags, wc.unread_count,
         wc.last_inbound_at, wc.last_outbound_at, wc.last_message_at, wc.last_message_preview, wc.last_sender_type,
         wc.viewing_user_id, wc.viewing_at,
         ws.label AS session_label, ws.session_type,
@@ -277,5 +284,6 @@ echo json_encode([
     'crm'           => $crm,
     'quick_replies' => $quickReplies,
     'agents'        => $agents,
+    'preset_tags'   => wa_omni_preset_tags(),
     'server_time'   => date('Y-m-d H:i:s'),
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

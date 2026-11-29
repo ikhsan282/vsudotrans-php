@@ -201,5 +201,52 @@ if ($action === 'link_passenger') {
     exit;
 }
 
+if ($action === 'set_tags') {
+    $rawTags = is_array($_POST['tags'] ?? null) ? $_POST['tags'] : explode(',', (string) ($_POST['tags'] ?? ''));
+    $clean   = [];
+    foreach ($rawTags as $t) {
+        $t = trim(preg_replace('/[^a-zA-Z0-9 _-]/', '', (string) $t));
+        if ($t !== '' && !in_array($t, $clean, true)) {
+            $clean[] = mb_substr($t, 0, 32, 'UTF-8');
+        }
+    }
+    $joined = mb_substr(implode(',', array_slice($clean, 0, 8)), 0, 255, 'UTF-8');
+    $up = $db->prepare('UPDATE wa_conversations SET tags = ?, modified_date = NOW() WHERE id = ?');
+    $up->bind_param('si', $joined, $convId);
+    $up->execute();
+    $up->close();
+    echo json_encode(['ok' => true, 'tags' => $joined]);
+    exit;
+}
+
+if ($action === 'send_booking_pdf') {
+    $btype = (string) ($_POST['booking_type'] ?? 'travel');
+    $bid   = (int) ($_POST['booking_id'] ?? 0);
+    if ($bid <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'booking_id tidak valid']);
+        exit;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    $pdfRes = wa_omni_build_ticket_pdf($btype, $bid, (int) $conv['company_id']);
+    if (empty($pdfRes['ok'])) {
+        http_response_code(422);
+        echo json_encode($pdfRes, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $sendRes = wa_omni_send_message($convId, $uid, (string) $pdfRes['caption'], [
+        'media_binary' => $pdfRes['pdf_binary'],
+        'media_mime'   => 'application/pdf',
+        'media_name'   => $pdfRes['filename'],
+    ]);
+    if (empty($sendRes['ok'])) {
+        http_response_code(422);
+    }
+    echo json_encode($sendRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 http_response_code(400);
 echo json_encode(['ok' => false, 'error' => 'Aksi tidak dikenal.']);

@@ -1405,6 +1405,8 @@ CREATE TABLE IF NOT EXISTS `wa_sessions` (
   `qr_code` MEDIUMTEXT DEFAULT NULL,
   `pairing_code` VARCHAR(32) DEFAULT NULL,
   `last_error` VARCHAR(500) DEFAULT NULL,
+  `disconnected_at` DATETIME DEFAULT NULL,
+  `last_alerted_at` DATETIME DEFAULT NULL,
   `last_connected_at` DATETIME DEFAULT NULL,
   `last_seen_at` DATETIME DEFAULT NULL,
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -1439,6 +1441,7 @@ CREATE TABLE IF NOT EXISTS `wa_conversations` (
   `passenger_id` INT(11) DEFAULT NULL,
   `assigned_user_id` INT(11) DEFAULT NULL,
   `status` VARCHAR(20) NOT NULL DEFAULT 'open' COMMENT 'open|resolved',
+  `tags` VARCHAR(255) NOT NULL DEFAULT '',
   `unread_count` INT(11) NOT NULL DEFAULT 0,
   `last_inbound_at` DATETIME DEFAULT NULL,
   `last_outbound_at` DATETIME DEFAULT NULL,
@@ -1518,6 +1521,18 @@ CREATE TABLE IF NOT EXISTS `wa_quick_replies` (
   `modified_date` DATETIME DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_waqr_comp_short` (`company_id`, `shortcut`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `wa_omni_settings` (
+  `company_id` INT(11) NOT NULL,
+  `owner_alert_phone` VARCHAR(32) NOT NULL DEFAULT '',
+  `alert_disconnect_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+  `reminder_h1_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+  `reminder_h1_template` VARCHAR(2000) DEFAULT NULL,
+  `reminder_session_key` VARCHAR(64) NOT NULL DEFAULT '',
+  `modified_user` VARCHAR(100) DEFAULT NULL,
+  `modified_date` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`company_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO `permissions` (`name`, `description`, `module`) VALUES
