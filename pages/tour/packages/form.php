@@ -29,7 +29,7 @@ $pkg      = $loaded['package'] ?? [
     'duration_days'      => 2,
     'duration_nights'    => 1,
     'default_margin_pct' => 10.00,
-    'rounding_step'      => 5000,
+    'rounding_step'      => 1000,
     'open_trip_price'    => 0,
     'min_pax'            => 2,
     'max_pax'            => 18,
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $days = max(1, (int) ($_POST['duration_days'] ?? 1));
     $nights = max(0, (int) ($_POST['duration_nights'] ?? 0));
     $marginPct = max(0.0, (float) ($_POST['default_margin_pct'] ?? 10));
-    $roundStep = max(1, (int) round(parse_rupiah_input($_POST['rounding_step'] ?? 5000)));
+    $roundStep = max(1, (int) round(parse_rupiah_input($_POST['rounding_step'] ?? 1000)));
     $openPrice = parse_rupiah_input($_POST['open_trip_price'] ?? 0);
     $minPax = max(1, (int) ($_POST['min_pax'] ?? 1));
     $maxPax = trim((string) ($_POST['max_pax'] ?? '')) !== '' ? max($minPax, (int) $_POST['max_pax']) : null;
@@ -466,7 +466,7 @@ require __DIR__ . '/../../../includes/header.php';
 
   function renderSimulation() {
     var margin = Number(document.getElementById('pkgMarginPct').value || 0);
-    var step   = Math.max(1, parseRp(document.getElementById('pkgRoundStep').value) || 5000);
+    var step   = Math.max(1, parseRp(document.getElementById('pkgRoundStep').value) || 1000);
     var tierMap = {};
     tiersBody.querySelectorAll('tr.pkg-tier-row').forEach(function (tr) {
       var px  = Number(tr.querySelector('.js-tr-pax').value || 0);
@@ -523,7 +523,7 @@ require __DIR__ . '/../../../includes/header.php';
 
   document.getElementById('btnAutoFillTiers').addEventListener('click', function () {
     var margin = Number(document.getElementById('pkgMarginPct').value || 10);
-    var step   = Math.max(1, parseRp(document.getElementById('pkgRoundStep').value) || 5000);
+    var step   = Math.max(1, parseRp(document.getElementById('pkgRoundStep').value) || 1000);
     tiersBody.innerHTML = '';
     [2, 4, 6, 8, 10, 12].forEach(function (px) {
       var r = calcActualForPax(px);

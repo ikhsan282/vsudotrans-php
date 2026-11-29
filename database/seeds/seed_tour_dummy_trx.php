@@ -166,7 +166,7 @@ if ($otPkgId <= 0) {
          itinerary, terms, notes, is_active, created_user)
         VALUES (?, 'PARI-2H1M-OT', 'Open Trip Pulau Pari 2H1M', 'Open Trip Pari Island (2D1N)', 'open_trip', 'partner_only',
                 'Pulau Pari, Kepulauan Seribu', 'Pelabuhan Kali Adem, Muara Angke',
-                2, 1, 15.00, 5000, 420000, 1, 25, ?, ?, 'Paket Open Trip gabungan akhir pekan Pulau Pari', 1, ?)");
+                2, 1, 15.00, 1000, 420000, 1, 25, ?, ?, 'Paket Open Trip gabungan akhir pekan Pulau Pari', 1, ?)");
     $insOt->bind_param('isss', $cid, $otItin, $otTerms, $actor);
     $insOt->execute();
     $otPkgId = (int) $db->insert_id;

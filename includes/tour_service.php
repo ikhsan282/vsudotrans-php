@@ -174,7 +174,7 @@ function tour_ensure_schema(): void
               `duration_days` INT(11) NOT NULL DEFAULT 1,
               `duration_nights` INT(11) NOT NULL DEFAULT 0,
               `default_margin_pct` DECIMAL(6,2) NOT NULL DEFAULT 10.00,
-              `rounding_step` INT(11) NOT NULL DEFAULT 5000,
+              `rounding_step` INT(11) NOT NULL DEFAULT 1000,
               `open_trip_price` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
               `min_pax` INT(11) NOT NULL DEFAULT 1,
               `max_pax` INT(11) DEFAULT NULL,
@@ -434,8 +434,8 @@ function tour_package_load(int $packageId, int $companyId): ?array
     return ['package' => $pkg, 'items' => $items, 'tiers' => $tiers];
 }
 
-/** Helper pembulatan ke atas sesuai kelipatan (default Rp 5.000). */
-function tour_round_up(float $amount, int $step = 5000): float
+/** Helper pembulatan ke atas sesuai kelipatan (default Rp 1.000). */
+function tour_round_up(float $amount, int $step = 1000): float
 {
     if ($amount <= 0) {
         return 0.0;
@@ -462,7 +462,7 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
     $paxCount       = max(1, $paxCount);
     $tripMode       = (string) ($package['trip_mode'] ?? 'private');
     $marginPct      = max(0.0, (float) ($package['default_margin_pct'] ?? 10.0));
-    $roundingStep   = max(1, (int) ($package['rounding_step'] ?? 5000));
+    $roundingStep   = max(1, (int) ($package['rounding_step'] ?? 1000));
     $discount       = max(0.0, round((float) ($opts['discount'] ?? 0), 2));
     $hasCustomSel   = array_key_exists('included_item_ids', $opts) && is_array($opts['included_item_ids']);
     $selectedMap    = [];
@@ -855,7 +855,7 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
          itinerary, terms, notes, is_active, created_user)
         VALUES (?, ?, 'Private Trip Pulau Pari 2H1M', 'Private Trip Pari Island', 'private', 'partner_only',
                 'Pulau Pari, Kepulauan Seribu', 'Pelabuhan Kali Adem, Muara Angke',
-                2, 1, 10.00, 5000, 0, 2, 18, ?, ?, 'Paket contoh sesuai rincian modal mitra & price list resmi Pulau Pari', 1, ?)");
+                2, 1, 10.00, 1000, 0, 2, 18, ?, ?, 'Paket contoh sesuai rincian modal mitra & price list resmi Pulau Pari', 1, ?)");
     $insPkg->bind_param('issss', $companyId, $code, $itinerary, $terms, $user);
     $insPkg->execute();
     $pkgId = (int) $db->insert_id;
