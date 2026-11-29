@@ -802,6 +802,71 @@ function gateway_poll_token(string $orderId, int $companyId, string $csrfToken):
     return hash_hmac('sha256', $payload, vsudo_app_secret('gw-poll'));
 }
 
+/**
+ * Render tag <head> standar: favicon, Apple Touch Icon, PWA manifest/meta, robots, dan Open Graph.
+ *
+ * @param array{robots?:string,canonical?:string,manifest?:bool,apple_web_app?:bool,og_title?:string,og_desc?:string,og_url?:string,og_image?:string} $opts
+ */
+function vst_brand_head_tags(array $opts = []): string
+{
+    $base  = rtrim(APP_URL, '/');
+    $tags  = [];
+    if (!empty($opts['robots'])) {
+        $tags[] = '<meta name="robots" content="' . e((string) $opts['robots']) . '">';
+    }
+    if (!empty($opts['canonical'])) {
+        $tags[] = '<link rel="canonical" href="' . e((string) $opts['canonical']) . '">';
+    }
+    $tags[] = '<meta name="theme-color" content="#0f172a">';
+    if (!empty($opts['apple_web_app'])) {
+        $tags[] = '<meta name="apple-mobile-web-app-capable" content="yes">';
+        $tags[] = '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
+        $tags[] = '<meta name="apple-mobile-web-app-title" content="' . e(APP_NAME) . '">';
+    }
+    $tags[] = '<link rel="icon" href="' . e($base . '/favicon.ico') . '" sizes="any">';
+    $tags[] = '<link rel="icon" type="image/png" sizes="32x32" href="' . e($base . '/assets/brand/favicon-32.png') . '">';
+    $tags[] = '<link rel="apple-touch-icon" sizes="180x180" href="' . e($base . '/assets/brand/apple-touch-icon.png') . '">';
+    if (!empty($opts['manifest'])) {
+        $tags[] = '<link rel="manifest" href="' . e($base . '/manifest.webmanifest') . '">';
+    }
+
+    $ogTitle = trim((string) ($opts['og_title'] ?? ''));
+    if ($ogTitle !== '') {
+        $ogDesc  = trim((string) ($opts['og_desc'] ?? ''));
+        $ogUrl   = trim((string) ($opts['og_url'] ?? ($base . '/')));
+        $ogImage = trim((string) ($opts['og_image'] ?? ($base . '/assets/brand/og-vsudotrans.png')));
+        $tags[] = '<meta property="og:type" content="website">';
+        $tags[] = '<meta property="og:locale" content="id_ID">';
+        $tags[] = '<meta property="og:site_name" content="' . e(APP_NAME) . '">';
+        $tags[] = '<meta property="og:title" content="' . e($ogTitle) . '">';
+        if ($ogDesc !== '') {
+            $tags[] = '<meta property="og:description" content="' . e($ogDesc) . '">';
+        }
+        $tags[] = '<meta property="og:url" content="' . e($ogUrl) . '">';
+        $tags[] = '<meta property="og:image" content="' . e($ogImage) . '">';
+        $tags[] = '<meta property="og:image:width" content="1200">';
+        $tags[] = '<meta property="og:image:height" content="630">';
+        $tags[] = '<meta name="twitter:card" content="summary_large_image">';
+        $tags[] = '<meta name="twitter:title" content="' . e($ogTitle) . '">';
+        if ($ogDesc !== '') {
+            $tags[] = '<meta name="twitter:description" content="' . e($ogDesc) . '">';
+        }
+        $tags[] = '<meta name="twitter:image" content="' . e($ogImage) . '">';
+    }
+
+    return implode("\n    ", $tags);
+}
+
+/** Skrip registrasi Service Worker minimal agar PWA dapat dipasang di HP & Desktop. */
+function vst_pwa_sw_script(): string
+{
+    $swUrl = rtrim(APP_URL, '/') . '/sw.js';
+    $scope = rtrim(APP_URL, '/') . '/';
+    return '<script>if("serviceWorker"in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",function(){navigator.serviceWorker.register('
+        . json_encode($swUrl, JSON_UNESCAPED_SLASHES) . ',{scope:'
+        . json_encode($scope, JSON_UNESCAPED_SLASHES) . '}).catch(function(){});});}</script>';
+}
+
 require_once __DIR__ . '/grid_export.php';
 
 

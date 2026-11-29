@@ -1,0 +1,32 @@
+{
+  "name": "VSudoTrans — Transport & Fleet ERP",
+  "short_name": "VSudoTrans",
+  "description": "Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, Rental Mobil, dan Omnichannel WhatsApp.",
+  "lang": "id",
+  "start_url": "./pages/dashboard/index.php",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./assets/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

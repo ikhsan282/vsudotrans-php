@@ -132,6 +132,12 @@ $backUrl = $no !== ''
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pembayaran QRIS — <?= e($inv['document_number']) ?></title>
+    <?= vst_brand_head_tags([
+        'robots'   => 'noindex, nofollow',
+        'og_title' => 'Pembayaran QRIS — ' . $comp['name'],
+        'og_desc'  => 'Tagihan No. Tiket ' . $inv['document_number'] . ' (' . rupiah($total) . ') · Scan QRIS resmi ' . $comp['name'] . '.',
+        'og_url'   => rtrim(APP_URL, '/') . '/pages/finance/invoices/gateway_pay.php?no=' . rawurlencode((string) $inv['document_number']),
+    ]) ?>
     <script>
       (function(){try{var t=localStorage.getItem('vst_theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
     </script>

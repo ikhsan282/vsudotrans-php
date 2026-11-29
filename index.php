@@ -129,6 +129,14 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?></title>
     <meta name="description" content="<?= e(APP_NAME) ?>: Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, dan Rental Mobil. Cek E-Tiket publik, pemesanan travel door-to-door, sewa armada, kalender sopir, komisi kru, invoice &amp; QRIS dinamis.">
+    <?= vst_brand_head_tags([
+        'canonical'     => rtrim(APP_URL, '/') . '/',
+        'manifest'      => true,
+        'apple_web_app' => true,
+        'og_title'      => $title,
+        'og_desc'       => 'Cek E-Tiket resmi, pemesanan travel door-to-door, sewa armada, kalender sopir, invoice & pembayaran QRIS terpadu.',
+        'og_url'        => rtrim(APP_URL, '/') . '/',
+    ]) ?>
     <script>
       (function(){try{var t=localStorage.getItem('vst_theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
     </script>
@@ -1204,5 +1212,6 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
     }
   })();
 </script>
+<?= vst_pwa_sw_script() ?>
 </body>
 </html>

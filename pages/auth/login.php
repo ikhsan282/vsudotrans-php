@@ -28,6 +28,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Masuk — <?= e(APP_NAME) ?></title>
+    <?= vst_brand_head_tags([
+        'robots'        => 'noindex, nofollow',
+        'manifest'      => true,
+        'apple_web_app' => true,
+        'og_title'      => 'Masuk Staff — ' . APP_NAME,
+        'og_desc'       => 'Portal login internal operasional travel, rental armada, keuangan, dan omnichannel WhatsApp ' . APP_NAME . '.',
+        'og_url'        => rtrim(APP_URL, '/') . '/pages/auth/login.php',
+    ]) ?>
     <script>
       (function(){try{var t=localStorage.getItem('vst_theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
     </script>
@@ -337,5 +345,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 </div>
+<?= vst_pwa_sw_script() ?>
 </body>
 </html>

@@ -39,6 +39,8 @@ $roleLabel = trim((string) ($_SESSION['role_name'] ?? 'Pengguna'));
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($title ? $title . ' — ' : '') ?><?= e(APP_NAME) ?></title>
+    <?= vst_brand_head_tags(['robots' => 'noindex, nofollow', 'manifest' => true, 'apple_web_app' => true]) ?>
+    <?= vst_pwa_sw_script() ?>
     <script>
       // Anti-FOUC: terapkan tema & status collapse sidebar sebelum render
       (function(){try{var t=localStorage.getItem('vst_theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-bs-theme',t);if(localStorage.getItem('vst_sidebar_collapsed')==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();

@@ -153,6 +153,26 @@ if ($pdf) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($title) ?></title>
+    <?php if (!$pdf):
+        $ogTitleTk = $row
+            ? ('E-Tiket ' . $row['company_name'] . ' — No. ' . $row['document_number'])
+            : ('E-Tiket Resmi — ' . APP_NAME);
+        if ($row) {
+            $svcLbl = $type === 'rental' ? 'Sewa Kendaraan' : 'Travel';
+            $tglTk  = tanggal_indo((string) ($type === 'rental' ? ($row['start_date'] ?: $row['date']) : $row['date']));
+            $jamTk  = !empty($row['time']) ? substr((string) $row['time'], 0, 5) . ' WIB' : '';
+            $ogDescTk = 'E-Tiket Resmi ' . $svcLbl . ' · Jadwal ' . $tglTk . ($jamTk !== '' ? ' ' . $jamTk : '') . '. Klik untuk cek detail perjalanan dan unduh PDF.';
+        } else {
+            $ogDescTk = 'Portal cek E-Tiket resmi & verifikasi jadwal perjalanan ' . APP_NAME . '.';
+        }
+    ?>
+    <?= vst_brand_head_tags([
+        'robots'   => 'noindex, nofollow',
+        'og_title' => $ogTitleTk,
+        'og_desc'  => $ogDescTk,
+        'og_url'   => $self_link,
+    ]) ?>
+    <?php endif; ?>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         /* Ukuran & font disamakan dengan contoh resmi (terukur dari PDF contoh):

@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Allow: /index.php
+Allow: /assets/brand/
+Disallow: /pages/
+Disallow: /api/
+Disallow: /includes/
+Disallow: /config/
+Disallow: /scripts/
+Disallow: /tests/
+Disallow: /database/
+Disallow: /wa-gateway/
+Disallow: /tiket.php
+Disallow: /verifikasi.php
+
+Sitemap: https://vsudotrans.biz.id/sitemap.xml
