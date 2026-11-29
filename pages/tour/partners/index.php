@@ -20,10 +20,10 @@ $totalBalance = round($totalDue - $totalSettled, 2);
 
 $actions = [];
 if ($canFin && $cid !== null) {
-    $actions[] = ['label' => 'Catat Pembayaran / Settlement Mitra', 'href' => 'pages/tour/partners/settlements.php', 'icon' => 'cash-stack', 'class' => 'btn btn-sm btn-success'];
+    $actions[] = ['label' => 'Settlement Mitra', 'href' => 'pages/tour/partners/settlements.php', 'icon' => 'cash-stack', 'class' => 'btn btn-sm btn-success'];
 }
 if ($canManage && $cid !== null) {
-    $actions[] = ['label' => 'Tambah Mitra Wisata', 'href' => 'pages/tour/partners/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-primary'];
+    $actions[] = ['label' => 'Tambah Mitra', 'href' => 'pages/tour/partners/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-primary'];
 }
 
 $active = 'tour_partners';
@@ -32,11 +32,10 @@ require __DIR__ . '/../../../includes/header.php';
 ?>
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
-        'Mitra &amp; HPP Wisata',
-        ['Dashboard' => 'pages/dashboard/index.php', 'Mitra Wisata' => null],
-        [],
-        $actions,
-        'Master vendor lokal (pulau, homestay, kapal, guide, PO bus) & rekap kewajiban HPP yang harus dibayarkan.'
+        'Mitra & HPP Wisata',
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Mitra & HPP Wisata' => null],
+        [['text' => number_format(count($partners), 0, ',', '.') . ' Mitra', 'class' => 'bg-light text-secondary border']],
+        $actions
     ) ?>
 
     <?php if ($cid !== null): ?>

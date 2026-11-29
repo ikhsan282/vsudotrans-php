@@ -143,7 +143,7 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Detail Wisata ' . $b['document_number'],
-        ['Dashboard' => 'pages/dashboard/index.php', 'Pemesanan Wisata' => 'pages/tour/bookings/index.php', $b['document_number'] => null],
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Pemesanan Wisata' => 'pages/tour/bookings/index.php', $b['document_number'] => null],
         [],
         [
             ['label' => 'Kembali', 'href' => 'pages/tour/bookings/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary'],

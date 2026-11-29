@@ -67,7 +67,7 @@ require __DIR__ . '/../../../includes/header.php';
     <div class="no-print">
         <?= ui_page_header(
             'Batch Open Trip: ' . $sch['code'],
-            ['Dashboard' => 'pages/dashboard/index.php', 'Jadwal Open Trip' => 'pages/tour/schedules/index.php', $sch['code'] => null],
+            ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Jadwal Open Trip' => 'pages/tour/schedules/index.php', $sch['code'] => null],
             [],
             $actions
         ) ?>

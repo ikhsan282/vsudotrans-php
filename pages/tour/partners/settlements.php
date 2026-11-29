@@ -64,10 +64,9 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Settlement HPP Mitra Wisata',
-        ['Dashboard' => 'pages/dashboard/index.php', 'Mitra Wisata' => 'pages/tour/partners/index.php', 'Settlement' => null],
-        [],
-        [['label' => 'Kembali ke Mitra', 'href' => 'pages/tour/partners/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary']],
-        'Setiap pembayaran ke mitra otomatis tercatat sebagai Pengeluaran (Biaya HPP & Mitra Wisata) di Buku Kas.'
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Mitra & HPP Wisata' => 'pages/tour/partners/index.php', 'Settlement' => null],
+        [['text' => number_format(count($hist), 0, ',', '.') . ' Settlement', 'class' => 'bg-light text-secondary border']],
+        [['label' => 'Kembali ke Mitra', 'href' => 'pages/tour/partners/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary']]
     ) ?>
 
     <div class="row g-3">

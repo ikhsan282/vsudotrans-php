@@ -59,8 +59,9 @@ $st->execute();
 $packages = $st->get_result()->fetch_all(MYSQLI_ASSOC);
 $st->close();
 
-// Preload brosur ID/EN per paket
-$brochures = [];
+// Preload brosur ID/EN per paket + cek apakah contoh Pulau Pari sudah ada di DB perusahaan aktif
+$brochures     = [];
+$hasSamplePari = false;
 foreach ($packages as $pk) {
     $pid = (int) $pk['id'];
     $pcid = (int) $pk['company_id'];
@@ -69,6 +70,16 @@ foreach ($packages as $pk) {
         'id'   => tour_generate_brochure_text($pid, $pcid, 'id'),
         'en'   => tour_generate_brochure_text($pid, $pcid, 'en'),
     ];
+    if (strtoupper((string) ($pk['code'] ?? '')) === 'PARI-2H1M-PRV') {
+        $hasSamplePari = true;
+    }
+}
+if (!$hasSamplePari && $cid !== null) {
+    $stSample = db()->prepare("SELECT 1 FROM tour_packages WHERE company_id = ? AND code = 'PARI-2H1M-PRV' LIMIT 1");
+    $stSample->bind_param('i', $cid);
+    $stSample->execute();
+    $hasSamplePari = (bool) $stSample->get_result()->fetch_column();
+    $stSample->close();
 }
 
 $actions = [];
@@ -83,27 +94,29 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Katalog Paket Wisata',
-        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null],
-        [],
-        $actions,
-        'Kelola Private Trip, Open Trip, Wisata Pulau (Mitra), dan Overland (Armada Sendiri) beserta rincian HPP & brosur WA.'
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Katalog Paket Wisata' => null],
+        [['text' => number_format(count($packages), 0, ',', '.') . ' Paket', 'class' => 'bg-light text-secondary border']],
+        $actions
     ) ?>
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
-            <form method="get" class="row g-2 align-items-center">
+            <form method="get" class="row g-2 align-items-center erp-filter-bar">
                 <div class="col-12 col-md-5">
-                    <input type="search" name="q" value="<?= e($q) ?>" class="form-control form-control-sm" placeholder="Cari kode, nama paket, destinasi, meeting point...">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+                        <input type="search" name="q" value="<?= e($q) ?>" class="form-control" placeholder="Cari kode, nama paket, destinasi, meeting point...">
+                    </div>
                 </div>
                 <div class="col-6 col-md-3">
-                    <select name="trip_mode" class="form-select form-select-sm">
+                    <select name="trip_mode" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">Semua Jenis Trip</option>
                         <option value="private" <?= $tripMode === 'private' ? 'selected' : '' ?>>Private Trip</option>
                         <option value="open_trip" <?= $tripMode === 'open_trip' ? 'selected' : '' ?>>Open Trip</option>
                     </select>
                 </div>
                 <div class="col-6 col-md-4 d-flex flex-wrap gap-2 justify-content-md-end">
-                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search me-1"></i>Filter</button>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
                     <?php if ($q !== '' || $tripMode !== ''): ?>
                         <a href="index.php" class="btn btn-sm btn-outline-secondary">Reset</a>
                     <?php endif; ?>
@@ -112,17 +125,17 @@ require __DIR__ . '/../../../includes/header.php';
         </div>
     </div>
 
-    <?php if ($canManage && $cid !== null): ?>
-        <div class="alert alert-info py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <?php if ($canManage && $cid !== null && !$hasSamplePari): ?>
+        <div class="alert alert-info py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" data-no-autodismiss>
             <div class="small">
                 <i class="bi bi-lightbulb-fill me-1"></i>
-                <strong>Template Siap Pakai:</strong> Ingin langsung melihat contoh struktur <em>Private Trip Pulau Pari 2H1M (Start Kali Adem)</em> lengkap dengan 18 komponen HPP/jual &amp; tier 2–12 pax?
+                <strong>Template Siap Pakai:</strong> Muat contoh <em>Private Trip Pulau Pari 2H1M (Start Kali Adem)</em> lengkap dengan 18 komponen HPP/jual &amp; tier 2–12 pax.
             </div>
             <form method="post" class="m-0">
                 <?= csrf_field() ?>
                 <input type="hidden" name="act" value="seed_pari">
                 <input type="hidden" name="company_id" value="<?= (int) $cid ?>">
-                <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-magic me-1"></i>Muat Contoh Pulau Pari 2H1M</button>
+                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-magic me-1"></i>Muat Contoh Pulau Pari 2H1M</button>
             </form>
         </div>
     <?php endif; ?>

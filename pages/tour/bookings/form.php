@@ -122,14 +122,13 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Buat Pemesanan Paket Wisata',
-        ['Dashboard' => 'pages/dashboard/index.php', 'Pemesanan Wisata' => 'pages/tour/bookings/index.php', 'Baru' => null],
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Pemesanan Wisata' => 'pages/tour/bookings/index.php', 'Baru' => null],
         [],
-        [['label' => 'Kembali', 'href' => 'pages/tour/bookings/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary']],
-        'Pax genap di brosur otomatis memakai Harga Tier; pax ganjil otomatis dihitung oleh Kalkulator Komponen Aktual.'
+        [['label' => 'Kembali', 'href' => 'pages/tour/bookings/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary']]
     ) ?>
 
     <?php if (!$packages): ?>
-        <div class="alert alert-warning">Belum ada paket wisata aktif. Silakan tambah di <a href="<?= e(APP_URL) ?>/pages/tour/packages/index.php">Katalog Paket Wisata</a> terlebih dahulu.</div>
+        <div class="alert alert-warning" data-no-autodismiss>Belum ada paket wisata aktif. Silakan tambah di <a href="<?= e(APP_URL) ?>/pages/tour/packages/index.php">Katalog Paket Wisata</a> terlebih dahulu.</div>
     <?php else: ?>
     <form method="post" id="tourBookForm">
         <?= csrf_field() ?>
@@ -215,7 +214,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <div class="col-6 col-md-3">
                             <label class="form-label small fw-semibold">Armada Sendiri</label>
                             <select name="vehicle_id" id="tbVehSel" class="form-select form-select-sm">
-                                <option value="">— Non-Armada / Mitra —</option>
+                                <option value="">— Non-Armada —</option>
                                 <?php foreach ($vehicles as $v): ?><option value="<?= (int) $v['id'] ?>"><?= e((string) ($v['name'] ?? $v['vehicle_number'])) ?></option><?php endforeach; ?>
                             </select>
                         </div>
@@ -235,14 +234,17 @@ require __DIR__ . '/../../../includes/header.php';
 
                 <!-- KOMPONEN FASILITAS & ADD-ON -->
                 <div class="card shadow-sm border-0 mb-3">
-                    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
-                        <span class="fw-bold">2. Rincian Fasilitas, Add-On &amp; Modal HPP (Live)</span>
+                    <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <span class="fw-bold">2. Rincian Fasilitas, Add-On &amp; Modal HPP (Live)</span>
+                            <div class="text-muted" style="font-size:.76rem">Pax genap di brosur memakai Harga Tier; pax ganjil otomatis memakai Kalkulator Komponen Aktual.</div>
+                        </div>
                         <span class="badge bg-info-subtle text-info-emphasis border" id="tbSourceBadge">Memuat...</span>
                     </div>
                     <div class="card-body p-0"><div class="table-responsive">
                         <table class="table table-sm align-middle mb-0 small">
                             <thead class="table-light">
-                                <tr><th style="width:36px">Pilih</th><th>Item Fasilitas</th><th style="width:90px">Qty</th><th class="text-end">HPP Mitra</th><th class="text-end">Subtotal Jual</th></tr>
+                                <tr><th style="width:40px">Pilih</th><th>Item Fasilitas</th><th style="width:84px" class="text-center">Qty</th><th class="text-end" style="width:120px">HPP Mitra</th><th class="text-end" style="width:125px">Subtotal Jual</th></tr>
                             </thead>
                             <tbody id="tbItemsBody"></tbody>
                         </table>
@@ -266,8 +268,8 @@ require __DIR__ . '/../../../includes/header.php';
             </div>
 
             <!-- RINGKASAN HARGA & DP -->
-            <div class="col-12 col-xl-4">
-                <div class="card shadow-sm border-0 sticky-top" style="top:76px">
+            <div class="col-12 col-xl-4 mb-4">
+                <div class="card shadow-sm border-0 sticky-top" style="top:76px;margin-bottom:4.5rem">
                     <div class="card-header bg-transparent fw-bold"><i class="bi bi-calculator me-1 text-primary"></i>Ringkasan Tagihan &amp; DP</div>
                     <div class="card-body small">
                         <div class="d-flex justify-content-between mb-1"><span class="text-muted">Harga Paket Dasar</span><strong id="sumBase">Rp 0</strong></div>
@@ -317,7 +319,7 @@ require __DIR__ . '/../../../includes/header.php';
                             <label class="form-label small mb-1">Catatan Pemesanan</label>
                             <textarea name="note" rows="2" class="form-control form-control-sm" placeholder="Permintaan khusus peserta / jam kapal..."></textarea>
                         </div>
-                        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2-circle me-1"></i>Simpan Pemesanan &amp; Terbitkan Invoice</button>
+                        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2-circle me-1"></i>Simpan &amp; Terbitkan Invoice</button>
                     </div>
                 </div>
             </div>
@@ -428,7 +430,7 @@ require __DIR__ . '/../../../includes/header.php';
         html += '<tr class="tb-qrow" data-iid="' + it.package_item_id + '">'
           + '<td>' + hid + '<input type="checkbox" class="form-check-input js-q-cb" name="inc_item[]" value="' + it.package_item_id + '"' + chk + dis + '></td>'
           + '<td><strong>' + String(it.name) + '</strong>' + badge + '<div class="text-muted">' + (it.partner_name || 'Internal') + '</div></td>'
-          + '<td><input type="number" min="0" name="item_qty[' + it.package_item_id + ']" class="form-control form-control-sm js-q-qty" value="' + it.qty + '" ' + (!it.is_included ? 'disabled' : '') + '></td>'
+          + '<td><input type="number" min="0" name="item_qty[' + it.package_item_id + ']" class="form-control form-control-sm js-q-qty text-center mx-auto" style="width:76px" value="' + it.qty + '" ' + (!it.is_included ? 'disabled' : '') + '></td>'
           + '<td class="text-end text-danger">' + fmtRp(it.subtotal_cost) + '</td>'
           + '<td class="text-end fw-semibold">' + fmtRp(it.subtotal_sell) + '</td>'
           + '</tr>';

@@ -71,7 +71,7 @@ $title  = $id > 0 ? ('Edit Mitra: ' . $row['name']) : 'Tambah Mitra Wisata';
 require __DIR__ . '/../../../includes/header.php';
 ?>
 <main class="p-3 p-lg-4 w-100 flex-grow-1" style="max-width:900px">
-    <?= ui_page_header($title, ['Dashboard' => 'pages/dashboard/index.php', 'Mitra Wisata' => 'pages/tour/partners/index.php', $id > 0 ? 'Edit' : 'Baru' => null]) ?>
+    <?= ui_page_header($title, ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Mitra & HPP Wisata' => 'pages/tour/partners/index.php', $id > 0 ? 'Edit' : 'Baru' => null]) ?>
     <div class="card shadow-sm border-0"><div class="card-body">
         <form method="post" class="row g-3">
             <?= csrf_field() ?>

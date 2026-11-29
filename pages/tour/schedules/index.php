@@ -9,6 +9,7 @@ $canManage = can('tour.manage');
 
 [$wSql, $wTypes, $wParams] = company_scope('ts.company_id');
 $statusF = trim((string) ($_GET['status'] ?? ''));
+$q       = trim((string) ($_GET['q'] ?? ''));
 $where   = [$wSql !== '' ? $wSql : '1=1'];
 $types   = $wTypes;
 $params  = $wParams;
@@ -17,6 +18,12 @@ if ($statusF !== '' && isset(tour_schedule_statuses()[$statusF])) {
     $where[]  = 'ts.status = ?';
     $types   .= 's';
     $params[] = $statusF;
+}
+if ($q !== '') {
+    $like     = '%' . $q . '%';
+    $where[]  = '(ts.code LIKE ? OR tp.name LIKE ? OR tp.destination LIKE ? OR COALESCE(ts.guide_name, "") LIKE ?)';
+    $types   .= 'ssss';
+    array_push($params, $like, $like, $like, $like);
 }
 
 $sql = "SELECT ts.*, tp.name AS package_name, tp.destination, tp.open_trip_price,
@@ -60,23 +67,32 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Jadwal Open Trip (Batch)',
-        ['Dashboard' => 'pages/dashboard/index.php', 'Jadwal Open Trip' => null],
-        [],
-        $actions,
-        'Pantau kuota peserta gabungan, batas minimal keberangkatan, armada/guide, dan manifest per batch Open Trip.'
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Jadwal Open Trip' => null],
+        [['text' => number_format(count($schedules), 0, ',', '.') . ' Batch', 'class' => 'bg-light text-secondary border']],
+        $actions
     ) ?>
 
     <div class="card shadow-sm border-0 mb-3">
-        <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
-                <select name="status" class="form-select form-select-sm" style="width:200px">
-                    <option value="">Semua Status Batch</option>
-                    <?php foreach (tour_schedule_statuses() as $k => $v): ?>
-                        <option value="<?= e($k) ?>" <?= $statusF === $k ? 'selected' : '' ?>><?= e($v) ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <button type="submit" class="btn btn-sm btn-primary">Filter</button>
-                <?php if ($statusF !== ''): ?><a href="index.php" class="btn btn-sm btn-outline-secondary">Reset</a><?php endif; ?>
+        <div class="card-body py-2 px-3">
+            <form method="get" class="row g-2 align-items-center erp-filter-bar">
+                <div class="col-12 col-md-5">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+                        <input type="search" name="q" value="<?= e($q) ?>" class="form-control" placeholder="Cari kode batch, paket, destinasi, guide...">
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                        <option value="">Semua Status Batch</option>
+                        <?php foreach (tour_schedule_statuses() as $k => $v): ?>
+                            <option value="<?= e($k) ?>" <?= $statusF === $k ? 'selected' : '' ?>><?= e($v) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6 col-md-4 d-flex gap-2 justify-content-md-end">
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
+                    <?php if ($statusF !== '' || $q !== ''): ?><a href="index.php" class="btn btn-sm btn-outline-secondary">Reset</a><?php endif; ?>
+                </div>
             </form>
         </div>
     </div>
@@ -98,7 +114,15 @@ require __DIR__ . '/../../../includes/header.php';
                     </thead>
                     <tbody>
                     <?php if (!$schedules): ?>
-                        <tr><td colspan="7" class="text-center text-muted py-4">Belum ada jadwal Open Trip.</td></tr>
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">
+                                <i class="bi bi-calendar-week fs-2 d-block mb-2 opacity-50"></i>
+                                <div class="fw-semibold">Belum ada jadwal Open Trip.</div>
+                                <?php if ($canManage && $cid !== null): ?>
+                                    <a href="form.php" class="btn btn-sm btn-primary mt-2"><i class="bi bi-plus-lg me-1"></i>Buat Jadwal Open Trip</a>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
                     <?php else: foreach ($schedules as $s):
                         $qMax  = max(1, (int) $s['quota_max']);
                         $booked = (int) $s['booked_pax'];

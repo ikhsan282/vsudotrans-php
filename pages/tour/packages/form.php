@@ -188,7 +188,7 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         $title,
-        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => 'pages/tour/packages/index.php', $id > 0 ? 'Edit' : 'Baru' => null],
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Katalog Paket Wisata' => 'pages/tour/packages/index.php', $id > 0 ? 'Edit' : 'Baru' => null],
         [],
         array_filter([
             ['label' => 'Kembali ke Katalog', 'href' => 'pages/tour/packages/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary'],
@@ -275,7 +275,10 @@ require __DIR__ . '/../../../includes/header.php';
         <!-- KOMPONEN BIAYA & HPP MITRA -->
         <div class="card shadow-sm border-0 mb-3">
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span class="fw-bold"><i class="bi bi-list-check me-1 text-success"></i>Komponen Biaya &amp; Modal Mitra (HPP)</span>
+                <div>
+                    <span class="fw-bold"><i class="bi bi-list-check me-1 text-success"></i>Komponen Biaya &amp; Modal Mitra (HPP)</span>
+                    <div class="text-muted" style="font-size:.75rem">Wajib: masuk paket &bull; Optional: default aktif (bisa dilepas) &bull; Add-On: ekstra opsional &bull; Exclude: bayar di lokasi</div>
+                </div>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddItemRow"><i class="bi bi-plus-lg me-1"></i>Tambah Item Biaya</button>
             </div>
             <div class="card-body p-0">
@@ -283,20 +286,30 @@ require __DIR__ . '/../../../includes/header.php';
                     <table class="table table-sm align-middle mb-0" id="pkgItemsTbl">
                         <thead class="table-light small">
                             <tr>
-                                <th style="min-width:190px">Item Fasilitas</th>
-                                <th style="min-width:155px">Kategori</th>
-                                <th style="min-width:135px">Perhitungan</th>
-                                <th style="width:70px">Min Pax</th>
-                                <th style="width:70px">Max Pax</th>
-                                <th style="min-width:150px">Mitra / Vendor</th>
-                                <th style="min-width:110px">Tarif Mitra</th>
-                                <th style="min-width:110px">Tarif Jual</th>
-                                <th style="width:60px" class="text-center">Default</th>
-                                <th style="width:42px"></th>
+                                <th style="min-width:210px">Item Fasilitas</th>
+                                <th style="width:120px;min-width:120px">Kategori</th>
+                                <th style="width:118px;min-width:118px">Hitung</th>
+                                <th style="width:58px;min-width:58px" class="text-center">Min</th>
+                                <th style="width:58px;min-width:58px" class="text-center">Max</th>
+                                <th style="min-width:170px">Mitra / Vendor</th>
+                                <th style="width:98px;min-width:98px" class="text-end">Tarif Mitra</th>
+                                <th style="width:98px;min-width:98px" class="text-end">Tarif Jual</th>
+                                <th style="width:46px" class="text-center" title="Default Aktif">Def</th>
+                                <th style="width:38px"></th>
                             </tr>
                         </thead>
                         <tbody id="pkgItemsBody">
                         <?php
+                        $catShortLabels = [
+                            'wajib'    => 'Wajib',
+                            'optional' => 'Optional',
+                            'addon'    => 'Add-On',
+                            'exclude'  => 'Exclude',
+                        ];
+                        $calcShortLabels = [
+                            'per_pax'   => 'Per Pax',
+                            'per_group' => 'Per Grup',
+                        ];
                         if (!$items) {
                             $items = [['name' => '', 'name_en' => '', 'category' => 'wajib', 'calc_type' => 'per_pax', 'min_pax' => 1, 'max_pax' => '', 'partner_id' => '', 'cost_price' => 0, 'sell_price' => 0, 'default_selected' => 1]];
                         }
@@ -308,20 +321,20 @@ require __DIR__ . '/../../../includes/header.php';
                                 </td>
                                 <td>
                                     <select name="item_category[<?= $idx ?>]" class="form-select form-select-sm js-it-cat">
-                                        <?php foreach (tour_item_categories() as $ck => $cl): ?>
+                                        <?php foreach ($catShortLabels as $ck => $cl): ?>
                                             <option value="<?= e($ck) ?>" <?= ($it['category'] ?? 'wajib') === $ck ? 'selected' : '' ?>><?= e($cl) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </td>
                                 <td>
                                     <select name="item_calc[<?= $idx ?>]" class="form-select form-select-sm js-it-calc">
-                                        <?php foreach (tour_item_calc_types() as $tk => $tl): ?>
+                                        <?php foreach ($calcShortLabels as $tk => $tl): ?>
                                             <option value="<?= e($tk) ?>" <?= ($it['calc_type'] ?? 'per_pax') === $tk ? 'selected' : '' ?>><?= e($tl) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </td>
-                                <td><input type="number" min="1" name="item_min_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-min" value="<?= e((string) ($it['min_pax'] ?? '')) ?>" placeholder="1"></td>
-                                <td><input type="number" min="1" name="item_max_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-max" value="<?= e((string) ($it['max_pax'] ?? '')) ?>" placeholder="∞"></td>
+                                <td><input type="number" min="1" name="item_min_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-min text-center" value="<?= e((string) ($it['min_pax'] ?? '')) ?>" placeholder="1"></td>
+                                <td><input type="number" min="1" name="item_max_pax[<?= $idx ?>]" class="form-control form-control-sm js-it-max text-center" value="<?= e((string) ($it['max_pax'] ?? '')) ?>" placeholder="∞"></td>
                                 <td>
                                     <select name="item_partner_id[<?= $idx ?>]" class="form-select form-select-sm">
                                         <option value="">— Internal / Umum —</option>
@@ -330,8 +343,8 @@ require __DIR__ . '/../../../includes/header.php';
                                         <?php endforeach; ?>
                                     </select>
                                 </td>
-                                <td><input type="number" step="500" min="0" name="item_cost[<?= $idx ?>]" class="form-control form-control-sm js-it-cost" value="<?= (float) ($it['cost_price'] ?? 0) ?>"></td>
-                                <td><input type="number" step="500" min="0" name="item_sell[<?= $idx ?>]" class="form-control form-control-sm js-it-sell" value="<?= (float) ($it['sell_price'] ?? 0) ?>"></td>
+                                <td><input type="number" step="500" min="0" name="item_cost[<?= $idx ?>]" class="form-control form-control-sm js-it-cost text-end" value="<?= (float) ($it['cost_price'] ?? 0) ?>"></td>
+                                <td><input type="number" step="500" min="0" name="item_sell[<?= $idx ?>]" class="form-control form-control-sm js-it-sell text-end" value="<?= (float) ($it['sell_price'] ?? 0) ?>"></td>
                                 <td class="text-center">
                                     <input type="checkbox" name="item_default[<?= $idx ?>]" value="1" class="form-check-input js-it-def" <?= !empty($it['default_selected']) ? 'checked' : '' ?>>
                                 </td>
@@ -407,7 +420,7 @@ require __DIR__ . '/../../../includes/header.php';
             </div>
         </div>
 
-        <div class="d-flex justify-content-end gap-2">
+        <div class="d-flex justify-content-end gap-2 mb-4 pb-2">
             <a href="index.php" class="btn btn-outline-secondary">Batal</a>
             <button type="submit" class="btn btn-primary px-4"><i class="bi bi-save me-1"></i>Simpan Paket Wisata</button>
         </div>
@@ -484,13 +497,13 @@ require __DIR__ . '/../../../includes/header.php';
     var tr = document.createElement('tr');
     tr.className = 'pkg-item-row';
     tr.innerHTML = '<td><input type="text" name="item_name[' + k + ']" class="form-control form-control-sm mb-1" placeholder="Nama fasilitas"><input type="text" name="item_name_en[' + k + ']" class="form-control form-control-sm text-muted" placeholder="English (opsional)"></td>'
-      + '<td><select name="item_category[' + k + ']" class="form-select form-select-sm js-it-cat"><option value="wajib">Wajib (Masuk Paket)</option><option value="optional">Optional (Default Aktif, Bisa Dilepas)</option><option value="addon">Add-On Tambahan (Berbayar Ekstra)</option><option value="exclude">Exclude (Bayar di Tempat)</option></select></td>'
-      + '<td><select name="item_calc[' + k + ']" class="form-select form-select-sm js-it-calc"><option value="per_pax">Variabel / Orang (× Pax)</option><option value="per_group">Tetap / Kelompok (Per Grup)</option></select></td>'
-      + '<td><input type="number" min="1" name="item_min_pax[' + k + ']" class="form-control form-control-sm js-it-min" placeholder="1"></td>'
-      + '<td><input type="number" min="1" name="item_max_pax[' + k + ']" class="form-control form-control-sm js-it-max" placeholder="∞"></td>'
+      + '<td><select name="item_category[' + k + ']" class="form-select form-select-sm js-it-cat"><option value="wajib">Wajib</option><option value="optional">Optional</option><option value="addon">Add-On</option><option value="exclude">Exclude</option></select></td>'
+      + '<td><select name="item_calc[' + k + ']" class="form-select form-select-sm js-it-calc"><option value="per_pax">Per Pax</option><option value="per_group">Per Grup</option></select></td>'
+      + '<td><input type="number" min="1" name="item_min_pax[' + k + ']" class="form-control form-control-sm js-it-min text-center" placeholder="1"></td>'
+      + '<td><input type="number" min="1" name="item_max_pax[' + k + ']" class="form-control form-control-sm js-it-max text-center" placeholder="∞"></td>'
       + '<td><select name="item_partner_id[' + k + ']" class="form-select form-select-sm">' + partnerOptsHtml + '</select></td>'
-      + '<td><input type="number" step="500" min="0" name="item_cost[' + k + ']" class="form-control form-control-sm js-it-cost" value="0"></td>'
-      + '<td><input type="number" step="500" min="0" name="item_sell[' + k + ']" class="form-control form-control-sm js-it-sell" value="0"></td>'
+      + '<td><input type="number" step="500" min="0" name="item_cost[' + k + ']" class="form-control form-control-sm js-it-cost text-end" value="0"></td>'
+      + '<td><input type="number" step="500" min="0" name="item_sell[' + k + ']" class="form-control form-control-sm js-it-sell text-end" value="0"></td>'
       + '<td class="text-center"><input type="checkbox" name="item_default[' + k + ']" value="1" class="form-check-input js-it-def" checked></td>'
       + '<td><button type="button" class="btn btn-sm btn-outline-danger js-del-row"><i class="bi bi-x"></i></button></td>';
     itemsBody.appendChild(tr);

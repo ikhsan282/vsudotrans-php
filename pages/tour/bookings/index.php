@@ -88,25 +88,29 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Pemesanan Paket Wisata',
-        ['Dashboard' => 'pages/dashboard/index.php', 'Pemesanan Wisata' => null],
-        [],
-        $actions,
-        'Kelola booking Private Trip, Open Trip, DP & pelunasan, manifest peserta, hingga HPP mitra.'
+        ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Pemesanan Wisata' => null],
+        [['text' => number_format(count($rows), 0, ',', '.') . ' Pemesanan', 'class' => 'bg-light text-secondary border']],
+        $actions
     ) ?>
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
-            <form method="get" class="row g-2 align-items-center">
-                <div class="col-12 col-md-4"><input type="search" name="q" value="<?= e($q) ?>" class="form-control form-control-sm" placeholder="Cari resi, pemesan, no. HP, nama paket..."></div>
+            <form method="get" class="row g-2 align-items-center erp-filter-bar">
+                <div class="col-12 col-md-4">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+                        <input type="search" name="q" value="<?= e($q) ?>" class="form-control" placeholder="Cari resi, pemesan, no. HP, nama paket...">
+                    </div>
+                </div>
                 <div class="col-6 col-md-3">
-                    <select name="trip_mode" class="form-select form-select-sm">
+                    <select name="trip_mode" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">Semua Jenis Trip</option>
                         <option value="private" <?= $tripMode === 'private' ? 'selected' : '' ?>>Private Trip</option>
                         <option value="open_trip" <?= $tripMode === 'open_trip' ? 'selected' : '' ?>>Open Trip</option>
                     </select>
                 </div>
                 <div class="col-6 col-md-3">
-                    <select name="pay_status" class="form-select form-select-sm">
+                    <select name="pay_status" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">Semua Pembayaran</option>
                         <option value="unpaid" <?= $payStat === 'unpaid' ? 'selected' : '' ?>>Belum Bayar</option>
                         <option value="partial" <?= $payStat === 'partial' ? 'selected' : '' ?>>Sudah DP / Sebagian</option>
@@ -114,7 +118,7 @@ require __DIR__ . '/../../../includes/header.php';
                     </select>
                 </div>
                 <div class="col-12 col-md-2 d-flex gap-2 justify-content-md-end">
-                    <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
                     <?php if ($q !== '' || $tripMode !== '' || $payStat !== ''): ?><a href="index.php" class="btn btn-sm btn-outline-secondary">Reset</a><?php endif; ?>
                 </div>
             </form>
@@ -138,7 +142,15 @@ require __DIR__ . '/../../../includes/header.php';
                     </thead>
                     <tbody>
                     <?php if (!$rows): ?>
-                        <tr><td colspan="7" class="text-center text-muted py-4">Belum ada pemesanan wisata.</td></tr>
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">
+                                <i class="bi bi-calendar2-x fs-2 d-block mb-2 opacity-50"></i>
+                                <div class="fw-semibold">Belum ada pemesanan wisata.</div>
+                                <?php if ($canManage && $cid !== null): ?>
+                                    <a href="<?= e(APP_URL) ?>/pages/tour/bookings/form.php" class="btn btn-sm btn-primary mt-2"><i class="bi bi-plus-lg me-1"></i>Buat Pemesanan Wisata</a>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
                     <?php else: foreach ($rows as $r):
                         $rem = max(0.0, (float) $r['total_price'] - (float) $r['total_payment']);
                     ?>

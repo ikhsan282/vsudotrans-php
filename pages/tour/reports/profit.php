@@ -28,17 +28,16 @@ require __DIR__ . '/../../../includes/header.php';
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Laporan Profitabilitas Paket Wisata',
-        ['Dashboard' => 'pages/dashboard/index.php', 'Laporan Profit Wisata' => null],
-        [],
-        [],
-        'Analisa Omzet, Uang Masuk (DP/Pelunasan), Kewajiban HPP Mitra, Settlement Terbayar, dan Margin Bersih.'
+        ['Dashboard' => 'pages/dashboard/index.php', 'Laporan' => null, 'Laporan Profit Wisata' => null],
+        [['text' => tanggal_indo($from) . ' – ' . tanggal_indo($to), 'class' => 'bg-light text-secondary border']],
+        []
     ) ?>
 
     <div class="card shadow-sm border-0 mb-3"><div class="card-body py-2 px-3">
-        <form method="get" class="row g-2 align-items-center">
+        <form method="get" class="row g-2 align-items-center erp-filter-bar">
             <?php if ($cid === null && count($companies) > 1): ?>
             <div class="col-12 col-md-3">
-                <select name="company_id" class="form-select form-select-sm">
+                <select name="company_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     <?php foreach ($companies as $cp): ?>
                         <option value="<?= (int) $cp['id'] ?>" <?= $targetCid === (int) $cp['id'] ? 'selected' : '' ?>><?= e((string) $cp['name']) ?></option>
                     <?php endforeach; ?>
@@ -48,13 +47,13 @@ require __DIR__ . '/../../../includes/header.php';
             <div class="col-6 col-md-2"><input type="date" name="from" value="<?= e($from) ?>" class="form-control form-control-sm"></div>
             <div class="col-6 col-md-2"><input type="date" name="to" value="<?= e($to) ?>" class="form-control form-control-sm"></div>
             <div class="col-6 col-md-3">
-                <select name="trip_mode" class="form-select form-select-sm">
+                <select name="trip_mode" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Semua Jenis Trip</option>
                     <option value="private" <?= $mode === 'private' ? 'selected' : '' ?>>Private Trip</option>
                     <option value="open_trip" <?= $mode === 'open_trip' ? 'selected' : '' ?>>Open Trip</option>
                 </select>
             </div>
-            <div class="col-6 col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">Tampilkan</button></div>
+            <div class="col-6 col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel me-1"></i>Tampilkan</button></div>
         </form>
     </div></div>
 

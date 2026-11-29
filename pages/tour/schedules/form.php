@@ -116,7 +116,7 @@ $title  = $id > 0 ? ('Edit Batch: ' . $row['code']) : 'Buat Jadwal Open Trip';
 require __DIR__ . '/../../../includes/header.php';
 ?>
 <main class="p-3 p-lg-4 w-100 flex-grow-1" style="max-width:960px">
-    <?= ui_page_header($title, ['Dashboard' => 'pages/dashboard/index.php', 'Jadwal Open Trip' => 'pages/tour/schedules/index.php', $id > 0 ? 'Edit' : 'Baru' => null]) ?>
+    <?= ui_page_header($title, ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Jadwal Open Trip' => 'pages/tour/schedules/index.php', $id > 0 ? 'Edit' : 'Baru' => null]) ?>
     <div class="card shadow-sm border-0"><div class="card-body">
         <form method="post" class="row g-3">
             <?= csrf_field() ?>

@@ -100,7 +100,7 @@ $menu = [
     ]],
 
     // ── LAPORAN ─────────────────────────────────────────────────────────────
-    ['key' => 'reports', 'section' => 'Laporan', 'label' => 'Laporan', 'icon' => 'file-earmark-bar-graph', 'perm' => 'reports.view', 'sub' => [
+    ['key' => 'reports', 'keys' => ['reports', 'tour_profit'], 'section' => 'Laporan', 'label' => 'Laporan', 'icon' => 'file-earmark-bar-graph', 'perm' => ['reports.view', 'finance.view', 'tour.view'], 'sub' => [
         ['label' => 'Laporan Booking',     'href' => 'pages/reports/bookings.php',   'perms' => 'reports.view'],
         ['label' => 'Laporan Keuangan',    'href' => 'pages/reports/finance.php',    'perms' => 'finance.view'],
         ['label' => 'Laporan Operasional',   'href' => 'pages/reports/operations.php',   'perms' => 'reports.view'],
