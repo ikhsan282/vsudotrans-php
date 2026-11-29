@@ -1367,12 +1367,13 @@ function wa_omni_crm_context(int $convId, int $companyId): array
         return ['is_group' => 0, 'passenger' => null, 'bookings' => []];
     }
 
-    $cSt = $db->prepare('SELECT code, name FROM companies WHERE id = ? LIMIT 1');
+    $cSt = $db->prepare('SELECT code, name, website FROM companies WHERE id = ? LIMIT 1');
     $cSt->bind_param('i', $companyId);
     $cSt->execute();
     $compRow  = $cSt->get_result()->fetch_assoc() ?: [];
     $compCode = (string) ($compRow['code'] ?? '');
     $compName = trim((string) ($compRow['name'] ?? '')) ?: APP_NAME;
+    $compWeb  = trim((string) ($compRow['website'] ?? ''));
     $cSt->close();
 
     require_once __DIR__ . '/payment_gateway.php';
@@ -1476,12 +1477,16 @@ function wa_omni_crm_context(int $convId, int $companyId): array
             trim((string) ($rb['city_from'] ?? '')),
         ])) ?: '-';
 
+        $publicVerUrl = $compWeb !== ''
+            ? (rtrim($compWeb, '/') . '/verifikasi?no=' . rawurlencode($doc))
+            : '';
+
         $tplTicket = "*E-Tiket {$compName} ({$doc})*\n"
             . "Nama: {$pax['name']}\n"
             . "Rute: {$routeLbl}\n"
             . "Jadwal: {$tglLbl} pukul {$jamLbl} WIB\n"
-            . "Status Pembayaran: " . ($rem <= 0.01 ? 'Lunas' : ('Kurang ' . rupiah($rem))) . "\n"
-            . "Cek E-Tiket: {$verUrl}";
+            . "Status Pembayaran: " . ($rem <= 0.01 ? 'Lunas' : ('Kurang ' . rupiah($rem)))
+            . ($publicVerUrl !== '' ? "\nCek E-Tiket: {$publicVerUrl}" : '');
 
         if ($rem > 0.01) {
             $tplBill = "*TAGIHAN PEMBAYARAN*\n"
@@ -1493,7 +1498,7 @@ function wa_omni_crm_context(int $convId, int $companyId): array
                 . "• Total Tagihan : " . rupiah($price) . "\n"
                 . "• Sudah Dibayar : " . rupiah($paid) . "\n"
                 . "• Sisa Tagihan : *" . rupiah($rem) . "*\n\n"
-                . ($qrisUrl !== '' ? "Bayar langsung via QRIS:\n{$qrisUrl}\n\n" : '')
+                . "Silakan lakukan pembayaran sesuai nominal di atas.\n"
                 . "_Pembayaran terverifikasi otomatis oleh sistem._";
         } else {
             $tplBill = "*STATUS TAGIHAN LUNAS*\n"
@@ -1767,13 +1772,14 @@ function wa_omni_build_ticket_pdf(string $btype, int $bookingId, int $companyId)
         return ['ok' => false, 'error' => 'Gagal render PDF: ' . $e->getMessage()];
     }
 
-    $safeDoc = preg_replace('/[^a-zA-Z0-9_-]/', '-', $doc);
+    $safeDoc   = preg_replace('/[^a-zA-Z0-9_-]/', '-', $doc);
+    $compWeb   = trim((string) ($row['website'] ?? ''));
     $caption = "*E-Tiket Resmi — {$row['company_name']}*\n"
         . "No. Resi : *{$doc}*\n"
         . "Penumpang : {$paxName}\n"
         . "Jadwal : {$tglLbl}, {$jamLbl}\n\n"
-        . "Silakan simpan dokumen E-Tiket PDF terlampir sebagai bukti perjalanan resmi Anda.\n"
-        . "Cek keaslian: {$verUrl}";
+        . 'Silakan simpan dokumen E-Tiket PDF terlampir sebagai bukti perjalanan resmi Anda.'
+        . ($compWeb !== '' ? "\nCek keaslian: {$verUrl}" : '');
 
     return [
         'ok'         => true,
@@ -1867,12 +1873,11 @@ function wa_omni_build_qris_payment(string $btype, int $bookingId, int $companyI
     $expTs        = !empty($order['expired_at']) ? strtotime((string) $order['expired_at']) : (time() + 900);
     $expiredLabel = $expTs ? (date('d M Y, H:i', $expTs) . ' WIB') : '15 menit';
 
-    $paxName   = trim((string) ($row['passenger_name'] ?? '')) ?: '-';
-    $compName  = trim((string) ($row['company_name'] ?? '')) ?: APP_NAME;
-    $routeLbl  = trim((string) ($row['dist_from'] ?: ($row['city_from'] ?: '-')) . ' -> ' . (string) ($row['dist_to'] ?: ($row['city_to'] ?: '-')));
-    $tglLbl    = ($ctx['type'] === 'rental') ? (string) $ctx['periodeDisplay'] : tanggal_indo((string) $row['date']);
-    $jamLbl    = $ctx['timeShort'] !== '' ? ($ctx['timeShort'] . ' WIB') : '-';
-    $payPageUrl = rtrim(APP_URL, '/') . '/pages/finance/invoices/gateway_pay.php?no=' . rawurlencode($doc);
+    $paxName  = trim((string) ($row['passenger_name'] ?? '')) ?: '-';
+    $compName = trim((string) ($row['company_name'] ?? '')) ?: APP_NAME;
+    $routeLbl = trim((string) ($row['dist_from'] ?: ($row['city_from'] ?: '-')) . ' -> ' . (string) ($row['dist_to'] ?: ($row['city_to'] ?: '-')));
+    $tglLbl   = ($ctx['type'] === 'rental') ? (string) $ctx['periodeDisplay'] : tanggal_indo((string) $row['date']);
+    $jamLbl   = $ctx['timeShort'] !== '' ? ($ctx['timeShort'] . ' WIB') : '-';
 
     $twibbon = qris_build_twibbon_image([
         'qris_string'     => $qrisString,
@@ -1905,7 +1910,6 @@ function wa_omni_build_qris_payment(string $btype, int $bookingId, int $companyI
         . "• Total Bayar Tepat : *" . rupiah($total) . "*\n\n"
         . "Silakan scan gambar QRIS di atas via *GoPay / OVO / DANA / ShopeePay / m-Banking* (nominal terisi otomatis).\n"
         . "Berlaku sampai: *{$expiredLabel}*\n\n"
-        . "Atau buka halaman pembayaran:\n{$payPageUrl}\n\n"
         . "_Pembayaran terverifikasi otomatis oleh sistem._";
 
     $safeDoc = preg_replace('/[^a-zA-Z0-9_-]/', '-', $doc);

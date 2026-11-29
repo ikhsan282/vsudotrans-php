@@ -250,10 +250,10 @@ body { font-family: "DejaVu Sans", Helvetica, Arial, sans-serif; color: #212529;
 .tk-sub { font-size: 10.5pt; font-weight: bold; line-height: 15pt; color: #1a1a1a; }
 .tk-addr { font-size: 9pt; font-weight: bold; }
 .tk-foot { font-size: 9pt; }
-.tk-ver { font-size: 7.5pt; color: #777; }
+.tk-ver { font-size: 7.2pt; color: #777; }
 .tk-eti { font-size: 25.5pt; font-weight: bold; white-space: nowrap; text-align: right; color: #111; line-height: 1.05; margin: 0; }
 .tk-sect { font-size: 9.8pt; font-weight: bold; }
-table.tk-tbl { font-size: 9pt; width: 100%; border-collapse: collapse; }
+table.tk-tbl { font-size: 9pt; width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.tk-tbl th { background: #f2f2f2; font-size: 8.2pt; font-weight: bold; text-align: left; }
 .text-center { text-align: center !important; }
 .text-end { text-align: right; }
@@ -279,17 +279,17 @@ table.tk-tbl th { background: #f2f2f2; font-size: 8.2pt; font-weight: bold; text
 .tk-head { margin-bottom: 4px; }
 table.tk-lay { border-collapse: collapse; table-layout: fixed; width: 100%; }
 table.tk-lay > tbody > tr > td { border: 0; padding: 0; vertical-align: top; }
-table.tk-lay > tbody > tr > td.tk-split-left { width: 43%; padding-right: 18pt; vertical-align: top; }
-table.tk-lay > tbody > tr > td.tk-split-right { width: 57%; padding-left: 18pt; vertical-align: top; }
+table.tk-lay > tbody > tr > td.tk-split-left { width: 38%; padding-right: 12pt; vertical-align: top; }
+table.tk-lay > tbody > tr > td.tk-split-right { width: 62%; padding-left: 12pt; vertical-align: top; }
 .tk-sect-lbl { color: #888; font-size: 7pt; font-weight: bold; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 4pt; }
 .tk-hr { border: 0; border-top: 1px solid #dee2e6; margin: 6pt 0 10pt 0; }
 table.tk-kv { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.tk-kv td { padding: 2.5pt 0; vertical-align: middle; border-bottom: 1px dashed #eceff2; }
 table.tk-kv tr:last-child td { border-bottom: 0; padding-bottom: 0; }
 table.tk-kv tr:first-child td { padding-top: 0; }
-table.tk-kv td.tk-kv-k { width: 105pt; color: #6c757d; font-size: 7.5pt; font-weight: bold; letter-spacing: .3px; text-transform: uppercase; white-space: nowrap; }
-table.tk-kv td.tk-kv-v { color: #111; font-size: 9pt; font-weight: bold; line-height: 13pt; }
-.tk-price-val { color: #0a58ca !important; font-size: 9.8pt !important; font-weight: bold !important; }
+table.tk-kv td.tk-kv-k { width: 92pt; color: #6c757d; font-size: 7.2pt; font-weight: bold; letter-spacing: .3px; text-transform: uppercase; white-space: nowrap; }
+table.tk-kv td.tk-kv-v { color: #111; font-size: 8.6pt; font-weight: bold; line-height: 12.5pt; }
+.tk-price-val { color: #0a58ca !important; font-size: 9.5pt !important; font-weight: bold !important; }
 .tk-body-content { padding-bottom: 135pt; }
 .tk-footer { position: fixed; bottom: 0; left: 0; right: 0; }
 </style>
@@ -297,8 +297,8 @@ table.tk-kv td.tk-kv-v { color: #111; font-size: 9pt; font-weight: bold; line-he
 <body>
 <div class="tk-body-content">
     <table class="tk-lay tk-head w-100"><tr>
-        <td class="align-top" style="width:340px">' . $logoBlock . '</td>
-        <td class="text-end align-top"><h1 class="tk-eti">E-TIKET</h1></td>
+        <td class="align-top" style="width:55%">' . $logoBlock . '</td>
+        <td class="text-end align-top" style="width:45%"><h1 class="tk-eti">E-TIKET</h1></td>
     </tr></table>
     <hr class="tk-hr">
 
@@ -317,10 +317,10 @@ table.tk-kv td.tk-kv-v { color: #111; font-size: 9pt; font-weight: bold; line-he
     <div class="tk-sect mb-1" style="margin-top:12pt;">Detail Penumpang</div>
     <table class="table table-bordered tk-tbl mb-0">
         <thead><tr>
-            <th style="width:35px" class="text-center">#</th>
-            <th style="width:140px">Tipe</th>
-            <th style="width:270px">Nama</th>
-            <th style="width:180px">Nomor Telepon</th>
+            <th style="width:6%" class="text-center">#</th>
+            <th style="width:20%">Tipe</th>
+            <th style="width:44%">Nama</th>
+            <th style="width:30%">Nomor Telepon</th>
         </tr></thead>
         <tbody>' . $paxHtml . '</tbody>
     </table>
@@ -343,10 +343,10 @@ table.tk-kv td.tk-kv-v { color: #111; font-size: 9pt; font-weight: bold; line-he
     ' . $stampBlock . '
     <div class="tk-ver" style="border-top:1px dashed #c8c8c8;padding-top:8px;">
         <table class="tk-lay w-100"><tr>
-            <td class="align-bottom tk-ver" style="width:58%; vertical-align:bottom !important;">
+            <td class="align-bottom tk-ver" style="width:54%; vertical-align:bottom !important;">
                 Cek keaslian melalui: <span class="text-break">' . e($verLink) . '</span>
             </td>
-            <td class="text-end align-bottom tk-ver" style="width:42%; vertical-align:bottom !important;">
+            <td class="text-end align-bottom tk-ver" style="width:46%; vertical-align:bottom !important;">
                 Dibuat oleh <strong>' . e($createdUser) . '</strong> pada tanggal <strong>' . e($dateCreated) . '</strong>
             </td>
         </tr></table>

@@ -265,8 +265,10 @@ try {
     $crm = wa_omni_crm_context((int) $convRow['id'], $CID);
     wa_ok($crm['passenger'] && (int) $crm['passenger']['id'] === 992000 && count($crm['bookings']) === 1
         && str_contains($crm['bookings'][0]['tpl_ticket'], 'TRV-WA-992')
-        && str_contains($crm['bookings'][0]['tpl_bill'], 'gateway_pay.php'),
-        'CRM context menampilkan penumpang #992000, booking TRV-WA-992, template E-Tiket & link QRIS');
+        && str_contains((string) ($crm['bookings'][0]['qris_url'] ?? ''), 'gateway_pay.php')
+        && !str_contains((string) $crm['bookings'][0]['tpl_bill'], 'gateway_pay.php')
+        && !str_contains((string) $crm['bookings'][0]['tpl_bill'], APP_URL),
+        'CRM context menampilkan penumpang #992000, booking TRV-WA-992, tanpa menempelkan link APP_URL ke pesan WA');
 
     $sla = wa_omni_sla_report($CID, date('Y-m-d', time() - 86400), date('Y-m-d', time() + 86400), array_values($sids));
     wa_ok((int) ($sla['summary']['msg_in'] ?? 0) === 4 && (int) ($sla['summary']['msg_bot'] ?? 0) === 1 && (int) ($sla['summary']['msg_phone'] ?? 0) === 1,
@@ -410,6 +412,10 @@ try {
         && str_contains($inboxSrc, 'wa-send-qris')
         && str_contains($inboxSrc, 'send_booking_qris'),
         'pages/wa/inbox.php menghapus tombol E-Tiket teks dan memasang tombol Kirim QRIS');
+
+    wa_ok(!str_contains((string) ($pdfRes['caption'] ?? ''), APP_URL)
+        && !str_contains($omniSrc, 'Atau buka halaman pembayaran:'),
+        'Caption E-Tiket PDF (tanpa website PT) & caption QRIS bebas dari link APP_URL');
 } finally {
     $cleanup();
 }
