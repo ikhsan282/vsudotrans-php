@@ -115,7 +115,8 @@ $payments = $invId > 0 ? invoice_payments($invId) : [];
 $rem = max(0.0, round((float) ($inv['total'] ?? $b['total_price']) - (float) ($inv['paid_total'] ?? $b['total_payment']), 2));
 $hasQris = $rem > 0.01 && ($b['current_status'] !== 'cancelled') && gateway_active_channel($cid) !== null;
 $payMethods = finance_active_payment_methods($cid);
-$activeTab = in_array($_GET['tab'] ?? 'detail', ['detail', 'manifest', 'payment', 'settlement'], true) ? (string) $_GET['tab'] : 'detail';
+$rawTab    = (string) ($_GET['tab'] ?? 'detail');
+$activeTab = in_array($rawTab, ['detail', 'manifest', 'payment', 'settlement'], true) ? $rawTab : 'detail';
 
 // Ringkas HPP per mitra pada booking ini
 $partnerBreakdown = [];
@@ -172,7 +173,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <div>
                                 <h5 class="fw-bold mb-1"><?= e((string) $b['package_name']) ?></h5>
-                                <?= tour_mode_badge((string) $b['trip_mode']) ?> <?= booking_status_badge((string) $b['current_status']) ?>
+                                <?= tour_mode_badge((string) $b['trip_mode']) ?> <?= status_badge((string) $b['current_status']) ?>
                             </div>
                             <div class="text-end">
                                 <div class="text-muted">Total Tagihan</div>
@@ -323,7 +324,7 @@ require __DIR__ . '/../../../includes/header.php';
                 </div>
                 <div class="col-12 col-lg-7">
                     <div class="card shadow-sm border-0"><div class="card-header bg-transparent fw-bold">Riwayat Pembayaran (1 Invoice Grup)</div>
-                    <div class="card-body p-0"><table class="table table-sm mb-0 small">
+                    <div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0 small">
                         <thead class="table-light"><tr><th>Tanggal</th><th>Jenis &amp; Metode</th><th class="text-end">Nominal</th><th>Oleh</th></tr></thead>
                         <tbody>
                         <?php if (!$payments): ?>
@@ -337,7 +338,7 @@ require __DIR__ . '/../../../includes/header.php';
                             </tr>
                         <?php endforeach; endif; ?>
                         </tbody>
-                    </table></div></div>
+                    </table></div></div></div>
                 </div>
             </div>
         </div>

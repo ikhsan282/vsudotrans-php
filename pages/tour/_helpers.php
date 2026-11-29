@@ -66,3 +66,10 @@ function tour_branch_options(int $companyId): array
     $st->close();
     return $rows;
 }
+
+if (!function_exists('booking_status_badge')) {
+    function booking_status_badge(string $s): string
+    {
+        return status_badge($s);
+    }
+}

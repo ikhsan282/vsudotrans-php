@@ -179,7 +179,7 @@ require __DIR__ . '/../../../includes/header.php';
                                     <div class="text-success fw-semibold">Lunas</div>
                                 <?php endif; ?>
                             </td>
-                            <td><?= booking_status_badge((string) $r['current_status']) ?></td>
+                            <td><?= status_badge((string) $r['current_status']) ?></td>
                             <td class="text-end text-nowrap">
                                 <a href="detail.php?id=<?= (int) $r['id'] ?>" class="btn btn-sm btn-outline-primary py-0 px-2">Detail</a>
                                 <a href="<?= e(APP_URL) ?>/tiket.php?no=<?= urlencode((string) $r['document_number']) ?>" target="_blank" class="btn btn-sm btn-outline-danger py-0 px-2" title="Voucher PDF"><i class="bi bi-file-earmark-pdf"></i></a>

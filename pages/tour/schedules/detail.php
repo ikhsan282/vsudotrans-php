@@ -125,7 +125,7 @@ require __DIR__ . '/../../../includes/header.php';
                                 <td><?= e((string) $b['passenger_name']) ?><div class="text-muted"><?= e((string) ($b['passenger_phone'] ?: '-')) ?></div></td>
                                 <td><?= (int) $b['pax_count'] ?></td>
                                 <td class="text-end"><?= e(rupiah((float) $b['total_price'])) ?><div class="text-muted">Bayar <?= e(rupiah((float) $b['total_payment'])) ?></div></td>
-                                <td><?= booking_status_badge((string) $b['current_status']) ?></td>
+                                <td><?= status_badge((string) $b['current_status']) ?></td>
                             </tr>
                         <?php endforeach; endif; ?>
                         </tbody>
