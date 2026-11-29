@@ -857,7 +857,7 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
     $depUpdates  = [];
     foreach ($rawItems as $ri) {
         $insIt->bind_param(
-            'iiissssiiddii',
+            'iiissssiiiddi',
             $pkgId,
             $companyId,
             $ri['sort'],
