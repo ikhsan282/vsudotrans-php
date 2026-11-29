@@ -1359,11 +1359,8 @@ document.addEventListener('DOMContentLoaded', function () {
             month: 'Bulan',
             week: 'Minggu',
             day: 'Hari',
-            list: 'Daftar'
-        },
-        views: {
-            listWeek: { buttonText: 'Daftar' },
-            listMonth: { buttonText: 'Daftar Bulan' }
+            listWeek: 'Daftar',
+            listMonth: 'Daftar Bulan'
         },
         moreLinkText: (n) => '+' + n + ' lagi',
         eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },

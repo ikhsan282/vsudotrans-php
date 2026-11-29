@@ -20,7 +20,8 @@ $title  = 'Inbox WhatsApp Omnichannel';
 require __DIR__ . '/../../includes/header.php';
 ?>
 <style>
-.wa-omni-wrap { display: flex; flex-direction: column; height: calc(100vh - 58px); min-height: 540px; }
+.content-main-row > main.wa-omni-wrap { padding: .6rem .85rem !important; }
+.wa-omni-wrap { display: flex; flex-direction: column; height: calc(100vh - var(--topbar-height, 60px)); height: calc(100dvh - var(--topbar-height, 60px)); min-height: 500px; }
 .wa-omni-grid { flex: 1 1 auto; display: flex; min-height: 0; border: 1px solid var(--border-color, var(--bs-border-color)); border-radius: 12px; overflow: hidden; background: var(--surface, var(--bs-body-bg)); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
 .wa-col-list { width: 316px; min-width: 276px; min-height: 0; border-right: 1px solid var(--border-color, var(--bs-border-color)); display: flex; flex-direction: column; background: var(--surface, var(--bs-body-bg)); }
 .wa-col-chat { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: #f2f0ec; background-image: radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px); background-size: 18px 18px; position: relative; }
@@ -95,7 +96,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
 .wa-fmt-btn { padding: .1rem .44rem; font-size: .74rem; line-height: 1.25; border-radius: 6px; }
 .wa-quick-pop { position: absolute; bottom: 100%; left: .75rem; right: .75rem; max-height: 220px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.15); z-index: 30; }
 @media (max-width: 1199.98px) {
-  .wa-col-crm { position: fixed; right: 0; top: 56px; bottom: 0; z-index: 1040; display: none; box-shadow: -4px 0 20px rgba(0,0,0,.18); }
+  .wa-col-crm { position: fixed; right: 0; top: var(--topbar-height, 60px); bottom: 0; z-index: 1035; display: none; box-shadow: -4px 0 20px rgba(0,0,0,.18); }
   .wa-col-crm.show-mobile { display: flex; }
 }
 @media (max-width: 767.98px) {
@@ -154,7 +155,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                     <input type="text" id="waSearchInput" placeholder="Cari nama, nomor, isi chat...">
                 </div>
                 <div class="d-flex gap-1 align-items-center">
-                    <select class="form-select form-select-sm border-0 bg-body-tertiary" id="waFilterSelect" style="font-size:.78rem">
+                    <select class="form-select form-select-sm border bg-body-tertiary" id="waFilterSelect" style="font-size:.78rem">
                         <option value="all">Semua Chat</option>
                         <option value="sla_overdue">Belum Dibalas (&gt; 5 mnt)</option>
                         <option value="unread">Belum Dibaca</option>
@@ -163,7 +164,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <option value="group">Grup WhatsApp</option>
                         <option value="resolved">Sudah Selesai</option>
                     </select>
-                    <select class="form-select form-select-sm border-0 bg-body-tertiary" id="waTagFilterSelect" style="max-width:118px;font-size:.78rem" title="Filter Tag Chat">
+                    <select class="form-select form-select-sm border bg-body-tertiary" id="waTagFilterSelect" style="max-width:126px;font-size:.78rem" title="Filter Tag Chat">
                         <option value="">Semua Tag</option>
                     </select>
                 </div>

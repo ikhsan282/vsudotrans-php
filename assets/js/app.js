@@ -10,10 +10,14 @@ function setSidebarOpen(open, restoreFocus = false) {
   if (!sidebar) return;
   sidebar.classList.toggle('show', open);
   overlay && overlay.classList.toggle('show', open);
+  document.body.classList.toggle('sidebar-mobile-open', Boolean(open) && window.innerWidth < 992);
   toggler && toggler.setAttribute('aria-expanded', String(open));
   toggler && toggler.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu');
   if (open) sidebar.querySelector('a.nav-link')?.focus();
   else if (restoreFocus && toggler && toggler.getClientRects().length) toggler.focus();
+}
+if (toggler && window.innerWidth >= 992) {
+  toggler.setAttribute('aria-expanded', String(!document.documentElement.classList.contains('sidebar-collapsed')));
 }
 if (toggler && sidebar) toggler.addEventListener('click', () => {
   if (window.innerWidth >= 992) {
@@ -67,11 +71,17 @@ if (navScroll) {
   const savedPos = sessionStorage.getItem(SCROLL_KEY);
   if (savedPos !== null) {
     navScroll.scrollTop = parseInt(savedPos, 10);
-  } else {
-    // Jika posisi belum tersimpan, otomatis scroll ke menu aktif yang sedang terbuka
-    const activeItem = navScroll.querySelector('.nav-link.active, .sidebar-sub.active');
-    if (activeItem) {
+  }
+  const activeItem = navScroll.querySelector('.nav-link.active, .sidebar-sub.active');
+  if (activeItem) {
+    if (savedPos === null) {
       activeItem.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else {
+      const nRect = navScroll.getBoundingClientRect();
+      const aRect = activeItem.getBoundingClientRect();
+      if (aRect.top < nRect.top || aRect.bottom > nRect.bottom) {
+        activeItem.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
   }
 
