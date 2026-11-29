@@ -126,10 +126,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sortIdx++;
                 $nmEn = trim((string) ($iNameEns[$k] ?? ''));
                 $cat  = in_array($iCats[$k] ?? 'wajib', ['wajib', 'optional', 'addon', 'exclude'], true) ? (string) $iCats[$k] : 'wajib';
-                $calc = in_array($iCalcs[$k] ?? 'per_pax', ['per_pax', 'per_group'], true) ? (string) $iCalcs[$k] : 'per_pax';
+                $calc = in_array($iCalcs[$k] ?? 'per_pax', ['per_pax', 'per_group', 'per_unit'], true) ? (string) $iCalcs[$k] : 'per_pax';
                 $minI = trim((string) ($iMins[$k] ?? '')) !== '' ? max(1, (int) $iMins[$k]) : null;
                 $maxI = trim((string) ($iMaxs[$k] ?? '')) !== '' ? max(1, (int) $iMaxs[$k]) : null;
-                $stepI = ($calc === 'per_group' && trim((string) ($iSteps[$k] ?? '')) !== '') ? max(1, (int) $iSteps[$k]) : null;
+                $stepI = ($calc !== 'per_pax' && trim((string) ($iSteps[$k] ?? '')) !== '') ? max(1, (int) $iSteps[$k]) : null;
                 $prtI = null;
                 $costV = parse_rupiah_input($iCosts[$k] ?? 0);
                 $sellV = parse_rupiah_input($iSells[$k] ?? 0);
@@ -271,7 +271,7 @@ require __DIR__ . '/../../../includes/header.php';
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <span class="fw-bold"><i class="bi bi-list-check me-1 text-success"></i>Komponen Biaya &amp; Modal (HPP)</span>
-                    <div class="text-muted" style="font-size:.75rem">Wajib: masuk paket &bull; Optional: default aktif &bull; Add-On: ekstra &bull; Exclude: bayar di lokasi &bull; Kelipatan (Per Grup): tiap kelipatan X pax qty bertambah +1 (mis. 20 &rarr; 20 pax jadi 2)</div>
+                    <div class="text-muted" style="font-size:.75rem">Wajib: masuk paket &bull; Optional: default aktif &bull; Add-On: ekstra &bull; Exclude: bayar di lokasi &bull; Kelipatan/Kapasitas: <em>Per Grup</em> (+1 tiap kelipatan X pax) / <em>Per Kapasitas</em> (maks X org/unit, mis. 18 &rarr; 19–36 org jadi 2)</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddItemRow"><i class="bi bi-plus-lg me-1"></i>Tambah Item Biaya</button>
             </div>
@@ -303,6 +303,7 @@ require __DIR__ . '/../../../includes/header.php';
                         $calcShortLabels = [
                             'per_pax'   => 'Per Pax',
                             'per_group' => 'Per Grup',
+                            'per_unit'  => 'Per Kapasitas',
                         ];
                         if (!$items) {
                             $items = [['name' => '', 'name_en' => '', 'category' => 'wajib', 'calc_type' => 'per_pax', 'min_pax' => 1, 'max_pax' => '', 'pax_step' => '', 'cost_price' => 0, 'sell_price' => 0, 'default_selected' => 1]];
@@ -454,7 +455,14 @@ require __DIR__ . '/../../../includes/header.php';
       if (maxP && pax > Number(maxP)) return;
       var calc = tr.querySelector('.js-it-calc').value;
       var stepP = parseInt((tr.querySelector('.js-it-step') || {}).value || '', 10) || 0;
-      var qty  = calc === 'per_group' ? (stepP > 0 ? (Math.floor(pax / stepP) + 1) : 1) : pax;
+      var qty;
+      if (calc === 'per_unit') {
+        qty = stepP > 0 ? Math.ceil(pax / stepP) : 1;
+      } else if (calc === 'per_group') {
+        qty = stepP > 0 ? (Math.floor(pax / stepP) + 1) : 1;
+      } else {
+        qty = pax;
+      }
       costSum += parseRp(tr.querySelector('.js-it-cost').value) * qty;
       sellSum += parseRp(tr.querySelector('.js-it-sell').value) * qty;
     });
@@ -466,9 +474,9 @@ require __DIR__ . '/../../../includes/header.php';
       var stepIn = tr.querySelector('.js-it-step');
       var calcEl = tr.querySelector('.js-it-calc');
       if (!stepIn || !calcEl) return;
-      var isGrp = calcEl.value === 'per_group';
-      stepIn.classList.toggle('bg-body-tertiary', !isGrp);
-      stepIn.classList.toggle('text-muted', !isGrp);
+      var hasStep = calcEl.value !== 'per_pax';
+      stepIn.classList.toggle('bg-body-tertiary', !hasStep);
+      stepIn.classList.toggle('text-muted', !hasStep);
     });
   }
 
@@ -517,7 +525,7 @@ require __DIR__ . '/../../../includes/header.php';
     tr.className = 'pkg-item-row';
     tr.innerHTML = '<td><input type="text" name="item_name[' + k + ']" class="form-control form-control-sm mb-1" placeholder="Nama fasilitas"><input type="text" name="item_name_en[' + k + ']" class="form-control form-control-sm text-muted" placeholder="English (opsional)"></td>'
       + '<td><select name="item_category[' + k + ']" class="form-select form-select-sm js-it-cat"><option value="wajib">Wajib</option><option value="optional">Optional</option><option value="addon">Add-On</option><option value="exclude">Exclude</option></select></td>'
-      + '<td><select name="item_calc[' + k + ']" class="form-select form-select-sm js-it-calc"><option value="per_pax">Per Pax</option><option value="per_group">Per Grup</option></select></td>'
+      + '<td><select name="item_calc[' + k + ']" class="form-select form-select-sm js-it-calc"><option value="per_pax">Per Pax</option><option value="per_group">Per Grup</option><option value="per_unit">Per Kapasitas</option></select></td>'
       + '<td><input type="number" min="1" name="item_min_pax[' + k + ']" class="form-control form-control-sm js-it-min text-center" placeholder="1"></td>'
       + '<td><input type="number" min="1" name="item_max_pax[' + k + ']" class="form-control form-control-sm js-it-max text-center" placeholder="∞"></td>'
       + '<td><input type="number" min="1" name="item_pax_step[' + k + ']" class="form-control form-control-sm js-it-step text-center" placeholder="—"></td>'

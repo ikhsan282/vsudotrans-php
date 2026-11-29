@@ -122,7 +122,7 @@ function tour_ensure_schema(): void
 {
     static $done = false;
     $hasSess = session_status() === PHP_SESSION_ACTIVE;
-    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v3']))) {
+    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v4']))) {
         $done = true;
         return;
     }
@@ -200,7 +200,7 @@ function tour_ensure_schema(): void
               `name` VARCHAR(180) NOT NULL,
               `name_en` VARCHAR(180) DEFAULT NULL,
               `category` ENUM('wajib','optional','addon','exclude') NOT NULL DEFAULT 'wajib',
-              `calc_type` ENUM('per_pax','per_group') NOT NULL DEFAULT 'per_pax',
+              `calc_type` ENUM('per_pax','per_group','per_unit') NOT NULL DEFAULT 'per_pax',
               `min_pax` INT(11) DEFAULT NULL,
               `max_pax` INT(11) DEFAULT NULL,
               `pax_step` INT(11) DEFAULT NULL,
@@ -310,7 +310,7 @@ function tour_ensure_schema(): void
               `partner_id` INT(11) DEFAULT NULL,
               `name` VARCHAR(180) NOT NULL,
               `category` ENUM('wajib','optional','addon','exclude') NOT NULL DEFAULT 'wajib',
-              `calc_type` ENUM('per_pax','per_group') NOT NULL DEFAULT 'per_pax',
+              `calc_type` ENUM('per_pax','per_group','per_unit') NOT NULL DEFAULT 'per_pax',
               `qty` INT(11) NOT NULL DEFAULT 1,
               `unit_cost` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
               `unit_sell` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
@@ -379,6 +379,16 @@ function tour_ensure_schema(): void
     if (!tour_column_exists('tour_package_items', 'pax_step')) {
         $db->query("ALTER TABLE `tour_package_items` ADD COLUMN `pax_step` INT(11) DEFAULT NULL AFTER `max_pax`");
     }
+    foreach (['tour_package_items', 'tour_booking_items'] as $calcTbl) {
+        $colRes = $db->query("SHOW COLUMNS FROM `{$calcTbl}` LIKE 'calc_type'");
+        $colRow = $colRes ? $colRes->fetch_assoc() : null;
+        if ($colRes) {
+            $colRes->close();
+        }
+        if ($colRow && !str_contains((string) ($colRow['Type'] ?? ''), 'per_unit')) {
+            $db->query("ALTER TABLE `{$calcTbl}` MODIFY COLUMN `calc_type` ENUM('per_pax','per_group','per_unit') NOT NULL DEFAULT 'per_pax'");
+        }
+    }
 
     $pRes = $db->query("SELECT COUNT(*) FROM permissions WHERE name IN ('tour.view','tour.manage','tour.finance')");
     $pCnt = $pRes ? (int) $pRes->fetch_row()[0] : 0;
@@ -400,7 +410,7 @@ function tour_ensure_schema(): void
     finance_ensure_global_cash_categories();
 
     if ($hasSess) {
-        $_SESSION['_vst_schema_tour_v3'] = 1;
+        $_SESSION['_vst_schema_tour_v4'] = 1;
     }
     $done = true;
 }
@@ -438,15 +448,18 @@ function tour_package_load(int $packageId, int $companyId): ?array
     return ['package' => $pkg, 'items' => $items, 'tiers' => $tiers];
 }
 
-/** Hitung qty default item komponen; khusus per_group dengan pax_step bertambah +1 tiap kelipatan pax. */
+/** Hitung qty default item komponen (per_pax, per_unit kapasitas maks/unit, per_group kelipatan). */
 function tour_item_default_qty(string $calcType, int $paxCount, ?int $paxStep = null): int
 {
     $paxCount = max(1, $paxCount);
-    if ($calcType !== 'per_group') {
-        return $paxCount;
+    $step     = (int) ($paxStep ?? 0);
+    if ($calcType === 'per_unit') {
+        return $step > 0 ? (int) ceil($paxCount / $step) : 1;
     }
-    $step = (int) ($paxStep ?? 0);
-    return $step > 0 ? (intdiv($paxCount, $step) + 1) : 1;
+    if ($calcType === 'per_group') {
+        return $step > 0 ? (intdiv($paxCount, $step) + 1) : 1;
+    }
+    return $paxCount;
 }
 
 /** Helper pembulatan ke atas sesuai kelipatan (default Rp 1.000). */
@@ -895,7 +908,7 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
         ['sort' => 10, 'name' => 'Tiket Pantai Bintang',                   'name_en' => 'Bintang Beach Entrance',                           'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2500,   'sell' => 2500,   'def' => 0],
         ['sort' => 11, 'name' => 'Tiket Pantai Rengge',                    'name_en' => 'Rengge Beach Entrance',                            'cat' => 'exclude',  'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2500,   'sell' => 2500,   'def' => 0],
         ['sort' => 12, 'name' => 'Penginapan / Homestay AC (2–12 org)',    'name_en' => 'AC Homestay / Accommodation',                      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 500000, 'sell' => 500000, 'def' => 1],
-        ['sort' => 13, 'name' => 'Penginapan / Homestay Besar (13+ org)',  'name_en' => 'Large AC Homestay / Accommodation (13+ pax)',      'cat' => 'wajib',    'calc' => 'per_group', 'min' => 13, 'max' => null, 'dep' => null,  'cost' => 750000, 'sell' => 750000, 'def' => 1],
+        ['sort' => 13, 'name' => 'Penginapan / Homestay Besar (13–18 org)', 'name_en' => 'Large AC Homestay / Accommodation (13–18 pax/unit)', 'cat' => 'wajib', 'calc' => 'per_unit', 'min' => 13, 'max' => null, 'step' => 18, 'dep' => null, 'cost' => 750000, 'sell' => 750000, 'def' => 1],
         ['sort' => 14, 'name' => 'Guide Lokal Khusus Grup',                'name_en' => 'Dedicated Local Tour Guide',                       'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'step' => 20,   'dep' => null,  'cost' => 250000, 'sell' => 250000, 'def' => 1],
         ['sort' => 15, 'name' => 'Sewa Sepeda Guide',                      'name_en' => 'Guide Bicycle Rental',                             'cat' => 'wajib',    'calc' => 'per_group', 'min' => 1,  'max' => null, 'step' => 20,   'dep' => null,  'cost' => 20000,  'sell' => 20000,  'def' => 1],
         ['sort' => 16, 'name' => 'Kapal Snorkeling (2–12 org)',            'name_en' => 'Private Snorkeling Boat (2–12 pax)',               'cat' => 'optional', 'calc' => 'per_group', 'min' => 1,  'max' => 12,   'dep' => null,  'cost' => 350000, 'sell' => 350000, 'def' => 1, 'ref' => 'boat_small'],

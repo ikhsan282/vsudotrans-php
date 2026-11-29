@@ -628,7 +628,12 @@ require __DIR__ . '/../../../includes/header.php';
           var chk = it.is_included ? ' checked' : '';
           var hid = (isWajib && it.is_included) ? '<input type="hidden" name="inc_item[]" class="js-q-hid" value="' + it.package_item_id + '">' : '';
           var badge = it.category === 'addon' ? '<span class="badge bg-warning-subtle text-warning-emphasis border ms-1">Add-on</span>' : (it.category === 'optional' ? '<span class="badge bg-info-subtle text-info-emphasis border ms-1">Optional</span>' : '');
-          var stepBadge = (it.pax_step && Number(it.pax_step) > 0) ? '<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">Kelipatan ' + Number(it.pax_step) + ' pax</span>' : '';
+          var stepBadge = '';
+          if (it.pax_step && Number(it.pax_step) > 0) {
+            stepBadge = it.calc_type === 'per_unit'
+              ? '<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">Maks ' + Number(it.pax_step) + ' org/unit</span>'
+              : '<span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">Kelipatan ' + Number(it.pax_step) + ' pax</span>';
+          }
           var minQty = isWajib ? 1 : 0;
           var qtyDis = (!it.is_included && !isWajib) ? ' disabled' : '';
           html += '<tr class="tb-qrow" data-iid="' + it.package_item_id + '" data-cat="' + String(it.category || '') + '">'

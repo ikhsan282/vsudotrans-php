@@ -163,12 +163,23 @@ foreach ($oldItems as $oi) {
 }
 
 // Pastikan paket Pulau Pari eksisting memiliki pax_step=20 untuk Guide, Sepeda Guide & Kamera Bawah Laut
+// serta Homestay Besar (13-18 org) memakai per_unit kapasitas 18 org/unit
 $db->query("UPDATE tour_packages SET max_pax = NULL WHERE company_id = {$companyId} AND code = 'PARI-2H1M-PRV' AND max_pax = 18");
 $db->query("UPDATE tour_package_items SET pax_step = 20
     WHERE company_id = {$companyId}
       AND package_id = {$pkgId}
       AND pax_step IS NULL
       AND (name IN ('Guide Lokal Khusus Grup', 'Sewa Sepeda Guide') OR name LIKE 'Kamera Bawah Laut%')");
+$db->query("UPDATE tour_package_items
+    SET name = 'Penginapan / Homestay Besar (13–18 org)',
+        name_en = 'Large AC Homestay / Accommodation (13–18 pax/unit)',
+        calc_type = 'per_unit',
+        min_pax = 13,
+        max_pax = NULL,
+        pax_step = 18
+    WHERE company_id = {$companyId}
+      AND package_id = {$pkgId}
+      AND name LIKE 'Penginapan / Homestay Besar%'");
 
 $loaded = tour_package_load($pkgId, $companyId);
 if (!$loaded) {
