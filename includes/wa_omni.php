@@ -1192,13 +1192,22 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
         return ['ok' => true, 'message_id' => $msgId];
     }
 
-    // Kirim lewat wa-gateway
+    // Kirim lewat wa-gateway (prioritaskan @lid pada chat 1-on-1 agar cocok dengan sesi Signal E2E modern)
+    $canonicalTo = (string) $conv['remote_jid'];
+    $targetTo    = $canonicalTo;
+    $lidJid      = trim((string) ($conv['lid_jid'] ?? ''));
+    if (empty($conv['is_group']) && $lidJid !== '' && str_ends_with($lidJid, '@lid')) {
+        $targetTo = $lidJid;
+    }
     $gwPayload = [
         'session_key' => $sessionKey,
-        'to'          => (string) $conv['remote_jid'],
+        'to'          => $targetTo,
         'msg_type'    => $msgType,
         'body'        => $bodyClean,
     ];
+    if ($targetTo !== $canonicalTo && $canonicalTo !== '') {
+        $gwPayload['fallback_to'] = $canonicalTo;
+    }
     if ($quotedId !== null) {
         $gwPayload['quoted_wa_msg_id'] = $quotedId;
         $gwPayload['quoted_from_me']   = $quotedFromMe;

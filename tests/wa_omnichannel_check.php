@@ -327,6 +327,19 @@ try {
         'timestamp'      => time(),
     ]);
     wa_ok(!empty($safeMergeRes['ok']), 'Penggabungan @lid saat canonical @s.whatsapp.net sudah ada tidak memicu Duplicate entry');
+
+    $gwSrc = (string) file_get_contents(__DIR__ . '/../wa-gateway/server.js');
+    wa_ok(str_contains($gwSrc, 'makeCacheableSignalKeyStore')
+        && str_contains($gwSrc, 'rememberMessage')
+        && str_contains($gwSrc, 'lookupMessage')
+        && str_contains($gwSrc, '_sent_cache.json')
+        && !str_contains($gwSrc, 'getMessage: async () => undefined'),
+        'wa-gateway/server.js memakai makeCacheableSignalKeyStore, store _sent_cache.json, dan getMessage nyata');
+
+    $omniSrc = (string) file_get_contents(__DIR__ . '/../includes/wa_omni.php');
+    wa_ok(str_contains($omniSrc, "str_ends_with(\$lidJid, '@lid')")
+        && str_contains($omniSrc, "'fallback_to'"),
+        'includes/wa_omni.php memprioritaskan @lid untuk 1-on-1 dengan fallback_to canonical JID');
 } finally {
     $cleanup();
 }

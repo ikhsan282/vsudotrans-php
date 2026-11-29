@@ -12,6 +12,8 @@ import makeWASocket, {
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+  proto,
   useMultiFileAuthState,
 } from '@whiskeysockets/baileys';
 
@@ -169,9 +171,93 @@ function getOrInitState(sessionKey) {
       closing: false,
       queue: Promise.resolve(),
       lastSentAt: 0,
+      msgStore: new Map(),
+      msgStoreLoaded: false,
+      msgStoreSaveTimer: null,
     });
   }
   return sessions.get(cleanKey);
+}
+
+const MSG_STORE_MAX_MEM = 1000;
+const MSG_STORE_MAX_DISK = 500;
+
+function msgCachePath(sessionKey) {
+  return path.join(AUTH_DIR, sessionKey, '_sent_cache.json');
+}
+
+function loadMsgStore(state) {
+  if (state.msgStoreLoaded) return;
+  state.msgStoreLoaded = true;
+  const fp = msgCachePath(state.sessionKey);
+  try {
+    if (!fs.existsSync(fp)) return;
+    const raw = fs.readFileSync(fp, 'utf8');
+    const entries = JSON.parse(raw);
+    if (!Array.isArray(entries)) return;
+    for (const item of entries) {
+      if (!Array.isArray(item) || item.length < 2) continue;
+      const [id, b64] = item;
+      const cleanId = String(id || '').trim();
+      if (!cleanId || typeof b64 !== 'string' || !b64) continue;
+      try {
+        const decoded = proto.Message.decode(Buffer.from(b64, 'base64'));
+        if (decoded) {
+          if (state.msgStore.size >= MSG_STORE_MAX_MEM) {
+            const oldestKey = state.msgStore.keys().next().value;
+            if (oldestKey !== undefined) state.msgStore.delete(oldestKey);
+          }
+          state.msgStore.set(cleanId, decoded);
+        }
+      } catch {}
+    }
+  } catch (err) {
+    logger.warn({ err: String(err), session: state.sessionKey }, 'Failed to load _sent_cache.json');
+  }
+}
+
+function scheduleSaveMsgStore(state) {
+  if (state.msgStoreSaveTimer) return;
+  state.msgStoreSaveTimer = setTimeout(() => {
+    state.msgStoreSaveTimer = null;
+    try {
+      const sessionDir = path.join(AUTH_DIR, state.sessionKey);
+      fs.mkdirSync(sessionDir, { recursive: true });
+      const entries = Array.from(state.msgStore.entries()).slice(-MSG_STORE_MAX_DISK);
+      const serialized = [];
+      for (const [id, msg] of entries) {
+        try {
+          const buf = proto.Message.encode(proto.Message.fromObject(msg)).finish();
+          serialized.push([id, Buffer.from(buf).toString('base64')]);
+        } catch {}
+      }
+      const fp = msgCachePath(state.sessionKey);
+      const tmpFp = `${fp}.tmp`;
+      fs.writeFileSync(tmpFp, JSON.stringify(serialized), 'utf8');
+      fs.renameSync(tmpFp, fp);
+    } catch (err) {
+      logger.warn({ err: String(err), session: state.sessionKey }, 'Failed to save _sent_cache.json');
+    }
+  }, 1000);
+}
+
+function rememberMessage(state, key, message) {
+  const id = String(key?.id || '').trim();
+  if (!id || !message) return;
+  if (state.msgStore.has(id)) {
+    state.msgStore.delete(id);
+  } else if (state.msgStore.size >= MSG_STORE_MAX_MEM) {
+    const oldestKey = state.msgStore.keys().next().value;
+    if (oldestKey !== undefined) state.msgStore.delete(oldestKey);
+  }
+  state.msgStore.set(id, message);
+  scheduleSaveMsgStore(state);
+}
+
+function lookupMessage(state, key) {
+  const id = String(key?.id || '').trim();
+  if (!id) return undefined;
+  return state.msgStore.get(id);
 }
 
 async function getGroupSubject(state, remoteJid) {
@@ -308,6 +394,7 @@ async function startSession(sessionKey) {
 
   const sessionAuthPath = path.join(AUTH_DIR, state.sessionKey);
   fs.mkdirSync(sessionAuthPath, { recursive: true });
+  loadMsgStore(state);
   const { state: authState, saveCreds } = await useMultiFileAuthState(sessionAuthPath);
   const version = await getWaVersion();
 
@@ -327,7 +414,10 @@ async function startSession(sessionKey) {
 
   const sock = makeWASocket({
     version,
-    auth: authState,
+    auth: {
+      creds: authState.creds,
+      keys: makeCacheableSignalKeyStore(authState.keys, logger),
+    },
     logger,
     browser: ['VSudoTrans', 'Chrome', '1.0.0'],
     syncFullHistory: false,
@@ -336,7 +426,15 @@ async function startSession(sessionKey) {
     connectTimeoutMs: 30000,
     defaultQueryTimeoutMs: 30000,
     msgRetryCounterCache,
-    getMessage: async () => undefined,
+    getMessage: async (key) => {
+      const found = lookupMessage(state, key);
+      if (found) {
+        console.log(`[wa-gateway] retry getMessage HIT session=${state.sessionKey} id=${key?.id || ''} jid=${key?.remoteJid || ''}`);
+      } else {
+        logger.warn({ session: state.sessionKey, id: key?.id, remoteJid: key?.remoteJid }, 'retry getMessage MISS');
+      }
+      return found;
+    },
   });
   state.sock = sock;
 
@@ -390,6 +488,12 @@ async function startSession(sessionKey) {
 
       if (isLoggedOut) {
         state.lastError = 'Sesi logout dari HP. Silakan scan QR atau Pairing Code ulang.';
+        if (state.msgStoreSaveTimer) {
+          clearTimeout(state.msgStoreSaveTimer);
+          state.msgStoreSaveTimer = null;
+        }
+        state.msgStore.clear();
+        state.msgStoreLoaded = false;
         try {
           fs.rmSync(sessionAuthPath, { recursive: true, force: true });
         } catch {}
@@ -443,6 +547,9 @@ async function startSession(sessionKey) {
         const remoteJid = String(m.key?.remoteJid || '');
         if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@broadcast')) {
           continue;
+        }
+        if (m.key?.id && m.message) {
+          rememberMessage(state, m.key, m.message);
         }
         const details = extractMessageDetails(m);
         if (!details) continue;
@@ -643,6 +750,12 @@ app.post('/sessions/logout', verifyHmacReq, async (req, res) => {
       st.status = 'disconnected';
       st.qrCode = null;
       st.pairingCode = null;
+      if (st.msgStoreSaveTimer) {
+        clearTimeout(st.msgStoreSaveTimer);
+        st.msgStoreSaveTimer = null;
+      }
+      st.msgStore.clear();
+      st.msgStoreLoaded = false;
       const sessionAuthPath = path.join(AUTH_DIR, st.sessionKey);
       try { fs.rmSync(sessionAuthPath, { recursive: true, force: true }); } catch {}
       postWebhook({ event: 'connection', session_key: st.sessionKey, status: 'disconnected' });
@@ -658,6 +771,7 @@ app.post('/send', verifyHmacReq, async (req, res) => {
     const {
       session_key: sessionKey,
       to,
+      fallback_to: fallbackTo = '',
       msg_type: msgType = 'text',
       body = '',
       quoted_wa_msg_id: quotedId = '',
@@ -675,6 +789,10 @@ app.post('/send', verifyHmacReq, async (req, res) => {
     const targetJid = String(to || '').includes('@')
       ? String(to)
       : `${String(to || '').replace(/\D+/g, '')}@s.whatsapp.net`;
+    const cleanFallback = String(fallbackTo || '').trim();
+    const fallbackJid = cleanFallback
+      ? (cleanFallback.includes('@') ? cleanFallback : `${cleanFallback.replace(/\D+/g, '')}@s.whatsapp.net`)
+      : '';
 
     const sent = await enqueueSend(st, async () => {
       try {
@@ -716,6 +834,7 @@ app.post('/send', verifyHmacReq, async (req, res) => {
 
       const sendOpts = {};
       if (quotedId) {
+        const cachedQuoted = lookupMessage(st, { id: quotedId });
         sendOpts.quoted = {
           key: {
             remoteJid: targetJid,
@@ -723,10 +842,27 @@ app.post('/send', verifyHmacReq, async (req, res) => {
             fromMe: Boolean(quotedFromMe),
             ...(quotedParticipant ? { participant: String(quotedParticipant) } : {}),
           },
-          message: { conversation: '' },
+          message: cachedQuoted || { conversation: '' },
         };
       }
-      return st.sock.sendMessage(targetJid, msgPayload, sendOpts);
+      let result;
+      try {
+        result = await st.sock.sendMessage(targetJid, msgPayload, sendOpts);
+      } catch (sendErr) {
+        if (targetJid.endsWith('@lid') && fallbackJid && fallbackJid !== targetJid) {
+          logger.warn({ err: String(sendErr), targetJid, fallbackJid }, 'Send via @lid failed, falling back to canonical JID');
+          if (sendOpts.quoted?.key) {
+            sendOpts.quoted.key.remoteJid = fallbackJid;
+          }
+          result = await st.sock.sendMessage(fallbackJid, msgPayload, sendOpts);
+        } else {
+          throw sendErr;
+        }
+      }
+      if (result?.key?.id && result?.message) {
+        rememberMessage(st, result.key, result.message);
+      }
+      return result;
     });
 
     return res.json({
