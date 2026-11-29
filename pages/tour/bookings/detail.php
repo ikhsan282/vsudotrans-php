@@ -107,17 +107,21 @@ $activeTab = in_array($rawTab, ['detail', 'manifest', 'payment'], true) ? $rawTa
 $active = 'tour_bookings';
 $title  = 'Detail Wisata ' . $b['document_number'];
 require __DIR__ . '/../../../includes/header.php';
+$detailActions = [
+    ['label' => 'Kembali', 'href' => 'pages/tour/bookings/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary'],
+];
+if ($canManage) {
+    $detailActions[] = ['label' => 'Edit Pemesanan', 'href' => 'pages/tour/bookings/form.php?id=' . $id, 'icon' => 'pencil-square', 'class' => 'btn btn-sm btn-primary'];
+}
+$detailActions[] = ['label' => 'Voucher PDF', 'href' => 'tiket.php?no=' . urlencode((string) $b['document_number']) . '&format=pdf', 'icon' => 'file-earmark-pdf', 'class' => 'btn btn-sm btn-danger'];
+$detailActions[] = ['label' => 'Cetak Voucher', 'href' => 'tiket.php?no=' . urlencode((string) $b['document_number']), 'icon' => 'printer', 'class' => 'btn btn-sm btn-outline-dark'];
 ?>
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
     <?= ui_page_header(
         'Detail Wisata ' . $b['document_number'],
         ['Dashboard' => 'pages/dashboard/index.php', 'Paket Wisata' => null, 'Pemesanan Wisata' => 'pages/tour/bookings/index.php', $b['document_number'] => null],
         [],
-        [
-            ['label' => 'Kembali', 'href' => 'pages/tour/bookings/index.php', 'icon' => 'arrow-left', 'class' => 'btn btn-sm btn-outline-secondary'],
-            ['label' => 'Voucher PDF', 'href' => 'tiket.php?no=' . urlencode((string) $b['document_number']) . '&format=pdf', 'icon' => 'file-earmark-pdf', 'class' => 'btn btn-sm btn-danger'],
-            ['label' => 'Cetak Voucher', 'href' => 'tiket.php?no=' . urlencode((string) $b['document_number']), 'icon' => 'printer', 'class' => 'btn btn-sm btn-outline-dark'],
-        ]
+        $detailActions
     ) ?>
 
     <ul class="nav nav-tabs mb-3" role="tablist">

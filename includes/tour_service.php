@@ -1198,75 +1198,7 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
         $bookingId = (int) $db->insert_id;
         $st->close();
 
-        // Snapshot rincian item fasilitas + HPP
-        $insBi = $db->prepare('INSERT INTO tour_booking_items
-            (booking_id, company_id, package_item_id, partner_id, name, category, calc_type, qty, unit_cost, unit_sell, subtotal_cost, subtotal_sell, is_included)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        foreach ($quote['items_resolved'] as $ri) {
-            if (empty($ri['is_included'])) {
-                continue;
-            }
-            $pkgItId = (int) $ri['package_item_id'];
-            $prtId   = $ri['partner_id'] ? (int) $ri['partner_id'] : null;
-            $qty     = (int) $ri['qty'];
-            $incFlag = 1;
-            $insBi->bind_param(
-                'iiiisssiddddi',
-                $bookingId,
-                $companyId,
-                $pkgItId,
-                $prtId,
-                $ri['name'],
-                $ri['category'],
-                $ri['calc_type'],
-                $qty,
-                $ri['unit_cost'],
-                $ri['unit_sell'],
-                $ri['subtotal_cost'],
-                $ri['subtotal_sell'],
-                $incFlag
-            );
-            $insBi->execute();
-        }
-        $insBi->close();
-
-        // Simpan daftar peserta / manifest
-        if (!$participants) {
-            $stPx = $db->prepare('SELECT name, phone_number FROM passengers WHERE id = ? LIMIT 1');
-            $stPx->bind_param('i', $passengerId);
-            $stPx->execute();
-            $pxRow = $stPx->get_result()->fetch_assoc() ?: ['name' => 'Koordinator Grup', 'phone_number' => ''];
-            $stPx->close();
-            $participants[] = [
-                'passenger_id' => $passengerId,
-                'name'         => (string) $pxRow['name'],
-                'phone'        => (string) ($pxRow['phone_number'] ?? ''),
-                'id_number'    => '',
-                'note'         => 'Ketua Rombongan',
-                'is_leader'    => 1,
-            ];
-        }
-        $insBp = $db->prepare('INSERT INTO tour_booking_participants
-            (booking_id, company_id, passenger_id, name, age, gender, phone, id_number, note, is_leader)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        foreach ($participants as $idx => $pt) {
-            $pName = trim((string) ($pt['name'] ?? ''));
-            if ($pName === '') {
-                continue;
-            }
-            $pPid    = !empty($pt['passenger_id']) ? (int) $pt['passenger_id'] : null;
-            $rawAge  = $pt['age'] ?? null;
-            $pAge    = ($rawAge !== null && $rawAge !== '' && is_numeric($rawAge)) ? max(0, min(120, (int) $rawAge)) : null;
-            $rawGnd  = strtoupper(trim((string) ($pt['gender'] ?? '')));
-            $pGender = in_array($rawGnd, ['L', 'P'], true) ? $rawGnd : null;
-            $pPh     = trim((string) ($pt['phone'] ?? ''));
-            $pIdNo   = trim((string) ($pt['id_number'] ?? ''));
-            $pNote   = trim((string) ($pt['note'] ?? ''));
-            $isLdr   = !empty($pt['is_leader']) || $idx === 0 ? 1 : 0;
-            $insBp->bind_param('iiisissssi', $bookingId, $companyId, $pPid, $pName, $pAge, $pGender, $pPh, $pIdNo, $pNote, $isLdr);
-            $insBp->execute();
-        }
-        $insBp->close();
+        _tour_booking_write_children($db, $bookingId, $companyId, $quote['items_resolved'], $participants, $passengerId);
 
         booking_insert_history('tour', $bookingId, $companyId, null, $initStat, 'Pemesanan paket wisata dibuat', $user);
         booking_passengers_set('tour', $bookingId, $companyId, [$passengerId], $passengerId, $user);
@@ -1308,6 +1240,291 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
         'invoice_id'      => $invoiceId,
         'total_price'     => $totalPrice,
         'total_cost_hpp'  => $totalHpp,
+    ];
+}
+
+/** Tulis ulang snapshot item biaya dan manifest peserta untuk satu booking wisata. */
+function _tour_booking_write_children(mysqli $db, int $bookingId, int $companyId, array $itemsResolved, array $participants, int $passengerId): void
+{
+    $insBi = $db->prepare('INSERT INTO tour_booking_items
+        (booking_id, company_id, package_item_id, partner_id, name, category, calc_type, qty, unit_cost, unit_sell, subtotal_cost, subtotal_sell, is_included)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($itemsResolved as $ri) {
+        if (empty($ri['is_included'])) {
+            continue;
+        }
+        $pkgItId = (int) $ri['package_item_id'];
+        $prtId   = !empty($ri['partner_id']) ? (int) $ri['partner_id'] : null;
+        $qty     = (int) $ri['qty'];
+        $incFlag = 1;
+        $insBi->bind_param(
+            'iiiisssiddddi',
+            $bookingId,
+            $companyId,
+            $pkgItId,
+            $prtId,
+            $ri['name'],
+            $ri['category'],
+            $ri['calc_type'],
+            $qty,
+            $ri['unit_cost'],
+            $ri['unit_sell'],
+            $ri['subtotal_cost'],
+            $ri['subtotal_sell'],
+            $incFlag
+        );
+        $insBi->execute();
+    }
+    $insBi->close();
+
+    if (!$participants) {
+        $stPx = $db->prepare('SELECT name, phone_number FROM passengers WHERE id = ? LIMIT 1');
+        $stPx->bind_param('i', $passengerId);
+        $stPx->execute();
+        $pxRow = $stPx->get_result()->fetch_assoc() ?: ['name' => 'Koordinator Grup', 'phone_number' => ''];
+        $stPx->close();
+        $participants[] = [
+            'passenger_id' => $passengerId,
+            'name'         => (string) $pxRow['name'],
+            'phone'        => (string) ($pxRow['phone_number'] ?? ''),
+            'id_number'    => '',
+            'note'         => 'Ketua Rombongan',
+            'is_leader'    => 1,
+        ];
+    }
+    $insBp = $db->prepare('INSERT INTO tour_booking_participants
+        (booking_id, company_id, passenger_id, name, age, gender, phone, id_number, note, is_leader)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($participants as $idx => $pt) {
+        $pName = trim((string) ($pt['name'] ?? ''));
+        if ($pName === '') {
+            continue;
+        }
+        $pPid    = !empty($pt['passenger_id']) ? (int) $pt['passenger_id'] : null;
+        $rawAge  = $pt['age'] ?? null;
+        $pAge    = ($rawAge !== null && $rawAge !== '' && is_numeric($rawAge)) ? max(0, min(120, (int) $rawAge)) : null;
+        $rawGnd  = strtoupper(trim((string) ($pt['gender'] ?? '')));
+        $pGender = in_array($rawGnd, ['L', 'P'], true) ? $rawGnd : null;
+        $pPh     = trim((string) ($pt['phone'] ?? ''));
+        $pIdNo   = trim((string) ($pt['id_number'] ?? ''));
+        $pNote   = trim((string) ($pt['note'] ?? ''));
+        $isLdr   = !empty($pt['is_leader']) || $idx === 0 ? 1 : 0;
+        $insBp->bind_param('iiisissssi', $bookingId, $companyId, $pPid, $pName, $pAge, $pGender, $pPh, $pIdNo, $pNote, $isLdr);
+        $insBp->execute();
+    }
+    $insBp->close();
+}
+
+/**
+ * Perbarui pemesanan paket wisata beserta snapshot item, manifest, kuota jadwal, & sinkronisasi invoice.
+ * Riwayat pembayaran (DP/pelunasan) tetap dipertahankan; status invoice disesuaikan otomatis.
+ *
+ * @return array{id:int, document_number:string, total_price:float, total_cost_hpp:float, estimated_profit:float}
+ */
+function tour_booking_update(int $bookingId, int $companyId, array $data, array $itemSelection = [], array $participants = [], string $user = 'system'): array
+{
+    tour_ensure_schema();
+    $db = db();
+    $existing = tour_booking_find($bookingId, $companyId);
+    if (!$existing) {
+        throw new RuntimeException('Pemesanan wisata tidak ditemukan.');
+    }
+
+    $packageId   = (int) ($data['package_id'] ?? 0);
+    $scheduleId  = !empty($data['schedule_id']) ? (int) $data['schedule_id'] : null;
+    $paxCount    = max(1, (int) ($data['pax_count'] ?? 1));
+    $passengerId = (int) ($data['passenger_id'] ?? 0);
+    $branchId    = !empty($data['branch_id']) ? (int) $data['branch_id'] : null;
+    $date        = trim((string) ($data['date'] ?? date('Y-m-d')));
+
+    if ($companyId <= 0 || $packageId <= 0 || $passengerId <= 0) {
+        throw new InvalidArgumentException('Perusahaan, Paket Wisata, dan Pemesan wajib dipilih.');
+    }
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        throw new InvalidArgumentException('Tanggal keberangkatan tidak valid.');
+    }
+
+    finance_assert_unlocked($companyId, (string) ($existing['date'] ?? ''), 'Perubahan pemesanan wisata');
+    finance_assert_unlocked($companyId, $date, 'Tanggal pemesanan wisata');
+
+    $loaded = tour_package_load($packageId, $companyId);
+    if (!$loaded) {
+        throw new RuntimeException('Paket wisata tidak ditemukan.');
+    }
+    $pkg = $loaded['package'];
+
+    $schedPriceOverride = null;
+    $endDate = trim((string) ($data['end_date'] ?? ''));
+    $time    = trim((string) ($data['time'] ?? ''));
+    $meetPt  = trim((string) ($data['meeting_point'] ?? ''));
+    $guideNm = trim((string) ($data['guide_name'] ?? ''));
+    $guidePh = trim((string) ($data['guide_phone'] ?? ''));
+    $oldScheduleId = !empty($existing['schedule_id']) ? (int) $existing['schedule_id'] : null;
+
+    if ($scheduleId !== null) {
+        $stS = $db->prepare('SELECT * FROM tour_schedules WHERE id = ? AND company_id = ? LIMIT 1');
+        $stS->bind_param('ii', $scheduleId, $companyId);
+        $stS->execute();
+        $sch = $stS->get_result()->fetch_assoc();
+        $stS->close();
+        if (!$sch || (int) $sch['package_id'] !== $packageId) {
+            throw new RuntimeException('Jadwal Open Trip tidak valid untuk paket ini.');
+        }
+        if ($scheduleId !== $oldScheduleId && in_array((string) $sch['status'], ['cancelled', 'done'], true)) {
+            throw new RuntimeException('Jadwal Open Trip sudah ditutup / dibatalkan.');
+        }
+        $qStats = tour_schedule_quota_stats($scheduleId, $bookingId);
+        if ($paxCount > $qStats['remaining_pax']) {
+            throw new RuntimeException("Sisa kuota Open Trip ({$sch['code']}) tinggal {$qStats['remaining_pax']} pax.");
+        }
+        if ($date === '') {
+            $date = (string) $sch['start_date'];
+        }
+        if ($endDate === '') {
+            $endDate = (string) $sch['end_date'];
+        }
+        if ($time === '' && !empty($sch['departure_time'])) {
+            $time = (string) $sch['departure_time'];
+        }
+        if ($meetPt === '' && !empty($sch['meeting_point'])) {
+            $meetPt = (string) $sch['meeting_point'];
+        }
+        if ($guideNm === '' && !empty($sch['guide_name'])) {
+            $guideNm = (string) $sch['guide_name'];
+        }
+        if ($guidePh === '' && !empty($sch['guide_phone'])) {
+            $guidePh = (string) $sch['guide_phone'];
+        }
+        if ($sch['price_per_pax_override'] !== null && (float) $sch['price_per_pax_override'] > 0) {
+            $schedPriceOverride = (float) $sch['price_per_pax_override'];
+        }
+    }
+
+    if ($endDate === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+        $durDays = max(1, (int) ($pkg['duration_days'] ?? 1));
+        $endDate = date('Y-m-d', strtotime($date . ' +' . ($durDays - 1) . ' days'));
+    }
+    if ($meetPt === '') {
+        $meetPt = (string) ($pkg['meeting_point'] ?? '');
+    }
+    if ($time === '') {
+        $time = '07:00:00';
+    } elseif (strlen($time) === 5) {
+        $time .= ':00';
+    }
+
+    $quote = tour_calculate_quote($pkg, $loaded['items'], $loaded['tiers'], $paxCount, [
+        'included_item_ids'       => $itemSelection['included_item_ids'] ?? null,
+        'custom_qty'              => $itemSelection['custom_qty'] ?? [],
+        'discount'                => (float) ($data['discount_amount'] ?? 0),
+        'schedule_price_override' => $schedPriceOverride,
+    ]);
+
+    $pricingSource = (string) $quote['pricing_source'];
+    $baseSell      = (float) $quote['base_sell_total'];
+    $addonTotal    = (float) $quote['addon_total'];
+    $discount      = (float) $quote['discount_amount'];
+    $totalPrice    = (float) $quote['total_price'];
+    $totalHpp      = (float) $quote['total_cost_hpp'];
+    if (isset($data['total_price_override']) && $data['total_price_override'] !== null && (float) $data['total_price_override'] > 0) {
+        $totalPrice    = round((float) $data['total_price_override'], 2);
+        $pricingSource = 'manual_override';
+    }
+    $estProfit = round($totalPrice - $totalHpp, 2);
+    $tripMode  = (string) ($pkg['trip_mode'] ?? 'private');
+    $note      = trim((string) ($data['note'] ?? ''));
+
+    $db->begin_transaction();
+    try {
+        $st = $db->prepare('UPDATE tour_bookings
+            SET branch_id=?, package_id=?, schedule_id=?, trip_mode=?, passenger_id=?,
+                date=?, end_date=?, time=?, pax_count=?, meeting_point=?, guide_name=?, guide_phone=?,
+                pricing_source=?, base_sell_total=?, addon_total=?, discount_amount=?,
+                total_price=?, total_cost_hpp=?, estimated_profit=?, note=?,
+                modified_user=?, modified_date=NOW()
+            WHERE id=? AND company_id=?');
+        $st->bind_param(
+            'iiisisssissssddddddssii',
+            $branchId,
+            $packageId,
+            $scheduleId,
+            $tripMode,
+            $passengerId,
+            $date,
+            $endDate,
+            $time,
+            $paxCount,
+            $meetPt,
+            $guideNm,
+            $guidePh,
+            $pricingSource,
+            $baseSell,
+            $addonTotal,
+            $discount,
+            $totalPrice,
+            $totalHpp,
+            $estProfit,
+            $note,
+            $user,
+            $bookingId,
+            $companyId
+        );
+        $st->execute();
+        $st->close();
+
+        $delBi = $db->prepare('DELETE FROM tour_booking_items WHERE booking_id = ? AND company_id = ?');
+        $delBi->bind_param('ii', $bookingId, $companyId);
+        $delBi->execute();
+        $delBi->close();
+
+        $delBp = $db->prepare('DELETE FROM tour_booking_participants WHERE booking_id = ? AND company_id = ?');
+        $delBp->bind_param('ii', $bookingId, $companyId);
+        $delBp->execute();
+        $delBp->close();
+
+        _tour_booking_write_children($db, $bookingId, $companyId, $quote['items_resolved'], $participants, $passengerId);
+        booking_passengers_set('tour', $bookingId, $companyId, [$passengerId], $passengerId, $user);
+
+        $stInv = $db->prepare("SELECT id, status, tax_percent FROM invoices WHERE booking_type = 'tour' AND booking_id = ? AND company_id = ? LIMIT 1");
+        $stInv->bind_param('ii', $bookingId, $companyId);
+        $stInv->execute();
+        $invRow = $stInv->get_result()->fetch_assoc();
+        $stInv->close();
+        if ($invRow) {
+            $invId  = (int) $invRow['id'];
+            $taxPct = (float) ($invRow['tax_percent'] ?? 0);
+            $taxAmt = round($totalPrice * $taxPct / 100, 2);
+            $newTot = round($totalPrice + $taxAmt, 2);
+            $nextInvStat = (string) ($invRow['status'] ?? 'issued');
+            if ($nextInvStat !== 'void') {
+                $paidTotal   = invoice_paid_total($invId);
+                $nextInvStat = ($paidTotal + 0.001 >= $newTot && $newTot > 0) ? 'paid' : 'issued';
+            }
+            $upInv = $db->prepare('UPDATE invoices SET branch_id=?, subtotal=?, tax_amount=?, total=?, status=?, modified_user=?, modified_date=NOW() WHERE id=?');
+            $upInv->bind_param('idddssi', $branchId, $totalPrice, $taxAmt, $newTot, $nextInvStat, $user, $invId);
+            $upInv->execute();
+            $upInv->close();
+        }
+
+        $db->commit();
+    } catch (Throwable $ex) {
+        $db->rollback();
+        throw $ex;
+    }
+
+    if ($oldScheduleId !== null) {
+        tour_schedule_refresh_full_status($oldScheduleId);
+    }
+    if ($scheduleId !== null && $scheduleId !== $oldScheduleId) {
+        tour_schedule_refresh_full_status($scheduleId);
+    }
+
+    return [
+        'id'               => $bookingId,
+        'document_number'  => (string) $existing['document_number'],
+        'total_price'      => $totalPrice,
+        'total_cost_hpp'   => $totalHpp,
+        'estimated_profit' => $estProfit,
     ];
 }
 
