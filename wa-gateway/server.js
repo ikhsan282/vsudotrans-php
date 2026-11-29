@@ -6,6 +6,7 @@ import path from 'node:path';
 import express from 'express';
 import pino from 'pino';
 import QRCode from 'qrcode';
+import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
 import makeWASocket, {
   DisconnectReason,
@@ -667,15 +668,29 @@ app.post('/send', verifyHmacReq, async (req, res) => {
 
       let msgPayload;
       if (mediaB64) {
-        const buf = Buffer.from(String(mediaB64), 'base64');
+        const rawBuf = Buffer.from(String(mediaB64), 'base64');
         if (msgType === 'image') {
-          msgPayload = { image: buf, caption: String(body || ''), mimetype: mediaMime || 'image/jpeg' };
+          let imgBuf = rawBuf;
+          let outMime = mediaMime || 'image/jpeg';
+          try {
+            // WhatsApp imageMessage wajib JPEG/PNG (khususnya .webp tidak tampil di HP jika dikirim sebagai image/webp)
+            imgBuf = await sharp(rawBuf)
+              .rotate()
+              .resize({ width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true })
+              .flatten({ background: '#ffffff' })
+              .jpeg({ quality: 85 })
+              .toBuffer();
+            outMime = 'image/jpeg';
+          } catch (convErr) {
+            logger.warn({ err: String(convErr) }, 'Sharp image normalize failed, using raw buffer');
+          }
+          msgPayload = { image: imgBuf, caption: String(body || ''), mimetype: outMime };
         } else if (msgType === 'video') {
-          msgPayload = { video: buf, caption: String(body || ''), mimetype: mediaMime || 'video/mp4' };
+          msgPayload = { video: rawBuf, caption: String(body || ''), mimetype: mediaMime || 'video/mp4' };
         } else if (msgType === 'audio') {
-          msgPayload = { audio: buf, mimetype: mediaMime || 'audio/ogg', ptt: false };
+          msgPayload = { audio: rawBuf, mimetype: mediaMime || 'audio/ogg', ptt: false };
         } else {
-          msgPayload = { document: buf, fileName: String(mediaName || 'dokumen.pdf'), mimetype: mediaMime || 'application/pdf', caption: String(body || '') };
+          msgPayload = { document: rawBuf, fileName: String(mediaName || 'dokumen.pdf'), mimetype: mediaMime || 'application/pdf', caption: String(body || '') };
         }
       } else {
         msgPayload = { text: String(body || '') };
@@ -696,6 +711,7 @@ app.post('/send', verifyHmacReq, async (req, res) => {
       data: { wa_message_id: String(sent?.key?.id || '') },
     });
   } catch (err) {
+    logger.error({ err: String(err) }, '/send failed');
     return res.status(500).json({ ok: false, error: String(err.message || err) });
   }
 });

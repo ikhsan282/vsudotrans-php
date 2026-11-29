@@ -711,6 +711,23 @@ require __DIR__ . '/../../includes/header.php';
       sendCurrentMessage();
     }
   });
+  elMsgInput.addEventListener('paste', function (e) {
+    var items = (e.clipboardData && e.clipboardData.items) ? e.clipboardData.items : [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file' && items[i].type && items[i].type.startsWith('image/')) {
+        var f = items[i].getAsFile();
+        if (f && typeof DataTransfer !== 'undefined') {
+          var dt = new DataTransfer();
+          dt.items.add(f);
+          elFileInput.files = dt.files;
+          elFileName.textContent = f.name || 'screenshot.png';
+          elFileChip.classList.remove('d-none');
+          e.preventDefault();
+          break;
+        }
+      }
+    }
+  });
 
   // Quick Reply popover (/shortcut)
   function showQuickPop(filterStr) {

@@ -1153,7 +1153,7 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
         $gwPayload['media_name']   = $mediaName ?: ('file.' . (wa_omni_allowed_mime((string) $mediaMime) ?? 'bin'));
     }
 
-    $gwRes = wa_omni_gateway_request('POST', '/send', $gwPayload, 15);
+    $gwRes = wa_omni_gateway_request('POST', '/send', $gwPayload, $mediaBinB64 !== null ? 45 : 15);
     if (!$gwRes['ok']) {
         $err = substr((string) ($gwRes['error'] ?: 'Gagal mengirim via gateway'), 0, 500);
         $upErr = $db->prepare("UPDATE wa_messages SET ack_status = 'failed', error_msg = ? WHERE id = ?");
