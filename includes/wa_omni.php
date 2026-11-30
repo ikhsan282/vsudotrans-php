@@ -2182,19 +2182,7 @@ function wa_omni_preset_tags(): array
     return ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up'];
 }
 
-/** Default template pengingat H-1 keberangkatan. */
-function wa_omni_default_reminder_template(): string
-{
-    return "*Pengingat Perjalanan Besok ({tanggal})*\n"
-        . "Halo Kak *{nama}*, kami mengingatkan jadwal {jenis} Anda:\n"
-        . "No. Booking: *{nomor}*\n"
-        . "Rute: {asal} -> {tujuan}\n"
-        . "Jam Jemput: *{jam} WIB*\n"
-        . "Armada: {armada} | Sopir: {sopir}\n"
-        . "Cek E-Tiket: {tiket_url}";
-}
-
-/** Ambil pengaturan otomasi & alert WA Omnichannel per perusahaan. */
+/** Ambil pengaturan alert putus koneksi WA Omnichannel per perusahaan. */
 function wa_omni_settings_get(int $companyId): array
 {
     wa_omni_ensure_schema();
@@ -2208,13 +2196,10 @@ function wa_omni_settings_get(int $companyId): array
         'company_id'               => $companyId,
         'owner_alert_phone'        => (string) ($row['owner_alert_phone'] ?? ''),
         'alert_disconnect_enabled' => (int) ($row['alert_disconnect_enabled'] ?? 0),
-        'reminder_h1_enabled'      => (int) ($row['reminder_h1_enabled'] ?? 0),
-        'reminder_h1_template'     => trim((string) ($row['reminder_h1_template'] ?? '')) ?: wa_omni_default_reminder_template(),
-        'reminder_session_key'     => (string) ($row['reminder_session_key'] ?? ''),
     ];
 }
 
-/** Simpan pengaturan otomasi & alert WA Omnichannel per perusahaan. */
+/** Simpan pengaturan alert putus koneksi WA Omnichannel per perusahaan. */
 function wa_omni_settings_save(int $companyId, array $in, ?string $user = null): void
 {
     wa_omni_ensure_schema();
@@ -2223,23 +2208,18 @@ function wa_omni_settings_save(int $companyId, array $in, ?string $user = null):
         $norm  = normalize_phone_62($phone);
         $phone = $norm ?: preg_replace('/\D+/', '', $phone);
     }
-    $alertEn   = !empty($in['alert_disconnect_enabled']) ? 1 : 0;
-    $remEn     = !empty($in['reminder_h1_enabled']) ? 1 : 0;
-    $remTpl    = trim((string) ($in['reminder_h1_template'] ?? ''));
-    $remSess   = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string) ($in['reminder_session_key'] ?? '')));
+    $alertEn = !empty($in['alert_disconnect_enabled']) ? 1 : 0;
 
-    $st = db()->prepare('INSERT INTO wa_omni_settings
+    $st = db()->prepare("INSERT INTO wa_omni_settings
         (company_id, owner_alert_phone, alert_disconnect_enabled, reminder_h1_enabled, reminder_h1_template, reminder_session_key, modified_user, modified_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+        VALUES (?, ?, ?, 0, NULL, '', ?, NOW())
         ON DUPLICATE KEY UPDATE
             owner_alert_phone = VALUES(owner_alert_phone),
             alert_disconnect_enabled = VALUES(alert_disconnect_enabled),
-            reminder_h1_enabled = VALUES(reminder_h1_enabled),
-            reminder_h1_template = VALUES(reminder_h1_template),
-            reminder_session_key = VALUES(reminder_session_key),
+            reminder_h1_enabled = 0,
             modified_user = VALUES(modified_user),
-            modified_date = NOW()');
-    $st->bind_param('isiisss', $companyId, $phone, $alertEn, $remEn, $remTpl, $remSess, $user);
+            modified_date = NOW()");
+    $st->bind_param('isis', $companyId, $phone, $alertEn, $user);
     $st->execute();
     $st->close();
 }

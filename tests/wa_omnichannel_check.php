@@ -35,6 +35,7 @@ function wa_ok(bool $cond, string $msg): void
 
 $CID = 992;
 $cleanup = static function () use ($c, $CID): void {
+    $c->query("DELETE FROM wa_omni_settings WHERE company_id = {$CID}");
     $c->query("DELETE FROM wa_media_blobs WHERE company_id = {$CID}");
     $c->query("DELETE FROM wa_quick_replies WHERE company_id = {$CID}");
     $c->query("DELETE FROM wa_messages WHERE company_id = {$CID}");
@@ -279,17 +280,14 @@ try {
     wa_ok(count($parts) === 2 && hash_equals(hash_hmac('sha256', $parts[0], wa_omni_secret()), $parts[1]),
         'wa_omni_ws_token menghasilkan token HMAC-SHA256 valid');
 
-    echo "=== 6. Paket 4 Automation, Tags & PDF E-Tiket Check ===\n";
+    echo "=== 6. Paket 4 Alert Koneksi, Tags & PDF E-Tiket Check ===\n";
     wa_omni_settings_save($CID, [
         'owner_alert_phone'        => '081234567890',
         'alert_disconnect_enabled' => 1,
-        'reminder_h1_enabled'      => 1,
-        'reminder_session_key'     => 'test992_pusat',
     ], 'wa-test');
     $cfgLoaded = wa_omni_settings_get($CID);
     wa_ok($cfgLoaded['owner_alert_phone'] === '6281234567890'
-        && (int) $cfgLoaded['alert_disconnect_enabled'] === 1
-        && (int) $cfgLoaded['reminder_h1_enabled'] === 1,
+        && (int) $cfgLoaded['alert_disconnect_enabled'] === 1,
         'wa_omni_settings menyimpan & menormalisasi nomor alert Owner 628...');
 
     $c->query("UPDATE wa_conversations SET tags = 'Hot Lead,VIP' WHERE id = " . (int) $convRow['id']);
