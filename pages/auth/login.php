@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 
-// Sudah login: langsung ke dashboard.
+// Sudah login (atau punya cookie Ingat saya yang valid): langsung ke dashboard.
+if (empty($_SESSION['user_id'])) {
+    remember_try_auto_login();
+}
 if (!empty($_SESSION['user_id'])) {
     redirect('pages/dashboard/index.php');
 }
@@ -11,11 +14,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $username = trim($_POST['username'] ?? '');
     $password = (string) ($_POST['password'] ?? '');
+    $remember = !empty($_POST['remember']);
 
     if ($username === '' || $password === '') {
         $error = 'Username dan password wajib diisi.';
     } else {
-        $error = login_user($username, $password);
+        $error = login_user($username, $password, $remember);
         if ($error === null) {
             $_SESSION['vst_login_reveal'] = 1;
             redirect('pages/dashboard/index.php');
@@ -316,6 +320,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             </svg>
                         </button>
                     </div>
+                </div>
+
+                <div class="lgx-remember-row">
+                    <label class="lgx-check" for="remember">
+                        <input type="checkbox" id="remember" name="remember" value="1"<?= !empty($_POST['remember']) ? ' checked' : '' ?>>
+                        <span>Ingat saya selama 30 hari</span>
+                    </label>
                 </div>
 
                 <button id="loginBtn" type="submit" class="lgx-submit">

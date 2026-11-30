@@ -39,6 +39,9 @@ function profile_change_password(mysqli $db, int $user_id, string $lama, string 
     $st->bind_param('si', $new_hash, $user_id);
     $ok = $st->execute();
     $st->close();
+    if ($ok && function_exists('remember_revoke_all_for_user')) {
+        remember_revoke_all_for_user($user_id);
+    }
     return $ok;
 }
 

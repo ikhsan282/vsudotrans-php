@@ -55,7 +55,9 @@ defined('DB_PASS') || define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB
 defined('DB_NAME') || define('DB_NAME', getenv('DB_NAME') ?: (getenv('VSUDO_DB_NAME') ?: 'vsudotrans'));
 
 // --- Session & keamanan ---------------------------------------------
-defined('SESSION_LIFETIME') || define('SESSION_LIFETIME', 28800); // 8 jam
+defined('SESSION_LIFETIME')     || define('SESSION_LIFETIME', 28800); // 8 jam
+defined('REMEMBER_COOKIE_NAME') || define('REMEMBER_COOKIE_NAME', 'vst_remember');
+defined('REMEMBER_LIFETIME')    || define('REMEMBER_LIFETIME', 2592000); // 30 hari
 defined('PER_PAGE')         || define('PER_PAGE', 20);
 defined('LOGIN_MAX_ATTEMPTS')    || define('LOGIN_MAX_ATTEMPTS', 5);
 defined('LOGIN_MAX_IP_ATTEMPTS') || define('LOGIN_MAX_IP_ATTEMPTS', 20);

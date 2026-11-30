@@ -66,7 +66,8 @@ try {
 
     // profil read-only: nama role dari roles.name + perusahaan
     $me = profile_fetch($db, $uid);
-    ok($me !== null && $me['role_name'] === 'Staff', "role_name memakai roles.name ('{$me['role_name']}')");
+    $expectedRole = (string) $db->query('SELECT name FROM roles WHERE id = 4')->fetch_column();
+    ok($me !== null && $expectedRole !== '' && $me['role_name'] === $expectedRole, "role_name memakai roles.name ('" . ($me['role_name'] ?? '') . "')");
     ok(($me['company_name'] ?? '') !== '', 'company_name terisi');
     ok(!array_key_exists('password', $me), 'profile_fetch tidak mengembalikan hash password');
 } finally {

@@ -164,6 +164,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $st->execute();
                 $st->close();
+                if ($password !== '' || $act === 0) {
+                    remember_revoke_all_for_user($id);
+                }
                 audit('user.update', "Pengguna #{$id} {$uname}");
                 flash('success', 'Pengguna berhasil diperbarui.');
             } else {

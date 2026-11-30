@@ -767,6 +767,32 @@ html[data-bs-theme="dark"] .lgx-field:focus-within .lgx-ic {
   opacity: 1;
 }
 
+.lgx-remember-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -0.2rem 0 0.9rem;
+}
+
+.lgx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--lgx-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.lgx-check input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--lgx-accent);
+  cursor: pointer;
+  margin: 0;
+}
+
 .lgx-submit {
   width: 100%;
   margin-top: 0.35rem;
