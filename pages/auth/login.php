@@ -273,7 +273,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <circle cx="12" cy="12" r="9" />
                     <path d="M12 11v5M12 7.6v.2" />
                 </svg>
-                <span>Gunakan username dan kata sandi akun perusahaan Anda untuk masuk ke dashboard manajemen Travel, Bus &amp; Rental.</span>
+                <span>Gunakan username dan kata sandi akun perusahaan Anda untuk masuk ke dashboard manajemen Travel, Bus, Rental &amp; Paket Wisata.</span>
             </div>
 
             <?php if ($error): ?>
@@ -293,7 +293,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <circle cx="12" cy="8" r="3.6" />
                             <path d="M5 20.5v-1.2a7 7 0 0 1 14 0v1.2" />
                         </svg>
-                        <input type="text" id="username" name="username" placeholder="Masukkan username Anda"
+                        <input type="text" id="username" name="username" placeholder="nama@perusahaan.com atau username"
                                required autofocus value="<?= e($_POST['username'] ?? '') ?>">
                     </div>
                 </div>

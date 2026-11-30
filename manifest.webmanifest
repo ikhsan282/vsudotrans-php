@@ -1,7 +1,7 @@
 {
   "name": "VSudoTrans — Transport & Fleet ERP",
   "short_name": "VSudoTrans",
-  "description": "Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, Rental Mobil, dan Omnichannel WhatsApp.",
+  "description": "Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, Rental Mobil, Paket Wisata, dan Omnichannel WhatsApp.",
   "lang": "id",
   "start_url": "./pages/dashboard/index.php",
   "scope": "./",

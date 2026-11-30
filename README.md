@@ -1,7 +1,7 @@
 # VSudoTrans
 
 Platform manajemen transportasi: **satu aplikasi untuk banyak Agen Travel & PO Bus** (multi-tenant).
-Mencakup travel door-to-door, sewa kendaraan (rental), transportasi & komisi, kalender operasional & penugasan driver, keuangan & QRIS dinamis, WhatsApp Bot API, hingga manajemen SDM.
+Mencakup travel door-to-door, sewa kendaraan (rental), paket wisata (Private & Open Trip), transportasi & komisi, kalender operasional & penugasan driver, WhatsApp Omnichannel multi-perangkat, keuangan & QRIS dinamis, WhatsApp Bot API, hingga manajemen SDM Internal & Mitra.
 PHP Native + MySQLi + Bootstrap 5. Konversi dari VSudoTrans.API (ASP.NET Core).
 
 - PHP 8.x Native, tanpa framework
@@ -18,12 +18,13 @@ PHP Native + MySQLi + Bootstrap 5. Konversi dari VSudoTrans.API (ASP.NET Core).
 mysql -u root -p < database/schema.sql
 ```
 
-> Schema lengkap di 1 file: **52 tabel**, **5 role** (`Super Admin`, `Admin Perusahaan`, `HRD`, `Staff`, `Viewer`), dan **5 user default** dengan password `P@ssw0rd`.
+> Schema dasar di `database/schema.sql` (**60 tabel**; modul Paket Wisata & WhatsApp Omnichannel turut memastikan skema tabel/kolom tambahannya secara otomatis saat diakses). Mendukung **4 role RBAC** (`Super Admin`, `Admin Perusahaan`, `CS / Admin Booking`, `Koordinator Operasional / Dispatch`) dan username hingga **100 karakter** termasuk format email (`nama@perusahaan.com`).
 >
 > **Hak akses berbasis RBAC (`role_permissions`)**:
-> - `Super Admin` & `Admin Perusahaan`: akses penuh modul operasional, keuangan, SDM, master data, pengguna & audit (`roles.manage` khusus `Super Admin`).
-> - `HRD`: akses kelola SDM, organisasi/cabang, serta akses lihat (`*.view`) ke travel, rental & kendaraan — tanpa akses ke `invoices.view`, `finance.view`, `reports.view`, maupun `dispatch.view`.
-> - `Staff` & `Viewer`: akses lihat (`*.view`) modul operasional (travel, rental, kalender operasional, kendaraan, karyawan, invoice, referensi, grup/perusahaan/cabang, laporan operasional/booking/driver); tidak memiliki akses ke Buku Kas/Metode Pembayaran (`finance.view`), Pengguna (`users.view`), maupun Audit (`audit.view`).
+> - `Super Admin` *(Level 1)*: akses penuh lintas perusahaan (`groups.manage`, `roles.manage`, `Backup & Restore`).
+> - `Admin Perusahaan` *(Level 2)*: akses penuh operasional, keuangan, SDM, armada, WhatsApp Omnichannel, dan laporan dalam perusahaannya.
+> - `CS / Admin Booking` *(Level 3)*: WhatsApp Omnichannel (`wa.view`, `wa.reply`), input & kelola pemesanan Travel/Rental/Wisata, AI booking (`booking.ai_input`), lihat kalender & armada, serta kelola invoice/tagihan.
+> - `Koordinator Operasional / Dispatch` *(Level 3)*: kelola Kalender Operasional (`dispatch.view`, `dispatch.manage` — termasuk *Quick Assign* & ubah status perjalanan), Surat Jalan, Armada (`vehicles.*`), serta Karyawan/Mitra (`employees.*`), plus akses lihat booking & laporan operasional — tanpa akses Kas/Keuangan maupun ubah harga tagihan.
 >
 > **Penting:** file ini sudah memuat `CREATE DATABASE IF NOT EXISTS \`vsudotrans\`` dan `USE \`vsudotrans\``. Jadi:
 > - Tidak perlu membuat database dulu; cukup import.
@@ -51,11 +52,19 @@ DB_NAME="vsudotrans"
 BLOB_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=vsudotransstorage;AccountKey=YOUR_KEY;EndpointSuffix=core.windows.net"
 BLOB_STORAGE_CONTAINER="vsudotrans"
 
-# Opsional: endpoint & API key AI (OpenAI-compatible)
+# AI Assistant & Isi Cepat (OpenAI-compatible + cadangan DeepSeek)
 VSUDO_AI_BASE_URL="http://localhost:20128/v1"
 VSUDO_AI_API_KEY=""
 VSUDO_AI_MODEL="ikhsan-reason"
 VSUDO_AI_CHAT_MODEL=""
+# VSUDO_AI_FALLBACK_BASE_URL="https://api.deepseek.com/v1"
+# VSUDO_AI_FALLBACK_API_KEY=""
+
+# Opsional: WhatsApp Omnichannel Gateway (Node/Baileys di port 3005)
+# WA_GATEWAY_URL="http://127.0.0.1:3005"
+# WA_GATEWAY_WS_URL="wss://domainanda.com/wa-ws"
+# WA_GATEWAY_SECRET="random_hex_64_karakter"
+# WA_WEBHOOK_URL="http://127.0.0.1/api/wa/webhook.php"
 ```
 
 Jika tidak memakai `.env`, nilai fallback juga dapat diatur lewat konstanta di [config/config.php](config/config.php) (`APP_URL` terdeteksi otomatis dari host HTTP).
@@ -68,17 +77,10 @@ php -S 127.0.0.1:8080 -t /path/ke/parent-folder   # docroot = folder induk proye
 
 Buka `http://localhost:8080/vsudotrans-php/pages/auth/login.php`.
 
-### 4. Login Default
+### 4. Akun Login Awal & Production
 
-| Username | Role |
-|---|---|
-| `superadmin` | Super Admin (lintas perusahaan) |
-| `admin` | Admin Perusahaan |
-| `hrd` | HRD |
-| `staff` | Staff (view operasional) |
-| `viewer` | Viewer (hanya lihat) |
-
-Password semua user: `P@ssw0rd`. **Wajib diganti sebelum production.**
+- **Fresh install (`database/schema.sql`)**: menyediakan akun awal `superadmin`, `admin`, dan `staff` (password `P@ssw0rd`).
+- **Setup operasional tiap PT**: mendukung username berformat email (`nama@domainperusahaan.com`, maks 100 karakter) dengan password acak unik per pengguna serta peran khusus (mis. `Admin Perusahaan`, `CS / Admin Booking`, `Koordinator Operasional / Dispatch`). **Wajib ganti password default sebelum production.**
 
 ### 5. cPanel / Hosting (Apache & LiteSpeed)
 
@@ -97,21 +99,23 @@ Password semua user: `P@ssw0rd`. **Wajib diganti sebelum production.**
 |-------|-------|-------------|---------|
 | Auth, RBAC, tenant scoping | ✅ | ✅ | CSRF + rate limit login |
 | **Dashboard** | ✅ | ✅ | Query grafik & ringkasan hari/minggu ini dalam 1x `UNION ALL`, bar 5 status operasional, driver aktif + link booking, piutang jatuh tempo (`issued` + `partial`), tabel pemesanan aktif/terjadwal + kolom Sopir, peringatan dokumen STNK/KIR/Pajak/SIM H-30, ringkasan master aktif, & proteksi RBAC per seksi |
-| Perusahaan, Grup, Cabang | ✅ | ✅ | Pengaturan WhatsApp per perusahaan (`pages/companies/detail.php?tab=hermes`), logo & stempel Azure SAS |
-| Karyawan | ✅ | ✅ | Berkas KTP/SIM & monitoring jatuh tempo SIM |
-| Pengguna, Role & Hak Akses | ✅ | ✅ | Batas level role (`H1`/`H2`/`M1`) |
+| Perusahaan, Grup, Cabang | ✅ | ✅ | Pengaturan WhatsApp per perusahaan (`pages/companies/detail.php?tab=hermes`), multi-cabang operasional, logo & stempel Azure SAS |
+| **Karyawan** | ✅ | ✅ | Tipe kepegawaian **Internal vs Mitra** + filter & badge, berkas KTP/SIM & monitoring jatuh tempo SIM |
+| **Pengguna, Role & Hak Akses** | ✅ | ✅ | Username mendukung format email (`VARCHAR(100)`), 4 role RBAC (`Koordinator Operasional / Dispatch`), batas level role (`H1`/`H2`/`M1`) |
 | Audit Trail | ✅ | ✅ | Read-only |
 | Referensi umum (bank, wilayah, satuan) | ✅ | ✅ | Wilayah berjenjang (`cities.short_name` singkatan kota 3–4 huruf) + remote Tom Select (`opts_*`) |
-| Kendaraan (`brands`, `categories`, `models`, unit) | ✅ | ✅ | Master merek/kategori/model dipisah ke halaman terdedikasi; foto, STNK, KIR terintegrasi Azure Blob |
-| Master HR (grade, jabatan, posisi, struktur) | ✅ | ✅ | |
-| **Travel** (rute & pemesanan tiket) | ✅ | ✅ | Rute bertarif bertingkat (Daftar Harga terurut tarif termurah) + radius kecamatan; pemesanan tiket + resi + badge penumpang tambahan (`+N`) + kolom **Sopir** (no. WA di atas, nama diperkecil) |
+| Kendaraan (`brands`, `models`, unit) | ✅ | ✅ | Master merek & model dipisah ke halaman terdedikasi; kategori tetap `VEHICLE_CATEGORIES`, kepemilikan `Internal`/`Eksternal`, kapasitas penumpang, foto, STNK, KIR (Azure Blob) |
+| Master HR (jabatan, posisi, struktur) | ✅ | ✅ | |
+| **Travel** (rute & pemesanan tiket) | ✅ | ✅ | Rute bertarif bertingkat (Daftar Harga terurut tarif termurah) + radius kecamatan; pemesanan tiket + resi + badge penumpang tambahan (`+N`) + kolom **Sopir** |
 | **Rental** (sewa kendaraan) | ✅ | ✅ | Booking rental multi-hari + badge penumpang tambahan (`+N`) + komisi kru/sopir + kolom **Sopir** + inline payment & QRIS dinamis |
-| **Transportasi** (penumpang & peraturan komisi) | ✅ | ✅ | Master bersama Penumpang & Peraturan Komisi untuk Travel & Rental |
-| **Booking service** (5 status operasional) | ✅ | ✅ | Alur 5 status: `draft` → `scheduled` → `on_trip` → `done` / `cancelled` (status `confirmed` dihapus; pembayaran tidak mengunci status operasional); reschedule, assign driver, cancel otomatis sinkron ke invoice |
-| Tiket publik `tiket.php?no=...` | ✅ | ✅ | Tanpa login, logo & stempel dari Azure SAS; blok `Detail Pemesanan` seragam Travel & Rental (`Resi`, `Jam Berangkat`, `Layanan`, `Kendaraan`, `Total Harga`) + Syarat & Ketentuan Travel |
-| Metode Pembayaran & **Saluran QRIS/Gopay** | ✅ | ✅ | Master `payment_methods` + konfigurasi gateway QRIS/Midtrans dinamis (`payment_channels`) |
+| **Paket Wisata** (`pages/tour/*`) | ✅ | ✅ | Katalog paket, kalkulator HPP vs Jual + tier harga manual/simulasi, varian kapal (Traditional/Dishub/SpeedBoat), kelipatan unit/grup, Jadwal Open Trip, halaman ERP terpadu `detail.php`, Voucher Wisata PDF A4, & Laporan Profit Wisata |
+| **WhatsApp Omnichannel** (`pages/wa/*`, `wa-gateway/`) | ✅ | ✅ | Multi-perangkat Baileys + WebSocket, Inbox CS real-time, sinkronisasi riwayat chat (`history_batch`) + paginasi kronologis, hapus pesan lokal / tarik pesan (*revoke*), panel CRM Travel/Rental/Wisata, & Laporan SLA CS |
+| **Transportasi** (penumpang, kategori, rute & komisi) | ✅ | ✅ | Master bersama Penumpang, Kategori Layanan, Rute & Tarif, serta Peraturan Komisi untuk Travel & Rental |
+| **Booking service** (5 status operasional) | ✅ | ✅ | Alur 5 status: `draft` → `scheduled` → `on_trip` → `done` / `cancelled`; reschedule, assign driver, cancel otomatis sinkron ke invoice |
+| Tiket publik `tiket.php?no=...` | ✅ | ✅ | Tanpa login, logo & stempel dari Azure SAS; blok `Detail Pemesanan` seragam + Syarat & Ketentuan Travel |
+| Metode Pembayaran & **Saluran QRIS/GoPay** | ✅ | ✅ | Master `payment_methods` kustom per perusahaan (tanpa memaksa baris global kembali bila sudah dikustomisasi) + gateway QRIS/Midtrans/GoPay Merchant (`payment_channels`) |
 | **Invoice & Pembayaran** | ✅ | ✅ | Otomatis saat booking; status `issued` / `partial` / `paid` / `cancelled`; tolak overpay; cetak + **unduh PDF** |
-| **Kalender Operasional & Driver** | ✅ | ✅ | Kalender operasional (`pages/dispatch/calendar.php` Bulan/Minggu/Hari/Daftar: ringkasan 2 baris dengan singkatan kota, kategori · merk · plat armada, tanggal/jam Travel & Rental, klik Daftar buka modal detail), papan/penugasan aktif, detail & cetak surat jalan (`manifest.php`) dari Detail Booking |
+| **Kalender Operasional & Driver** | ✅ | ✅ | Kalender (`pages/dispatch/calendar.php` Bulan/Minggu/Hari/Daftar): tampilkan **merk + model** armada & pencarian merk/model, event Travel/Rental/Wisata, *Quick Assign* & ubah status cepat (terbuka bagi `dispatch.manage`), *drag-reschedule*, & cetak Surat Jalan (`manifest.php`) |
 | **WhatsApp Bot API** (`api/bot/*`) | ✅ | ✅ | Endpoint internal bot untuk booking, rute, metode pembayaran, QRIS dinamis, & ringkasan staf |
 | **Laporan** (Booking, Keuangan, Operasional, Driver) | ✅ | ✅ | Rekap lintas dimensi + export CSV, XLSX, PDF, & Cetak |
 | **Buku Kas** | ✅ | ✅ | Buku besar uang masuk/keluar (tanpa konsep akun kas/bank) + rekap harian di Laporan Keuangan; export CSV, XLSX, PDF, cetak |
@@ -128,15 +132,17 @@ Menu sidebar (`includes/sidebar.php`) dikelompokkan dalam 7 kategori dan difilte
 | Kategori | Menu | Fitur |
 |----------|------|-------|
 | **1. UTAMA** | **Dashboard** | **Operasional:** booking hari ini & minggu ini (1x query gabungan grafik + KPI), ringkasan **5 status operasional** (`Draft`, `Terjadwal`, `Sedang Jalan`, `Selesai`, `Dibatalkan`), **Driver Sedang Bertugas** (no. WA/kode + link detail booking + status + shortcut ke Kalender), **Piutang Jatuh Tempo** (`issued` & `partial`, link detail invoice, total/jumlah dihitung dari seluruh piutang bukan hanya 8 baris teratas), **Pemesanan Aktif & Terjadwal** lengkap dengan kolom **Sopir**, **Peringatan Dokumen & Legalitas H-30** (STNK, KIR, Pajak, SIM). **Grafik & Statistik:** booking & pendapatan 6 bulan terakhir (disembunyikan bagi role tanpa izin keuangan/laporan) serta ringkasan **Karyawan Aktif**, **Armada Aktif**, **Cabang**, dan **Perusahaan** |
-| **2. OPERASIONAL & ARMADA** | **Travel** ▾ | **Pemesanan Tiket Perjalanan**: CRUD booking, resi acak, invoice otomatis, 5 status operasional, penumpang utama & badge tambahan ringkas (`+N`), kolom **Sopir** (no. WA di atas + nama di bawah), nominal ringkas tanpa prefix `Rp`, ekspor PDF/XLSX · **Rute**: rute + Daftar Harga terurut tarif termurah + radius kecamatan |
-| | **Rental** ▾ | **Pemesanan Sewa Kendaraan**: periode `start_date`–`end_date`, lama trip, BBM, premi/komisi kru, badge penumpang tambahan ringkas (`+N`), kolom **Sopir** (WA di atas + nama di bawah), nominal ringkas tanpa `Rp`, invoice otomatis & pembayaran QRIS dinamis |
-| | **Transportasi** ▾ | **Penumpang** (master pelanggan/penumpang bersama Travel & Rental) · **Peraturan Komisi** (aturan biaya/komisi kru & sopir) |
-| | **Kalender Operasional** | Agenda bulanan/mingguan/harian/daftar armada & driver (`pages/dispatch/calendar.php`) dengan tampilan 2 baris (rute singkat, kategori · merk · plat, sopir, tanggal/periode + jam, klik Daftar buka modal detail), papan/penugasan driver aktif, dan cetak surat jalan (`manifest.php`) dari halaman detail booking |
-| | **Kendaraan** ▾ | **Daftar Kendaraan**, **Merek Kendaraan**, **Kategori Kendaraan**, **Model Unit**; lengkap foto unit, STNK, KIR (Azure Blob) |
-| **3. KEUANGAN & AKUNTANSI** | **Keuangan** ▾ | **Buku Kas** · **Pemasukan** (CRUD pemasukan & `Auto Booking`) · **Pengeluaran** (preset kategori & kustom, tersinkron ke Buku Kas & Laporan) · **Metode Pembayaran**. *(Konfigurasi Payment Gateway/QRIS di `pages/companies/detail.php?tab=payment`; Pembayaran, Detail/Ketentuan Invoice & Cetak/PDF Invoice terintegrasi satu pintu di masing-masing pemesanan Travel & Rental)* |
-| **4. SDM** | **Karyawan** | CRUD karyawan + detail, rekening bank, foto profil, KTP & SIM (Azure Blob) |
+| **2. OPERASIONAL & ARMADA** | **Kalender Operasional** | Agenda bulanan/mingguan/harian/daftar Travel, Rental & Wisata (`pages/dispatch/calendar.php`) lengkap dengan **merk + model** armada, pencarian merk/model, *Quick Assign* unit/sopir, ubah status cepat, *drag-reschedule*, serta cetak Surat Jalan (`manifest.php`) |
+| | **WhatsApp Omnichannel** ▾ | **Inbox WhatsApp** (real-time WebSocket/Polling, riwayat chat penuh, hapus/tarik pesan, panel CRM terintegrasi) · **Perangkat & Akses WA** (QR/Pairing & kuota agen CS) · **Laporan SLA CS** |
+| | **Travel** ▾ | **Pemesanan Tiket Perjalanan**: CRUD booking, resi acak, invoice otomatis, 5 status operasional, penumpang utama & badge tambahan ringkas (`+N`), kolom **Sopir**, ekspor PDF/XLSX |
+| | **Rental** ▾ | **Pemesanan Sewa Kendaraan**: periode `start_date`–`end_date`, lama trip, BBM, premi/komisi kru, badge tambahan (`+N`), kolom **Sopir**, invoice otomatis & QRIS dinamis |
+| | **Paket Wisata** ▾ | **Pemesanan Wisata** (Private & Open Trip terpadu + Voucher PDF) · **Katalog Paket Wisata** (kalkulator HPP vs Jual, tier harga, varian kapal) · **Jadwal Open Trip** |
+| | **Transportasi** ▾ | **Penumpang** (master pelanggan bersama) · **Kategori Layanan** · **Rute & Tarif** (Daftar Harga + radius kecamatan) · **Peraturan Komisi** |
+| | **Kendaraan** ▾ | **Daftar Kendaraan** (kepemilikan `Internal`/`Eksternal`, kapasitas seat, merk & model, STNK/KIR Azure Blob) · **Merek Kendaraan** · **Model Unit** |
+| **3. KEUANGAN & AKUNTANSI** | **Keuangan** ▾ | **Buku Kas** · **Pemasukan** (CRUD pemasukan & `Auto Booking`) · **Pengeluaran** (preset kategori & kustom, tersinkron ke Buku Kas & Laporan) · **Kategori Kas** · **Metode Pembayaran** (kustom per perusahaan, mis. `CASH` + `QRIS-AUTO`). *(Gateway QRIS/GoPay di `pages/companies/detail.php?tab=payment`; Invoice & Pembayaran terintegrasi di tiap pemesanan)* |
+| **4. SDM** | **Karyawan** | CRUD karyawan + tipe **Internal / Mitra** (filter, badge & ekspor), rekening bank, foto profil, KTP & SIM (Azure Blob) |
 | | **Master HR** ▾ | Jabatan, Posisi, Struktur Organisasi + Import CSV |
-| **5. LAPORAN** | **Laporan** ▾ | **Laporan Booking** · **Laporan Keuangan** · **Laporan Operasional** · **Laporan Driver** (semua export CSV, XLSX, PDF, dan Cetak) |
+| **5. LAPORAN** | **Laporan** ▾ | **Laporan Booking** · **Laporan Keuangan** · **Laporan Operasional** · **Laporan Driver** · **Laporan Profit Wisata** (semua export CSV, XLSX, PDF, dan Cetak) |
 | **6. MASTER DATA & ORGANISASI** | **Organisasi** ▾ | **Grup Perusahaan** · **Perusahaan** (termasuk pengaturan WA & logo/stempel Azure Blob) · **Cabang** |
 | | **Referensi Umum** ▾ | **Bank**, **Wilayah** (`Negara` → `Provinsi` → `Kota/Kab.` + `short_name` 3–4 huruf → `Kecamatan` → `Desa`), **Satuan** — Streaming Grid Export & Import CSV |
 | **7. ADMINISTRASI SISTEM** | **Pengguna & Akses** ▾ | **Pengguna** · **Role & Hak Akses** · **Audit Trail** |
@@ -148,13 +154,18 @@ Menu sidebar (`includes/sidebar.php`) dikelompokkan dalam 7 kategori dan difilte
 
 ## Pengujian
 
-Self-check tanpa framework (butuh DB lokal sesuai `config/config.php`). Tersedia **41 file `tests/*_check.php`** dan **1 skrip browser E2E CDP** (`tests/browser_ui_e2e.mjs`):
+Self-check tanpa framework (butuh DB lokal sesuai `config/config.php`). Tersedia **45 file `tests/*_check.php`** dan **1 skrip browser E2E CDP** (`tests/browser_ui_e2e.mjs`):
 
 ```bash
 php tests/ai_assistant_check.php      # AI Assistant: guardrails anti-jailbreak, SSE, lookup, page-aware, WA & RBAC
 php tests/dashboard_chart_check.php   # grafik 6 bulan dashboard, scoping tenant & format rupiah_singkat
 php tests/booking_check.php           # premi/komisi, transisi 5 status, reschedule, cancel
-php tests/calendar_check.php          # kalender operasional: RBAC, scope, filter, tampilan Bulan & Daftar
+php tests/calendar_check.php          # kalender operasional: RBAC, scope, merk+model, Quick Assign & Daftar
+php tests/tour_module_check.php       # modul paket wisata: tier, varian kapal, open trip, voucher PDF & SLA profit
+php tests/wa_omnichannel_check.php    # WhatsApp Omnichannel: multi-session, history sync, revoke/hapus & CRM
+php tests/company_scope_check.php     # isolasi data multi-perusahaan (MTM vs LIZ) across HTTP & API
+php tests/roles_rbac_check.php        # hierarki level role & pembatasan izin per peran
+php tests/bot_staff_group_check.php   # bot grup staf WA: parse form, geo landmark & auto-booking
 php tests/ticket_api_check.php        # WordPress Ticket Check API & multi-brand e-tiket
 php tests/payment_gateway_check.php   # QRIS dinamis, webhook/polling, saluran pembayaran
 php tests/tomselect_scale_check.php   # remote Tom Select, index DB, ekspor, Sopir & UI parity
@@ -190,28 +201,35 @@ PDF server-side memakai Dompdf 3.1.6 yang di-vendor ke `includes/vendor/dompdf` 
 vsudotrans-php/
 ├── api/
 │   ├── ai_assistant.php # endpoint AI Assistant internal ERP (SSE streaming, RBAC & lookup)
-│   └── bot/             # endpoint WhatsApp Bot API (bookings, qris, dispatch, routes, summary)
+│   ├── ticket.php       # API cek e-tiket publik / integrasi WordPress
+│   ├── bot/             # endpoint WhatsApp Bot API (bookings, qris, dispatch, routes, summary)
+│   └── wa/              # endpoint Omnichannel WA (webhook, poll, send, action, sessions, qr)
 ├── config/            # APP_URL + DB (dari .env) + session
-├── database/schema.sql# 52 tabel + seed role/user, satu file
+├── database/
+│   ├── schema.sql       # 60 tabel dasar + seed awal
+│   └── seeds/           # seeder operasional & import form WA (`seed_travel_from_wa_forms.php`)
 ├── includes/          # auth.php (RBAC, company scope), booking.php, booking_service.php,
-│                      # invoice_service.php, dispatch_service.php,
-│                      # payment_gateway.php, transport_helpers.php, backup.php, wa.php, ai.php,
-│                      # ai_assistant_widget.php, xlsx.php (XLSX native), pdf.php (Dompdf), header/sidebar/footer
+│                      # tour_service.php, wa_omni.php, invoice_service.php, dispatch_service.php,
+│                      # payment_gateway.php, finance_sync.php, transport_helpers.php, backup.php,
+│                      # ai.php, ai_assistant_widget.php, xlsx.php, pdf.php (Dompdf), header/sidebar/footer
 │   └── vendor/dompdf/ # Dompdf 3.1.6 (vendored, tanpa Composer)
 ├── pages/
 │   ├── auth/ dashboard/ profile/
 │   ├── companies/ groups/ branches/ employees/ users/ roles/ audit/
 │   ├── masters/       # referensi umum, engine: _engine.php + _import.php + subfolder per tabel
-│   ├── vehicles/      # daftar unit + subfolder brands, categories, models
+│   ├── vehicles/      # daftar unit + subfolder brands, models
 │   ├── hr/            # master HR (jabatan, posisi, struktur)
-│   ├── finance/       # cash, payment_methods
+│   ├── finance/       # cash, incomes, expenses, cash_categories, payment_methods
 │   ├── dispatch/      # kalender operasional, penugasan driver, surat jalan (manifest.php)
-│   ├── transport/     # passengers, regulations (master bersama Travel & Rental)
-│   ├── reports/       # 4 laporan: bookings, finance, operations, dispatch
-│   ├── settings/      # backup.php (Backup & Restore, khusus Super Admin)
+│   ├── transport/     # passengers, categories, regulations
 │   ├── travel/        # rutes, bookings
-│   └── rental/        # bookings
-├── tests/             # 41 file *_check.php + browser_ui_e2e.mjs (+ helper scripts)
+│   ├── rental/        # bookings
+│   ├── tour/          # packages, schedules, bookings, reports (Paket Wisata)
+│   ├── wa/            # inbox, sessions, sla (WhatsApp Omnichannel)
+│   ├── reports/       # 4 laporan: bookings, finance, operations, dispatch
+│   └── settings/      # backup.php (Backup & Restore, khusus Super Admin)
+├── wa-gateway/        # service Node.js Baileys multi-session + WebSocket (PM2 port 3005)
+├── tests/             # 45 file *_check.php + browser_ui_e2e.mjs (+ helper scripts)
 ├── index.php          # landing publik platform multi-agen
 └── tiket.php          # halaman tiket publik
 ```

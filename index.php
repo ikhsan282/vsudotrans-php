@@ -18,7 +18,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 }
 
-$title = APP_NAME . ' — Ekosistem Digital Travel, Bus & Rental Mobil';
+$title = APP_NAME . ' — Ekosistem Digital Travel, Bus, Rental & Wisata';
 
 // Operator aktif untuk showcase tenant + nomor kontak nyata (hindari nomor dummy 021-0000000)
 $activeCompanies = [];
@@ -103,12 +103,13 @@ $fleetCategories = [];
 try {
     $resFleet = db()->query(
         "SELECT COALESCE(NULLIF(v.vehicle_category, ''), 'Mini Bus') AS name,
-                GROUP_CONCAT(DISTINCT bv.name ORDER BY bv.name SEPARATOR ', ') AS brands,
+                GROUP_CONCAT(DISTINCT NULLIF(TRIM(CONCAT_WS(' ', NULLIF(bv.name, ''), NULLIF(mu.name, ''))), '') ORDER BY bv.name, mu.name SEPARATOR ', ') AS brands,
                 COUNT(DISTINCT v.id) AS unit_count,
                 MIN(NULLIF(v.seat, 0)) AS seat_min, MAX(v.seat) AS seat_max,
                 GROUP_CONCAT(DISTINCT c.code ORDER BY c.code SEPARATOR ', ') AS company_codes
            FROM vehicles v
            LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id
+           LEFT JOIN model_units mu ON mu.id = v.model_unit_id
            JOIN companies c ON c.id = v.company_id AND c.is_active = 1
           WHERE v.is_active = 1
           GROUP BY COALESCE(NULLIF(v.vehicle_category, ''), 'Mini Bus')
@@ -128,13 +129,13 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?></title>
-    <meta name="description" content="<?= e(APP_NAME) ?>: Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, dan Rental Mobil. Cek E-Tiket publik, pemesanan travel door-to-door, sewa armada, kalender sopir, komisi kru, invoice &amp; QRIS dinamis.">
+    <meta name="description" content="<?= e(APP_NAME) ?>: Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, Rental Mobil, Paket Wisata, dan WhatsApp Omnichannel. Cek E-Tiket publik, pemesanan travel door-to-door, sewa armada, kalender operasional, invoice &amp; QRIS dinamis.">
     <?= vst_brand_head_tags([
         'canonical'     => rtrim(APP_URL, '/') . '/',
         'manifest'      => true,
         'apple_web_app' => true,
         'og_title'      => $title,
-        'og_desc'       => 'Cek E-Tiket resmi, pemesanan travel door-to-door, sewa armada, kalender sopir, invoice & pembayaran QRIS terpadu.',
+        'og_desc'       => 'Cek E-Tiket resmi, pemesanan travel door-to-door, sewa armada, paket wisata, kalender operasional, WhatsApp Omnichannel, invoice & pembayaran QRIS terpadu.',
         'og_url'        => rtrim(APP_URL, '/') . '/',
     ]) ?>
     <script>
@@ -649,11 +650,11 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                 </div>
 
                 <h1 class="hero-title mb-3">
-                    Satu Platform Operasional untuk <span class="hero-title-accent">Travel, Bus &amp; Rental</span>
+                    Satu Platform Operasional untuk <span class="hero-title-accent">Travel, Bus, Rental &amp; Wisata</span>
                 </h1>
 
                 <p class="hero-sub mb-4">
-                    Kelola pemesanan door-to-door, sewa multi-hari, jadwal armada &amp; sopir, komisi kru otomatis, hingga invoice QRIS dan E-Tiket PDF — terisolasi rapi untuk tiap operator.
+                    Kelola pemesanan door-to-door, sewa multi-hari, paket wisata Private &amp; Open Trip, kalender operasional, WhatsApp Omnichannel multi-perangkat, hingga invoice QRIS dan E-Tiket PDF — terisolasi rapi untuk tiap operator.
                 </p>
 
                 <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3 mb-4">
@@ -793,22 +794,22 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                     <div>
                         <div class="d-flex align-items-center justify-content-between mb-3">
                             <span class="bento-icon"><i class="bi bi-ticket-perforated-fill"></i></span>
-                            <span class="badge rounded-pill border" style="background:var(--vs-bg);color:var(--vs-muted);border-color:var(--vs-border) !important;">Travel &amp; Rental</span>
+                            <span class="badge rounded-pill border" style="background:var(--vs-bg);color:var(--vs-muted);border-color:var(--vs-border) !important;">Travel, Rental &amp; Wisata</span>
                         </div>
-                        <h4 class="fw-bold mb-2">Booking Travel Door-to-Door &amp; Sewa Armada</h4>
+                        <h4 class="fw-bold mb-2">Booking Travel, Sewa Armada &amp; Paket Wisata</h4>
                         <p class="small mb-3" style="color:var(--vs-muted);">
-                            Atur tarif antar-kota berdasarkan kategori armada, radius kecamatan jemput/antar, penumpang tambahan sesuai kapasitas kursi, serta validasi anti bentrok jadwal unit rental multi-hari.
+                            Atur tarif antar-kota berdasarkan kategori armada, radius kecamatan jemput/antar, sewa unit anti-bentrok, hingga katalog Paket Wisata Private &amp; Open Trip dengan kalkulator tier, varian kapal, dan Voucher PDF.
                         </p>
                     </div>
                     <div class="mini-preview">
                         <div class="row g-2 align-items-center small">
                             <div class="col-sm-6">
-                                <div class="fw-semibold"><i class="bi bi-geo-alt-fill text-primary me-1"></i>Rute &amp; Radius Otomatis</div>
-                                <div style="color:var(--vs-soft-muted);">Estimasi tarif &amp; batas Min–Maks terjaga</div>
+                                <div class="fw-semibold"><i class="bi bi-geo-alt-fill text-primary me-1"></i>Rute, Radius &amp; Tier Wisata</div>
+                                <div style="color:var(--vs-soft-muted);">Estimasi tarif &amp; HPP terkalkulasi otomatis</div>
                             </div>
                             <div class="col-sm-6">
-                                <div class="fw-semibold"><i class="bi bi-shield-check text-success me-1"></i>Cek Bentrok Unit</div>
-                                <div style="color:var(--vs-soft-muted);">Mencegah double-booking armada</div>
+                                <div class="fw-semibold"><i class="bi bi-shield-check text-success me-1"></i>Anti Bentrok &amp; Kuota Trip</div>
+                                <div style="color:var(--vs-soft-muted);">Jaga jadwal unit &amp; kuota Open Trip</div>
                             </div>
                         </div>
                     </div>
@@ -824,12 +825,12 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                         </div>
                         <h4 class="fw-bold mb-2">Kalender Jadwal, Dispatch &amp; Komisi Kru</h4>
                         <p class="small mb-0" style="color:var(--vs-muted);">
-                            Pantau seluruh trip harian/mingguan/bulanan dalam satu kalender, tugaskan sopir beserta Surat Jalan, dan hitung premi Sopir, Kernet, Montir hingga Agen secara otomatis.
+                            Pantau jadwal Travel, Rental &amp; Wisata lengkap dengan merk dan model armada, Quick Assign unit/sopir, ubah status langsung dari kalender, cetak Surat Jalan, serta kelola kru Internal maupun Mitra.
                         </p>
                     </div>
                     <ul class="check-list">
                         <li>Tampilan Bulan, Minggu, Hari &amp; Daftar</li>
-                        <li>Peraturan komisi persentase atau nominal tetap</li>
+                        <li>Quick Assign armada/sopir &amp; drag reschedule</li>
                         <li>Cetak Surat Jalan siap pakai per perjalanan</li>
                     </ul>
                 </div>
@@ -843,25 +844,25 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                     <div class="bento-icon mb-3"><i class="bi bi-qr-code-scan"></i></div>
                     <h5 class="fw-bold mb-2">Pembayaran Satu Pintu &amp; QRIS</h5>
                     <p class="small mb-0" style="color:var(--vs-muted);">
-                        Kelola DP, pelunasan, upload bukti, QRIS dinamis, hingga Cetak/PDF Invoice langsung dari detail pemesanan — semua otomatis masuk ke Buku Kas.
+                        Kelola pembayaran Tunai/Cash, Transfer Bank, QRIS Dinamis Otomatis, hingga Cetak/PDF Invoice langsung dari detail pemesanan — semua otomatis masuk ke Buku Kas.
                     </p>
                     <ul class="check-list">
                         <li>Validasi tagihan real-time &amp; auto status Lunas</li>
-                        <li>Rekap arus kas &amp; laba kotor harian</li>
+                        <li>Rekap arus kas &amp; laporan profit harian</li>
                     </ul>
                 </div>
             </div>
 
             <div class="col-md-6 col-lg-4">
                 <div class="bento-card p-4 h-100">
-                    <div class="bento-icon mb-3"><i class="bi bi-file-earmark-pdf-fill"></i></div>
-                    <h5 class="fw-bold mb-2">E-Tiket Publik &amp; WhatsApp</h5>
+                    <div class="bento-icon mb-3"><i class="bi bi-whatsapp"></i></div>
+                    <h5 class="fw-bold mb-2">WhatsApp Omnichannel &amp; E-Tiket</h5>
                     <p class="small mb-0" style="color:var(--vs-muted);">
-                        Pelanggan cek tiket bermerek perusahaan operator kapan saja tanpa login, lengkap dengan cetak PDF dan notifikasi otomatis via WhatsApp.
+                        Kelola banyak nomor WhatsApp dalam satu Inbox real-time lengkap dengan sinkron riwayat chat, tarik pesan, Laporan SLA CS, CRM booking terintegrasi, serta E-Tiket publik berstempel PDF.
                     </p>
                     <ul class="check-list">
-                        <li>Berlogo &amp; berstempel resmi tiap perusahaan</li>
-                        <li>Integrasi chatbot WhatsApp pemesanan</li>
+                        <li>Multi-perangkat WebSocket &amp; Bot AI pemesanan</li>
+                        <li>E-Tiket &amp; Voucher Wisata resmi tanpa login</li>
                     </ul>
                 </div>
             </div>
@@ -869,13 +870,13 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             <div class="col-md-12 col-lg-4">
                 <div class="bento-card p-4 h-100">
                     <div class="bento-icon mb-3"><i class="bi bi-buildings-fill"></i></div>
-                    <h5 class="fw-bold mb-2">Multi-Tenant, SDM &amp; Laporan</h5>
+                    <h5 class="fw-bold mb-2">Multi-Tenant, SDM &amp; AI Assistant</h5>
                     <p class="small mb-0" style="color:var(--vs-muted);">
-                        Banyak PT berjalan dalam satu sistem dengan isolasi data ketat per perusahaan, hak akses peran RBAC, dan ekspor PDF/Excel.
+                        Banyak PT berjalan terisolasi dengan kontrol peran RBAC (termasuk Koordinator Dispatch), manajemen SDM Internal &amp; Mitra, vSudo AI Assistant, serta ekspor PDF/Excel.
                     </p>
                     <ul class="check-list">
-                        <li>Manajemen SDM, jabatan &amp; monitoring SIM</li>
-                        <li>Ekspor laporan booking, kas &amp; driver</li>
+                        <li>Karyawan Internal/Mitra &amp; monitoring SIM</li>
+                        <li>vSudo AI Assistant &amp; ekspor laporan lengkap</li>
                     </ul>
                 </div>
             </div>
@@ -1036,9 +1037,9 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             <div class="row align-items-center g-4 position-relative" style="z-index:1;">
                 <div class="col-lg-8">
                     <span class="badge rounded-pill bg-white bg-opacity-10 text-info border border-info border-opacity-25 mb-2">Kemitraan Operator</span>
-                    <h3 class="fw-bold mb-2">Siap Digitalisasi Operasional Agen Travel atau PO Bus Anda?</h3>
+                    <h3 class="fw-bold mb-2">Siap Digitalisasi Operasional Agen Travel, Wisata &amp; PO Bus Anda?</h3>
                     <p class="mb-0 small text-white text-opacity-75" style="max-width:620px;line-height:1.6;">
-                        Dapatkan sistem pemesanan, kalender armada &amp; sopir, komisi kru, pembayaran QRIS, laporan keuangan harian, hingga e-tiket dan invoice berlogo perusahaan Anda sendiri.
+                        Dapatkan sistem pemesanan, paket wisata, kalender armada &amp; sopir, WhatsApp Omnichannel, pembayaran QRIS otomatis, laporan keuangan harian, hingga e-tiket dan invoice berlogo perusahaan Anda sendiri.
                     </p>
                 </div>
                 <div class="col-lg-4 text-lg-end">
@@ -1109,7 +1110,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                         </h2>
                         <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#accordionFaq">
                             <div class="accordion-body small" style="color:var(--vs-muted);">
-                                Mendukung pembayaran tunai, transfer, EDC/kartu, serta QRIS dinamis yang dapat dipindai dari mobile banking atau e-wallet langsung melalui halaman E-Tiket maupun detail pemesanan.
+                                Mendukung pembayaran <strong>Tunai / Cash</strong>, <strong>QRIS Dinamis Otomatis</strong> (terverifikasi langsung via e-wallet maupun mobile banking), serta transfer bank sesuai metode yang diaktifkan masing-masing operator.
                             </div>
                         </div>
                     </div>
@@ -1129,7 +1130,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                     <span class="fs-5 fw-bold text-white"><?= e(APP_NAME) ?></span>
                 </div>
                 <p class="small mb-3" style="max-width:320px;">
-                    Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, dan Rental Mobil di Indonesia.
+                    Platform ekosistem digital terpadu untuk Agen Travel, PO Bus Pariwisata, Rental Mobil, Paket Wisata, dan Omnichannel WhatsApp di Indonesia.
                 </p>
                 <?php if ($contactDisplay !== ''): ?>
                 <div class="small">

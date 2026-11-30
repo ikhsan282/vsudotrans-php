@@ -25,7 +25,17 @@ Isi `WA_GATEWAY_SECRET` yang **sama persis** (mis. `openssl rand -hex 32`) di du
    WA_WEBHOOK_URL=http://127.0.0.1/api/wa/webhook.php
    AUTH_DIR=./auth
    MAX_MEDIA_MB=15
+   LOG_LEVEL=warn
+   WA_SYNC_FULL_HISTORY=true
+   WA_HISTORY_SYNC_DAYS=90
+   WA_HISTORY_MAX_PER_CHAT=80
+   WA_HISTORY_MAX_TOTAL=3000
    ```
+
+## Fitur Gateway
+- **Multi-Session Baileys + WebSocket Push**: kelola banyak nomor WA sekaligus (`cmp{company_id}_{session_key}`) dengan push pesan instan ke ERP.
+- **Sinkronisasi Riwayat Chat (`history_batch`)**: saat menautkan perangkat (QR / Pairing Code), pesan hingga `WA_HISTORY_SYNC_DAYS` hari terakhir otomatis dikirim bertahap ke `api/wa/webhook.php` dan disimpan secara kronologis.
+- **Hapus / Tarik Pesan (`POST /delete` & `REVOKE`)**: mendukung penghapusan pesan lokal inbox maupun tarik pesan untuk semua (*revoke for everyone*), sekaligus menandai pesan yang ditarik oleh pelanggan.
 
 ## 2. Jalankan 24 Jam via PM2 + Log Rotate
 ```bash
