@@ -131,6 +131,7 @@ try {
     $comp5 = 5; // LIZ
     $br1   = 1;
     $br5   = 5;
+    $br1Name = (string) $db->query("SELECT name FROM branches WHERE id = {$br1} LIMIT 1")->fetch_column();
     $cat1    = (int) $db->query("SELECT id FROM category_vehicles WHERE company_id = 1 AND code = 'SBB' LIMIT 1")->fetch_column();
     $cat1Trv = (int) $db->query("SELECT id FROM category_vehicles WHERE company_id = 1 AND code = 'REG' LIMIT 1")->fetch_column();
     $cat5    = (int) $db->query("SELECT id FROM category_vehicles WHERE company_id = 5 AND code = 'CMB' LIMIT 1")->fetch_column();
@@ -382,7 +383,7 @@ try {
         && str_contains($mTfCat[1], 'Carter Drop Mini Bus')
         && !str_contains($mTfCat[1], 'Sewa Big Bus')
         && !str_contains($mTfCat[1], "value=\"{$cat1Trv}\"")
-        && !str_contains($tf5['body'], 'Head Office Cipondoh')
+        && !str_contains($tf5['body'], $br1Name)
         && str_contains($tf5['body'], 'Kantor Pusat')
         && str_contains($tf5['body'], $v5Plate)
         && !str_contains($tf5['body'], $v1Plate),
@@ -396,7 +397,7 @@ try {
         && str_contains($mRfCat[1], 'Sewa Medium Bus')
         && !str_contains($mRfCat[1], 'Carter Drop Mini Bus')
         && !str_contains($mRfCat[1], "value=\"{$cat1}\"")
-        && !str_contains($rf5['body'], 'Head Office Cipondoh')
+        && !str_contains($rf5['body'], $br1Name)
         && str_contains($rf5['body'], $v5Plate)
         && !str_contains($rf5['body'], $v1Plate)
         && !str_contains($rf5['body'], $e1Name),
@@ -449,7 +450,7 @@ try {
     $td1 = $httpGet($jarAdmin, "/pages/travel/bookings/detail.php?id={$travel1Id}");
     cs_check(
         $td1['code'] === 200
-        && str_contains($td1['body'], 'Head Office Cipondoh')
+        && str_contains($td1['body'], $br1Name)
         && str_contains($td1['body'], $v1Plate)
         && !str_contains($td1['body'], $v5Plate)
         && str_contains($td1['body'], $p1Name)
@@ -460,7 +461,7 @@ try {
     $rd1 = $httpGet($jarAdmin, "/pages/rental/bookings/detail.php?id={$rental1Id}");
     cs_check(
         $rd1['code'] === 200
-        && str_contains($rd1['body'], 'Head Office Cipondoh')
+        && str_contains($rd1['body'], $br1Name)
         && str_contains($rd1['body'], $v1Plate)
         && !str_contains($rd1['body'], $v5Plate)
         && str_contains($rd1['body'], $p1Name)
