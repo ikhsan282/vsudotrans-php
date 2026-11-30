@@ -446,6 +446,10 @@ function finance_ensure_global_payment_methods(?string $user = 'system'): void
 {
     finance_ensure_schema();
     $db = db();
+    $existingCnt = (int) ($db->query('SELECT COUNT(*) FROM payment_methods')->fetch_row()[0] ?? 0);
+    if ($existingCnt > 0) {
+        return;
+    }
     $defaults = [
         ['code' => 'TUNAI',    'name' => 'Tunai / Cash',             'is_cash' => 1, 'sort' => 10, 'instr' => 'Pembayaran tunai diterima langsung oleh kasir/sopir dan dicatat ke Kas Tunai.'],
         ['code' => 'TRANSFER', 'name' => 'Transfer Bank',            'is_cash' => 0, 'sort' => 20, 'instr' => 'Transfer ke rekening bank utama perusahaan.'],
@@ -567,9 +571,16 @@ function finance_resolve_payment_method_id(int $company_id, ?string $methodLabel
     }
 
     if ($wantCode !== null) {
-        foreach ($methods as $m) {
-            if (strtoupper((string) $m['code']) === $wantCode) {
-                return (int) $m['id'];
+        $wantCodes = match ($wantCode) {
+            'TUNAI' => ['TUNAI', 'CASH'],
+            'QRIS'  => ['QRIS', 'QRIS-AUTO'],
+            default => [$wantCode],
+        };
+        foreach ($wantCodes as $wc) {
+            foreach ($methods as $m) {
+                if (strtoupper((string) $m['code']) === $wc) {
+                    return (int) $m['id'];
+                }
             }
         }
     }

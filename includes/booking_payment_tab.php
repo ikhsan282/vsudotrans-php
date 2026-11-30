@@ -52,7 +52,7 @@ require_once __DIR__ . '/finance_sync.php';
 $payCompanyId  = (int) ($companyId ?? $row['company_id'] ?? $booking['company_id'] ?? $cid ?? active_company_id() ?? 0);
 $payMethodOpts = ['Transfer', 'Tunai', 'QRIS', 'EDC / Kartu'];
 if ($payCompanyId > 0) {
-    $stdCodeLabels = ['TUNAI' => 'Tunai', 'TRANSFER' => 'Transfer', 'QRIS' => 'QRIS', 'EDC' => 'EDC / Kartu'];
+    $stdCodeLabels = ['TUNAI' => 'Tunai', 'CASH' => 'Tunai', 'TRANSFER' => 'Transfer', 'QRIS' => 'QRIS', 'EDC' => 'EDC / Kartu'];
     $dynMethods = [];
     foreach (finance_active_payment_methods($payCompanyId) as $pmItem) {
         $pmCode = strtoupper((string) ($pmItem['code'] ?? ''));
