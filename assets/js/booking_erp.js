@@ -104,7 +104,7 @@
     const navEl = cfg.tabNavId ? document.getElementById(cfg.tabNavId) : null;
     const activeInput = cfg.activeTabInputId ? document.getElementById(cfg.activeTabInputId) : null;
 
-    if (window.location.hash && /^#tab-(detail|crew|payment|note|audit)$/.test(window.location.hash)) {
+    if (window.location.hash && /^#tab-(detail|crew|payment|manifest|note|audit)$/.test(window.location.hash)) {
       showTabById(window.location.hash.slice(1));
     } else if (cfg.defaultTab && cfg.defaultTab !== 'detail') {
       showTabById('tab-' + cfg.defaultTab.replace(/^tab-/, ''));
@@ -231,7 +231,23 @@
     const btnApplyReg = document.getElementById('btnApplyRegulation');
     const regMsgEl = document.getElementById('crewRegStatusMsg');
 
-    const crewRoles = ['Sopir', 'Sopir 1', 'Sopir 2', 'Sopir Cadangan', 'Kernet', 'Montir', 'Agen'];
+    let crewRoles = ['Sopir', 'Sopir 1', 'Sopir 2', 'Sopir Cadangan', 'Kernet', 'Montir', 'Agen'];
+    if (Array.isArray(cfg.crewRoles) && cfg.crewRoles.length) {
+      crewRoles = cfg.crewRoles.map(String);
+    } else if (tabCrewPane && tabCrewPane.getAttribute('data-crew-roles')) {
+      try {
+        const parsedRoles = JSON.parse(tabCrewPane.getAttribute('data-crew-roles') || '[]');
+        if (Array.isArray(parsedRoles) && parsedRoles.length) {
+          crewRoles = parsedRoles.map(String);
+        }
+      } catch (e) { }
+    }
+    const defaultRole = String(
+      cfg.defaultRole
+      || (tabCrewPane && tabCrewPane.getAttribute('data-default-role'))
+      || crewRoles[0]
+      || 'Sopir'
+    );
 
     function recalcCrewTotals() {
       if (!tbody) return;
@@ -315,7 +331,7 @@
 
     function addCrewRow(defaultType, defaultEmpId, defaultAmt) {
       if (!tbody || !cfg.canManage) return null;
-      const roleVal = defaultType || 'Sopir';
+      const roleVal = defaultType || defaultRole;
       const amtNum = parseRp(defaultAmt || 0);
       const roleOptionsHtml = (crewRoles.includes(roleVal) ? crewRoles : crewRoles.concat([roleVal]))
         .map(function (r) {
@@ -500,8 +516,8 @@
     const btnAdd = document.getElementById('btnAddCrewRow');
     const btnFootAdd = document.getElementById('btnCrewFooterAdd');
     const btnFootRem = document.getElementById('btnCrewFooterRemove');
-    if (btnAdd) btnAdd.addEventListener('click', function () { addCrewRow('Sopir', '', 0); });
-    if (btnFootAdd) btnFootAdd.addEventListener('click', function () { addCrewRow('Sopir', '', 0); });
+    if (btnAdd) btnAdd.addEventListener('click', function () { addCrewRow(defaultRole, '', 0); });
+    if (btnFootAdd) btnFootAdd.addEventListener('click', function () { addCrewRow(defaultRole, '', 0); });
     if (btnFootRem) {
       btnFootRem.addEventListener('click', function () {
         if (!tbody) return;

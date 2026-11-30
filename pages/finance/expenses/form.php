@@ -71,12 +71,13 @@ if ($row === null && $reqCostIds) {
     $typ  = 'i' . str_repeat('i', count($reqCostIds));
     $stCl = db()->prepare("SELECT bcl.id, bcl.booking_type, bcl.booking_id, bcl.cost_type, bcl.amount,
                                   COALESCE(e.name, '') AS emp_name,
-                                  COALESCE(tb.document_number, rb.document_number, '') AS doc_no,
-                                  COALESCE(tb.date, rb.start_date, rb.date, DATE(bcl.created_date)) AS trip_date
+                                  COALESCE(tb.document_number, rb.document_number, trb.document_number, '') AS doc_no,
+                                  COALESCE(tb.date, rb.start_date, rb.date, trb.date, DATE(bcl.created_date)) AS trip_date
                              FROM booking_cost_lines bcl
                              LEFT JOIN employees e ON e.id = bcl.employee_id
                              LEFT JOIN travel_ticket_bookings tb ON bcl.booking_type = 'travel' AND tb.id = bcl.booking_id AND tb.company_id = bcl.company_id
                              LEFT JOIN rental_car_bookings rb ON bcl.booking_type = 'rental' AND rb.id = bcl.booking_id AND rb.company_id = bcl.company_id
+                             LEFT JOIN tour_bookings trb ON bcl.booking_type = 'tour' AND trb.id = bcl.booking_id AND trb.company_id = bcl.company_id
                             WHERE bcl.company_id = ?
                               AND bcl.id IN ({$ph})
                               AND bcl.cost_type <> 'payment'

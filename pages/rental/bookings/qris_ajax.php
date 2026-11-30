@@ -84,7 +84,7 @@ if (empty($_SESSION['user_id'])) {
     rental_qris_reply(401, ['ok' => false, 'error' => 'Sesi login telah berakhir. Silakan muat ulang halaman.']);
 }
 $bookingType = trim((string) ($_POST['booking_type'] ?? 'rental'));
-if (!in_array($bookingType, ['rental', 'travel'], true)) {
+if (!in_array($bookingType, ['rental', 'travel', 'tour'], true)) {
     rental_qris_reply(400, ['ok' => false, 'error' => 'Tipe booking tidak valid.']);
 }
 if (!can($bookingType . '.view')) {
@@ -98,7 +98,12 @@ $act       = trim((string) ($_POST['act'] ?? 'poll'));
 $bookingId = (int) ($_POST['booking_id'] ?? 0);
 $b         = $bookingId > 0 ? booking_find($bookingType, $bookingId) : null;
 if (!$b) {
-    rental_qris_reply(404, ['ok' => false, 'error' => 'Data pemesanan ' . ($bookingType === 'travel' ? 'travel' : 'sewa') . ' tidak ditemukan.']);
+    $typeLbl = match ($bookingType) {
+        'travel' => 'travel',
+        'tour'   => 'wisata',
+        default  => 'sewa',
+    };
+    rental_qris_reply(404, ['ok' => false, 'error' => 'Data pemesanan ' . $typeLbl . ' tidak ditemukan.']);
 }
 if (!is_super_admin() && (int) $b['company_id'] !== active_company_id()) {
     rental_qris_reply(403, ['ok' => false, 'error' => 'Akses perusahaan ditolak.']);
@@ -197,7 +202,11 @@ if ($act === 'create') {
 
     if (!$order) {
         $orderId = gateway_make_order_id($invoiceId);
-        $descPrefix = $bookingType === 'travel' ? 'Travel ' : 'Sewa ';
+        $descPrefix = match ($bookingType) {
+            'travel' => 'Travel ',
+            'tour'   => 'Wisata ',
+            default  => 'Sewa ',
+        };
         $res = gateway_create($channel, $orderId, $charge, $descPrefix . ($b['document_number'] ?? ''));
         if (empty($res['ok'])) {
             rental_qris_reply(502, ['ok' => false, 'error' => (string) ($res['error'] ?? 'Gagal membuat transaksi QRIS.')]);

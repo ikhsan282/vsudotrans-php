@@ -788,7 +788,7 @@ function booking_crew_extract(string $type, int $booking_id, array $bookingRow =
     foreach ($allRows as $row) {
         $ctype = trim((string) ($row['cost_type'] ?? ''));
         $empId = (int) ($row['employee_id'] ?? 0);
-        if ($type === 'travel' && strcasecmp($ctype, 'BBM') === 0 && $empId <= 0) {
+        if (in_array($type, ['travel', 'tour'], true) && strcasecmp($ctype, 'BBM') === 0 && $empId <= 0) {
             continue;
         }
         $crewRows[] = $row;
@@ -834,11 +834,12 @@ function booking_crew_sync(string $type, int $booking_id, int $company_id, float
     $existingSt->close();
 
     // Normalisasi baris input dan validasi kepemilikan karyawan
+    $defaultRole = $type === 'tour' ? 'Tour Guide' : 'Sopir';
     $normalizedIncoming = [];
     foreach ($crew_rows as $r) {
-        $ctype = trim((string) ($r['type'] ?? 'Sopir'));
+        $ctype = trim((string) ($r['type'] ?? $defaultRole));
         if ($ctype === '') {
-            $ctype = 'Sopir';
+            $ctype = $defaultRole;
         }
         $emp_id = (int) ($r['employee_id'] ?? 0);
         $amt    = round(max(0.0, (float) ($r['amount'] ?? 0)), 2);
@@ -945,19 +946,78 @@ function booking_crew_sync(string $type, int $booking_id, int $company_id, float
     if ($type === 'rental') {
         $up = $db->prepare("UPDATE {$table} SET bbm = ?, total_operational_cost = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?");
         $up->bind_param('ddsii', $bbm_clean, $total_op, $user, $booking_id, $company_id);
+        $up->execute();
+        $up->close();
+    } elseif ($type === 'tour') {
+        $guideEmpIds = [];
+        $fallbackEmpIds = [];
+        foreach ($normalizedIncoming as $inc) {
+            $eId = (int) ($inc['employee_id'] ?? 0);
+            if ($eId <= 0) {
+                continue;
+            }
+            if (!in_array($eId, $fallbackEmpIds, true)) {
+                $fallbackEmpIds[] = $eId;
+            }
+            if (preg_match('/^(tour\s*guide|tour\s*leader|guide)/i', (string) ($inc['type'] ?? ''))) {
+                if (!in_array($eId, $guideEmpIds, true)) {
+                    $guideEmpIds[] = $eId;
+                }
+            }
+        }
+        $selectedEmpIds = $guideEmpIds ?: $fallbackEmpIds;
+        if ($selectedEmpIds) {
+            $phEmp = implode(',', array_fill(0, count($selectedEmpIds), '?'));
+            $tyEmp = 'i' . str_repeat('i', count($selectedEmpIds));
+            $stEmp = $db->prepare("SELECT id, name, COALESCE(phone_number, '') AS phone_number FROM employees WHERE company_id = ? AND id IN ({$phEmp})");
+            $stEmp->bind_param($tyEmp, $company_id, ...$selectedEmpIds);
+            $stEmp->execute();
+            $empRows = $stEmp->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stEmp->close();
+            $empById = [];
+            foreach ($empRows as $er) {
+                $empById[(int) $er['id']] = $er;
+            }
+            $guideNamesArr = [];
+            $primaryPhone  = '';
+            foreach ($selectedEmpIds as $selEid) {
+                if (isset($empById[$selEid])) {
+                    $nm = trim((string) $empById[$selEid]['name']);
+                    if ($nm !== '') {
+                        $guideNamesArr[] = $nm;
+                    }
+                    if ($primaryPhone === '' && trim((string) $empById[$selEid]['phone_number']) !== '') {
+                        $primaryPhone = trim((string) $empById[$selEid]['phone_number']);
+                    }
+                }
+            }
+            $guideNamesStr = $guideNamesArr ? mb_substr(implode(', ', $guideNamesArr), 0, 120) : '';
+            if ($guideNamesStr !== '') {
+                $up = $db->prepare("UPDATE {$table} SET total_operational_cost = ?, guide_name = ?, guide_phone = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?");
+                $up->bind_param('dsssii', $total_op, $guideNamesStr, $primaryPhone, $user, $booking_id, $company_id);
+            } else {
+                $up = $db->prepare("UPDATE {$table} SET total_operational_cost = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?");
+                $up->bind_param('dsii', $total_op, $user, $booking_id, $company_id);
+            }
+        } else {
+            $up = $db->prepare("UPDATE {$table} SET total_operational_cost = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?");
+            $up->bind_param('dsii', $total_op, $user, $booking_id, $company_id);
+        }
+        $up->execute();
+        $up->close();
     } else {
         $up = $db->prepare("UPDATE {$table} SET total_operational_cost = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?");
         $up->bind_param('dsii', $total_op, $user, $booking_id, $company_id);
+        $up->execute();
+        $up->close();
     }
-    $up->execute();
-    $up->close();
 
     if ($type === 'rental') {
         finance_sync_booking_bbm_to_cash($booking_id, $company_id, $user);
     }
 
     // Sinkronkan seluruh sopir (utama + cadangan) ke trip_assignments
-    if (!empty($driver_assignments)) {
+    if ($type !== 'tour' && !empty($driver_assignments)) {
         // Ambil sopir aktif saat ini di trip_assignments
         $chk = $db->prepare('SELECT employee_id FROM trip_assignments WHERE booking_type = ? AND booking_id = ? AND ended_at IS NULL');
         $chk->bind_param('si', $type, $booking_id);

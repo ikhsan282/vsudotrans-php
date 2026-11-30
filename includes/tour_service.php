@@ -122,7 +122,7 @@ function tour_ensure_schema(): void
 {
     static $done = false;
     $hasSess = session_status() === PHP_SESSION_ACTIVE;
-    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v4']))) {
+    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v5']))) {
         $done = true;
         return;
     }
@@ -286,6 +286,7 @@ function tour_ensure_schema(): void
               `total_cost_hpp` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
               `estimated_profit` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
               `total_payment` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+              `total_operational_cost` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
               `note` TEXT DEFAULT NULL,
               `created_user` VARCHAR(100) DEFAULT NULL,
               `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -390,6 +391,10 @@ function tour_ensure_schema(): void
         }
     }
 
+    if (!tour_column_exists('tour_bookings', 'total_operational_cost')) {
+        $db->query("ALTER TABLE `tour_bookings` ADD COLUMN `total_operational_cost` DECIMAL(15,2) NOT NULL DEFAULT 0.00 AFTER `total_payment`");
+    }
+
     $pRes = $db->query("SELECT COUNT(*) FROM permissions WHERE name IN ('tour.view','tour.manage','tour.finance')");
     $pCnt = $pRes ? (int) $pRes->fetch_row()[0] : 0;
     if ($pRes) {
@@ -410,7 +415,7 @@ function tour_ensure_schema(): void
     finance_ensure_global_cash_categories();
 
     if ($hasSess) {
-        $_SESSION['_vst_schema_tour_v4'] = 1;
+        $_SESSION['_vst_schema_tour_v5'] = 1;
     }
     $done = true;
 }

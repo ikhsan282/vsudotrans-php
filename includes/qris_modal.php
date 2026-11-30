@@ -3,7 +3,8 @@
  * Shared Modal QRIS Dinamis Otomatis (dipakai oleh pages/rental/bookings/detail.php & pages/travel/bookings/detail.php).
  * Variabel diharapkan: $canManage (bool), $qrisChannels (array), $qrisRemaining (float).
  */
-if (!empty($canManage) && !empty($qrisChannels)): ?>
+if (!empty($canManage) && !empty($qrisChannels)):
+$qrisRemaining = max(0.0, (float) ($qrisRemaining ?? 0)); ?>
 <div class="modal fade" id="qrisAutoModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">

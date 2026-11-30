@@ -58,6 +58,7 @@ $cleanup = static function () use ($db, $CID): void {
     $db->query("DELETE FROM wa_conversations WHERE company_id = {$CID}");
     $db->query("DELETE FROM wa_sessions WHERE company_id = {$CID}");
     $db->query("DELETE FROM passengers WHERE company_id = {$CID}");
+    $db->query("DELETE FROM employees WHERE company_id = {$CID}");
     $db->query("DELETE FROM branches WHERE company_id = {$CID}");
     $db->query("DELETE FROM companies WHERE id = {$CID}");
 };
@@ -94,7 +95,7 @@ try {
         && abs($q4['estimated_profit'] - 282000) < 0.01,
         '4 Pax memakai Tier Brosur: Jual Rp 2.600.000, HPP Rp 2.318.000, Profit Rp 282.000');
 
-    // Pax ganjil 3 org -> Kalkulator Komponen Aktual: 3*272rb + 1.270rb = 2.086.000 (+10% round 5000 = 2.295.000)
+    // Pax ganjil 3 org -> Kalkulator Komponen Aktual: 3*272rb + 1.270rb = 2.086.000 (+10% round 1000 = 2.295.000)
     $q3 = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 3);
     tour_ok($q3['pricing_source'] === 'calculator_actual'
         && abs($q3['default_sell_sum'] - 2086000) < 0.01
@@ -106,10 +107,46 @@ try {
     $q15 = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 15);
     $itemNames15 = array_column(array_filter($q15['items_resolved'], static fn($x) => !empty($x['is_included'])), 'name');
     tour_ok(abs($q15['total_cost_hpp'] - 5550000) < 0.01
-        && in_array('Penginapan / Homestay Besar (13+ org)', $itemNames15, true)
+        && in_array('Penginapan / Homestay Besar (13–18 org)', $itemNames15, true)
         && in_array('Kapal Snorkeling Besar (13–20 org)', $itemNames15, true)
         && !in_array('Penginapan / Homestay AC (2–12 org)', $itemNames15, true),
         '15 Pax otomatis switch ke Homestay Besar & Kapal Besar (HPP tepat Rp 5.550.000)');
+
+    // Kelipatan 20 pax (Guide, Sepeda Guide, Kamera) & Kapasitas 18 org/unit (Homestay Besar 13-18 org)
+    $qtyMap = static function (array $quote): array {
+        $m = [];
+        foreach ($quote['items_resolved'] as $ri) {
+            if (!empty($ri['is_included'])) {
+                $m[$ri['name']] = ['qty' => (int) $ri['qty'], 'cost' => (float) $ri['subtotal_cost']];
+            }
+        }
+        return $m;
+    };
+    $m18 = $qtyMap(tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 18));
+    $m19 = $qtyMap(tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 19));
+    $m20 = $qtyMap(tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 20));
+    $m36 = $qtyMap(tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 36));
+    $m37 = $qtyMap(tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 37));
+    $m40 = $qtyMap(tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 40));
+    tour_ok(($m18['Penginapan / Homestay Besar (13–18 org)']['qty'] ?? 0) === 1
+        && ($m19['Penginapan / Homestay Besar (13–18 org)']['qty'] ?? 0) === 2
+        && abs(($m19['Penginapan / Homestay Besar (13–18 org)']['cost'] ?? 0) - 1500000) < 0.01
+        && ($m36['Penginapan / Homestay Besar (13–18 org)']['qty'] ?? 0) === 2
+        && ($m37['Penginapan / Homestay Besar (13–18 org)']['qty'] ?? 0) === 3,
+        'Homestay Besar (kapasitas 13-18 org) menjadi 1 unit (13-18 org), 2 unit (19-36 org), 3 unit (37+ org)');
+    tour_ok(($m19['Guide Lokal Khusus Grup']['qty'] ?? 0) === 1
+        && ($m19['Sewa Sepeda Guide']['qty'] ?? 0) === 1
+        && ($m19['Kamera Bawah Laut (Grup 13+ org)']['qty'] ?? 0) === 1
+        && ($m20['Guide Lokal Khusus Grup']['qty'] ?? 0) === 2
+        && abs(($m20['Guide Lokal Khusus Grup']['cost'] ?? 0) - 500000) < 0.01
+        && ($m20['Sewa Sepeda Guide']['qty'] ?? 0) === 2
+        && abs(($m20['Sewa Sepeda Guide']['cost'] ?? 0) - 40000) < 0.01
+        && ($m20['Kamera Bawah Laut (Grup 13+ org)']['qty'] ?? 0) === 2
+        && abs(($m20['Kamera Bawah Laut (Grup 13+ org)']['cost'] ?? 0) - 300000) < 0.01
+        && ($m40['Guide Lokal Khusus Grup']['qty'] ?? 0) === 3
+        && ($m40['Sewa Sepeda Guide']['qty'] ?? 0) === 3
+        && ($m40['Kamera Bawah Laut (Grup 13+ org)']['qty'] ?? 0) === 3,
+        'Kelipatan 20 pax menggandakan Guide Lokal, Sepeda Guide & Kamera Bawah Laut (19 pax=1, 20 pax=2, 40 pax=3)');
 
     // Test Add-on (Sewa Sepeda Listrik 2 unit @150rb = +300rb) & depends_on (Kamera mati jika Kapal Snorkeling dimatikan)
     $idSepedaListrik = 0;
@@ -257,6 +294,97 @@ try {
     $pdfWaRes = wa_omni_build_ticket_pdf('tour', $bkPriv['id'], $CID);
     tour_ok($hasTourInCrm && !empty($pdfWaRes['ok']) && str_starts_with((string) $pdfWaRes['pdf_binary'], '%PDF-'),
         'WA Omnichannel menampilkan booking wisata di CRM & menghasilkan Voucher Wisata PDF');
+
+    echo "=== 8. Edit Pemesanan Wisata + Sync Invoice + Preserve Pembayaran Check ===\n";
+    $updRes = tour_booking_update(
+        (int) $bkPriv['id'],
+        $CID,
+        [
+            'branch_id'    => 993001,
+            'package_id'   => $pkgId,
+            'passenger_id' => 993001,
+            'date'         => date('Y-m-d', strtotime('+6 days')),
+            'pax_count'    => 5,
+            'guide_name'   => 'Bang Jali Updated',
+            'guide_phone'  => '08123456001',
+            'note'         => 'Edit pax 4 jadi 5',
+        ],
+        [],
+        [
+            ['passenger_id' => 993001, 'name' => 'Rina Wisata', 'age' => 30, 'gender' => 'P', 'phone' => '081234567993', 'is_leader' => 1],
+            ['name' => 'Siti Peserta 2', 'age' => 26, 'gender' => 'L', 'phone' => '081211112222'],
+            ['name' => 'Andi Peserta 3', 'age' => 24, 'gender' => 'L', 'phone' => '081299998888'],
+        ],
+        'tour-test'
+    );
+    $bkAfter = tour_booking_find((int) $bkPriv['id'], $CID);
+    $otUpdBlocked = false;
+    try {
+        tour_booking_update((int) $otBk1['id'], $CID, [
+            'package_id'   => $otPkgId,
+            'schedule_id'  => $schedId,
+            'passenger_id' => 993002,
+            'date'         => date('Y-m-d', strtotime('+10 days')),
+            'pax_count'    => 6,
+        ], [], [], 'tour-test');
+    } catch (Throwable $e) {
+        $otUpdBlocked = str_contains($e->getMessage(), 'Sisa kuota');
+    }
+    tour_ok($bkAfter !== null
+        && (int) $bkAfter['pax_count'] === 5
+        && (string) $bkAfter['guide_name'] === 'Bang Jali Updated'
+        && abs((float) $bkAfter['total_price'] - (float) $updRes['total_price']) < 0.01
+        && abs((float) $bkAfter['invoice_total'] - (float) $updRes['total_price']) < 0.01
+        && abs((float) $bkAfter['total_payment'] - 1000000) < 0.01
+        && (string) $bkAfter['invoice_status'] === 'issued'
+        && count($bkAfter['participants']) === 3
+        && $otUpdBlocked,
+        'tour_booking_update memperbarui pax/harga/manifest & invoice tanpa menghapus DP serta menjaga batas kuota Open Trip');
+
+    echo "=== 9. Tab Tour Guide (booking_crew_sync) & Pembayaran Trip (booking_payments_sync) Check ===\n";
+    tour_ok(tour_column_exists('tour_bookings', 'total_operational_cost'), 'Kolom tour_bookings.total_operational_cost tersedia');
+
+    $db->query("INSERT INTO employees (id, company_id, code, name, phone_number, job_title, job_position, status)
+        VALUES (993001, {$CID}, 'TG-993', 'Budi Tour Guide', '081233344455', 'Tour Wisata', 'Tour Guide', 'aktif')");
+    booking_crew_sync('tour', (int) $bkPriv['id'], $CID, 0.0, [
+        ['type' => 'Tour Guide', 'employee_id' => 993001, 'amount' => 350000],
+        ['type' => 'Dokumentasi', 'employee_id' => 0, 'amount' => 150000],
+    ], null, 'tour-test');
+    $crewExt = booking_crew_extract('tour', (int) $bkPriv['id'], $bkAfter);
+    $bkWithCrew = tour_booking_find((int) $bkPriv['id'], $CID);
+    $taTourCnt = (int) $db->query("SELECT COUNT(*) FROM trip_assignments WHERE booking_type = 'tour' AND booking_id = " . (int) $bkPriv['id'])->fetch_row()[0];
+    tour_ok(
+        count($crewExt['crew_rows']) === 2
+        && abs((float) ($bkWithCrew['total_operational_cost'] ?? 0) - 500000) < 0.01
+        && (string) ($bkWithCrew['guide_name'] ?? '') === 'Budi Tour Guide'
+        && (string) ($bkWithCrew['guide_phone'] ?? '') === '081233344455'
+        && $taTourCnt === 0,
+        'booking_crew_sync menyimpan Honor Tour Guide, total_operational_cost, guide_name/phone & tidak menyisipkan trip_assignments'
+    );
+
+    $invIdPriv = (int) ($bkWithCrew['invoice_id'] ?? 0);
+    $newTotPriv = (float) ($bkWithCrew['total_price'] ?? 0);
+    $halfPay = round($newTotPriv * 0.4, 2);
+    $remPay  = round($newTotPriv - $halfPay, 2);
+    $paidSynced = booking_payments_sync('tour', (int) $bkPriv['id'], $invIdPriv, $CID, [
+        ['pay_type' => 'Down Payment (DP)', 'pay_method' => 'Transfer', 'pay_date' => date('Y-m-d'), 'amount' => $halfPay],
+        ['pay_type' => 'Pelunasan', 'pay_method' => 'QRIS', 'pay_date' => date('Y-m-d'), 'amount' => $remPay],
+    ], 'tour-test');
+    $invSynced = invoice_find($invIdPriv);
+    $overpayBlocked = false;
+    try {
+        booking_payments_sync('tour', (int) $bkPriv['id'], $invIdPriv, $CID, [
+            ['pay_type' => 'Pembayaran Penuh (Full)', 'pay_method' => 'Transfer', 'pay_date' => date('Y-m-d'), 'amount' => $newTotPriv + 50000],
+        ], 'tour-test');
+    } catch (InvalidArgumentException $ex) {
+        $overpayBlocked = str_contains($ex->getMessage(), 'tidak boleh melebihi');
+    }
+    tour_ok(
+        abs($paidSynced - $newTotPriv) < 0.01
+        && ($invSynced['status'] ?? '') === 'paid'
+        && $overpayBlocked,
+        'booking_payments_sync mencatat multi-baris Pembayaran Trip (DP + Pelunasan), status paid & menolak overpay'
+    );
 } finally {
     $cleanup();
 }

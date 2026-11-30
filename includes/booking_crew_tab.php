@@ -17,18 +17,23 @@
  * - string $dispatchUrl  (opsional, mode detail) URL pengelola penjadwalan
  */
 
-$formId      = (string) ($formId ?? 'formTravelBooking');
-$companyId   = (int) ($companyId ?? 0);
-$canManage   = !empty($canManage);
-$showBbm     = !isset($showBbm) || !empty($showBbm);
-$bbmVal      = $showBbm ? max(0.0, (float) ($bbm ?? 0)) : 0.0;
-$crewRowsIn  = is_array($crew_rows ?? null) ? array_values($crew_rows) : [];
-$employees   = is_array($employees ?? null) ? $employees : [];
-$activeTab   = (string) ($activeTab ?? 'detail');
-$assignments = is_array($assignments ?? null) ? $assignments : [];
-$dispatchUrl = (string) ($dispatchUrl ?? '');
+$formId             = (string) ($formId ?? 'formTravelBooking');
+$companyId          = (int) ($companyId ?? 0);
+$canManage          = !empty($canManage);
+$showBbm            = !isset($showBbm) || !empty($showBbm);
+$showAutoRegulation = !isset($showAutoRegulation) || !empty($showAutoRegulation);
+$crewPanelTitle     = trim((string) ($crewPanelTitle ?? 'Karyawan')) ?: 'Karyawan';
+$bbmVal             = $showBbm ? max(0.0, (float) ($bbm ?? 0)) : 0.0;
+$crewRowsIn         = is_array($crew_rows ?? null) ? array_values($crew_rows) : [];
+$employees          = is_array($employees ?? null) ? $employees : [];
+$activeTab          = (string) ($activeTab ?? 'detail');
+$assignments        = is_array($assignments ?? null) ? $assignments : [];
+$dispatchUrl        = (string) ($dispatchUrl ?? '');
 
-$crewRolesList = ['Sopir', 'Sopir 1', 'Sopir 2', 'Sopir Cadangan', 'Kernet', 'Montir', 'Agen'];
+if (!isset($crewRolesList) || !is_array($crewRolesList) || !$crewRolesList) {
+    $crewRolesList = ['Sopir', 'Sopir 1', 'Sopir 2', 'Sopir Cadangan', 'Kernet', 'Montir', 'Agen'];
+}
+$defaultCrewRole = (string) ($defaultCrewRole ?? ($crewRolesList[0] ?? 'Sopir'));
 
 $empMetaById = [];
 foreach ($employees as $em) {
@@ -42,7 +47,7 @@ foreach ($crewRowsIn as $cr) {
 $totalOpsPreview = ($showBbm ? $bbmVal : 0.0) + $crewSubtotal;
 $isCrewActive    = ($activeTab === 'crew');
 ?>
-<div class="tab-pane fade<?= $isCrewActive ? ' show active' : '' ?>" id="tab-crew" role="tabpanel" aria-labelledby="tab-crew-btn" data-show-bbm="<?= $showBbm ? '1' : '0' ?>">
+<div class="tab-pane fade<?= $isCrewActive ? ' show active' : '' ?>" id="tab-crew" role="tabpanel" aria-labelledby="tab-crew-btn" data-show-bbm="<?= $showBbm ? '1' : '0' ?>" data-crew-roles="<?= e(json_encode(array_values($crewRolesList), JSON_UNESCAPED_UNICODE)) ?>" data-default-role="<?= e($defaultCrewRole) ?>">
     <?php if ($canManage): ?>
         <input type="hidden" name="crew_sync_present" value="1" form="<?= e($formId) ?>">
         <?php if (!$showBbm): ?>
@@ -75,15 +80,17 @@ $isCrewActive    = ($activeTab === 'crew');
     <div class="rnt-panel<?= empty($assignments) && $dispatchUrl === '' ? ' mb-0' : '' ?>">
         <div class="rnt-panel-header">
             <div class="d-flex align-items-center gap-2">
-                <span>Karyawan</span>
+                <span><?= e($crewPanelTitle) ?></span>
                 <span id="crewRegStatusMsg" class="small text-muted fw-normal"></span>
             </div>
             <?php if ($canManage): ?>
                 <div class="d-flex flex-wrap align-items-center gap-3">
-                    <button type="button" class="rnt-header-action" id="btnApplyRegulation"
-                        title="<?= $showBbm ? 'Hitung otomatis premi dan BBM sesuai peraturan komisi kategori armada' : 'Hitung otomatis premi sesuai peraturan komisi kategori armada' ?>">
-                        <i class="bi bi-calculator me-1"></i>Auto Hitung Komisi
-                    </button>
+                    <?php if ($showAutoRegulation): ?>
+                        <button type="button" class="rnt-header-action" id="btnApplyRegulation"
+                            title="<?= $showBbm ? 'Hitung otomatis premi dan BBM sesuai peraturan komisi kategori armada' : 'Hitung otomatis premi sesuai peraturan komisi kategori armada' ?>">
+                            <i class="bi bi-calculator me-1"></i>Auto Hitung Komisi
+                        </button>
+                    <?php endif; ?>
                     <button type="button" class="rnt-header-action" id="btnAddCrewRow">
                         <i class="bi bi-plus-lg me-1"></i>Tambah Baris
                     </button>
@@ -105,7 +112,7 @@ $isCrewActive    = ($activeTab === 'crew');
                 </thead>
                 <tbody id="crewTableBody">
                     <?php foreach ($crewRowsIn as $idx => $cr):
-                        $crType    = (string) ($cr['cost_type'] ?? $cr['type'] ?? 'Sopir');
+                        $crType    = (string) ($cr['cost_type'] ?? $cr['type'] ?? $defaultCrewRole);
                         $crEmpId   = (int) ($cr['employee_id'] ?? 0);
                         $crAmt     = max(0.0, (float) ($cr['amount'] ?? 0));
                         $paidTxId  = (int) ($cr['commission_cash_tx_id'] ?? 0);
