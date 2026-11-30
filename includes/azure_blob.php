@@ -473,6 +473,12 @@ function resolve_asset_data_uri(?string $path): string
             return 'data:image/png;base64,' . base64_encode(file_get_contents($brandLogo));
         }
     }
+    if (str_contains($path, 'logo_ttm') || str_contains($path, 'logo-ttm')) {
+        $brandLogo = dirname(__DIR__) . '/assets/brand/logo-ttm.png';
+        if (is_file($brandLogo)) {
+            return 'data:image/png;base64,' . base64_encode(file_get_contents($brandLogo));
+        }
+    }
 
     // 3. Unduh dari Azure Blob Storage jika berupa path blob
     $blob = azure_blob_get($path);
