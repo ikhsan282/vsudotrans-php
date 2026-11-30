@@ -278,6 +278,14 @@ function handleChatCompletions(req, res) {
       if (stderrBuf.length < 4096) {
         stderrBuf += chunk.toString('utf8');
       }
+      if (!headersSent && !resultError && /authentication required|waiting for authentication/i.test(stderrBuf)) {
+        resultError = 'agy authentication required';
+        if (child && !child.killed) {
+          try { child.kill('SIGKILL'); } catch (_) {}
+        }
+        release();
+        sendJson(res, 503, { error: { message: resultError, type: 'bridge_unavailable' } });
+      }
     });
 
     child.on('error', (err) => {
