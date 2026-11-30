@@ -11,7 +11,7 @@
 
 const EMPLOYEE_TYPES = [
     'Internal'  => 'Internal',
-    'Eksternal' => 'Mitra / Vendor',
+    'Eksternal' => 'Mitra',
 ];
 
 function employee_type_label(?string $type): string

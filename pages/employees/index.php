@@ -249,7 +249,7 @@ require __DIR__ . '/../../includes/header.php';
                     <td class="small text-nowrap"><?= !empty($r['join_date']) ? e(date('d-M-Y', strtotime((string) $r['join_date']))) : '-' ?></td>
                     <td>
                         <?php if ($empType === 'Eksternal'): ?>
-                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Mitra / Vendor</span>
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Mitra</span>
                         <?php else: ?>
                             <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Internal</span>
                         <?php endif; ?>
