@@ -292,8 +292,8 @@ function handleChatCompletions(req, res) {
       spawnErr = err.message || 'spawn error';
     });
 
-    req.on('close', () => {
-      if (!res.writableEnded && child && !child.killed) {
+    res.on('close', () => {
+      if (!res.writableFinished && child && !child.killed) {
         try { child.kill('SIGTERM'); } catch (_) {}
         setTimeout(() => {
           try { if (!child.killed) child.kill('SIGKILL'); } catch (_) {}
