@@ -112,9 +112,9 @@ $buildBranchFilter = static function (string $bookingType) use ($vehicleId, $dri
     }
     if ($q !== '') {
         $like = '%' . addcslashes($q, '%_\\') . '%';
-        $sql .= " AND (b.document_number LIKE ? OR comp.code LIKE ? OR p.name LIKE ? OR p.phone_number LIKE ? OR v.vehicle_number LIKE ? OR v.vehicle_category LIKE ? OR cv.name LIKE ? OR e.name LIKE ? OR oc.name LIKE ? OR dc.name LIKE ? OR EXISTS (SELECT 1 FROM booking_cost_lines bclq JOIN employees eq ON eq.id = bclq.employee_id WHERE bclq.booking_type = '{$bookingType}' AND bclq.booking_id = b.id AND bclq.cost_type <> 'payment' AND eq.name LIKE ?))";
-        $types .= str_repeat('s', 11);
-        array_push($params, $like, $like, $like, $like, $like, $like, $like, $like, $like, $like, $like);
+        $sql .= " AND (b.document_number LIKE ? OR comp.code LIKE ? OR p.name LIKE ? OR p.phone_number LIKE ? OR v.vehicle_number LIKE ? OR v.vehicle_category LIKE ? OR COALESCE(bv.name, '') LIKE ? OR COALESCE(mu.name, '') LIKE ? OR cv.name LIKE ? OR e.name LIKE ? OR oc.name LIKE ? OR dc.name LIKE ? OR EXISTS (SELECT 1 FROM booking_cost_lines bclq JOIN employees eq ON eq.id = bclq.employee_id WHERE bclq.booking_type = '{$bookingType}' AND bclq.booking_id = b.id AND bclq.cost_type <> 'payment' AND eq.name LIKE ?))";
+        $types .= str_repeat('s', 13);
+        array_push($params, $like, $like, $like, $like, $like, $like, $like, $like, $like, $like, $like, $like, $like);
     }
 
     return ['sql' => $sql, 'types' => $types, 'params' => $params];
@@ -232,9 +232,9 @@ if ($tourAllowed) {
     }
     if ($q !== '') {
         $like = '%' . addcslashes($q, '%_\\') . '%';
-        $tCond .= " AND (b.document_number LIKE ? OR comp.code LIKE ? OR p.name LIKE ? OR tp.name LIKE ? OR tp.destination LIKE ? OR COALESCE(b.guide_name, '') LIKE ? OR COALESCE(v.vehicle_number, '') LIKE ?)";
-        $tourTypes .= str_repeat('s', 7);
-        array_push($tourParams, $like, $like, $like, $like, $like, $like, $like);
+        $tCond .= " AND (b.document_number LIKE ? OR comp.code LIKE ? OR p.name LIKE ? OR tp.name LIKE ? OR tp.destination LIKE ? OR COALESCE(b.guide_name, '') LIKE ? OR COALESCE(v.vehicle_number, '') LIKE ? OR COALESCE(bv.name, '') LIKE ? OR COALESCE(mu.name, '') LIKE ?)";
+        $tourTypes .= str_repeat('s', 9);
+        array_push($tourParams, $like, $like, $like, $like, $like, $like, $like, $like, $like);
     }
     $tourSql = " UNION ALL
         SELECT 'tour' AS kind, b.id, b.company_id, comp.code AS company_code, comp.name AS company_name,
@@ -247,6 +247,7 @@ if ($tourAllowed) {
                v.id AS vehicle_id, COALESCE(v.vehicle_number, '') AS vehicle_number,
                tp.name AS vehicle_category,
                COALESCE(bv.name, '') AS brand_name,
+               COALESCE(mu.name, '') AS model_name,
                tp.code AS category_code, CONCAT('Wisata ', IF(b.trip_mode='open_trip','Open Trip','Private')) AS category_name, 'per_package' AS pricing_unit,
                0 AS assignment_id, COALESCE(b.driver_id, 0) AS driver_id,
                COALESCE(NULLIF(b.guide_name, ''), e.name, '') AS driver, COALESCE(NULLIF(b.guide_phone, ''), e.phone_number, '') AS driver_phone,
@@ -262,6 +263,7 @@ if ($tourAllowed) {
         JOIN passengers p ON p.id=b.passenger_id
         LEFT JOIN vehicles v ON v.id=b.vehicle_id
         LEFT JOIN brand_vehicles bv ON bv.id=v.brand_id
+        LEFT JOIN model_units mu ON mu.id=v.model_unit_id
         LEFT JOIN employees e ON e.id=b.driver_id
         LEFT JOIN invoices inv ON inv.id=(SELECT i2.id FROM invoices i2 WHERE i2.booking_type='tour' AND i2.booking_id=b.id AND i2.company_id=b.company_id ORDER BY i2.id DESC LIMIT 1)
         WHERE {$tourVisibility} AND b.date < ? AND b.end_date >= ?{$companySql} AND {$tCond}";
@@ -277,6 +279,7 @@ $sql = "SELECT 'travel' AS kind, b.id, b.company_id, comp.code AS company_code, 
                v.id AS vehicle_id, COALESCE(v.vehicle_number, '') AS vehicle_number,
                COALESCE(v.vehicle_category, '') AS vehicle_category,
                COALESCE(bv.name, '') AS brand_name,
+               COALESCE(mu.name, '') AS model_name,
                COALESCE(cv.code, '') AS category_code, COALESCE(cv.name, '') AS category_name, COALESCE(cv.pricing_unit, '') AS pricing_unit,
                ta.id AS assignment_id, COALESCE(ta.employee_id, 0) AS driver_id,
                COALESCE(e.name, '') AS driver, COALESCE(e.phone_number, '') AS driver_phone,
@@ -291,6 +294,7 @@ $sql = "SELECT 'travel' AS kind, b.id, b.company_id, comp.code AS company_code, 
         JOIN passengers p ON p.id=b.passenger_id
         LEFT JOIN vehicles v ON v.id=b.vehicle_id
         LEFT JOIN brand_vehicles bv ON bv.id=v.brand_id
+        LEFT JOIN model_units mu ON mu.id=v.model_unit_id
         LEFT JOIN category_vehicles cv ON cv.id=b.category_vehicle_id
         LEFT JOIN cities oc ON oc.id=b.pickup_point_city_id
         LEFT JOIN cities dc ON dc.id=b.delivery_point_city_id
@@ -309,6 +313,7 @@ $sql = "SELECT 'travel' AS kind, b.id, b.company_id, comp.code AS company_code, 
                v.id AS vehicle_id, COALESCE(v.vehicle_number, '') AS vehicle_number,
                COALESCE(v.vehicle_category, '') AS vehicle_category,
                COALESCE(bv.name, '') AS brand_name,
+               COALESCE(mu.name, '') AS model_name,
                COALESCE(cv.code, '') AS category_code, COALESCE(cv.name, '') AS category_name, COALESCE(cv.pricing_unit, '') AS pricing_unit,
                ta.id AS assignment_id, COALESCE(ta.employee_id, 0) AS driver_id,
                COALESCE(e.name, '') AS driver, COALESCE(e.phone_number, '') AS driver_phone,
@@ -323,6 +328,7 @@ $sql = "SELECT 'travel' AS kind, b.id, b.company_id, comp.code AS company_code, 
         JOIN passengers p ON p.id=b.passenger_id
         LEFT JOIN vehicles v ON v.id=b.vehicle_id
         LEFT JOIN brand_vehicles bv ON bv.id=v.brand_id
+        LEFT JOIN model_units mu ON mu.id=v.model_unit_id
         LEFT JOIN category_vehicles cv ON cv.id=b.category_vehicle_id
         LEFT JOIN cities oc ON oc.id=b.pickup_point_city_id
         LEFT JOIN cities dc ON dc.id=b.delivery_point_city_id
@@ -454,6 +460,12 @@ foreach ($rows as $row) {
     $plate = trim((string) ($row['vehicle_number'] ?? ''));
     $vehCategory = trim((string) ($row['vehicle_category'] ?? ''));
     $brandName = trim((string) ($row['brand_name'] ?? ''));
+    $modelName = trim((string) ($row['model_name'] ?? ''));
+    if ($brandName !== '' && $modelName !== '') {
+        $brandModel = stripos($modelName, $brandName) === 0 ? $modelName : ($brandName . ' ' . $modelName);
+    } else {
+        $brandModel = $brandName !== '' ? $brandName : $modelName;
+    }
     $driverName = trim((string) ($row['driver'] ?? ''));
     $passengerName = trim((string) $row['passenger']);
     $extraPax = (int) ($extraPaxMap[$kind][$id] ?? $row['extra_pax'] ?? 0);
@@ -478,7 +490,7 @@ foreach ($rows as $row) {
         $routeLabel !== '—' ? 'Rute: ' . $routeLabel : null,
         $categoryName !== '' ? 'Layanan: ' . $categoryName : null,
         ($kind !== 'tour' && $vehCategory !== '' && strcasecmp($vehCategory, $categoryName) !== 0) ? 'Tipe Armada: ' . $vehCategory : null,
-        $kind !== 'tour' && $brandName !== '' ? 'Merk: ' . $brandName : null,
+        $kind !== 'tour' && $brandModel !== '' ? 'Unit: ' . $brandModel : null,
         $kind !== 'tour' && $plate !== '' ? 'Armada: ' . $plate : null,
         $driverName !== '' ? (($kind === 'tour' ? 'Guide: ' : 'Sopir: ') . $driverName) : null,
     ]);
@@ -536,6 +548,7 @@ foreach ($rows as $row) {
             'vehicle_number'      => $plate,
             'vehicle_category'    => $vehCategory,
             'brand_name'          => $brandName,
+            'model_name'          => $modelName,
             'category_code'       => $categoryCode,
             'category_name'       => $categoryName,
             'assignment_id'       => $assignmentId,

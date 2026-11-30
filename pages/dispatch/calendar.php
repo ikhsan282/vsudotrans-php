@@ -619,6 +619,34 @@ document.addEventListener('DOMContentLoaded', function () {
         return (fallback && fallback !== '—') ? fallback : '';
     };
 
+    const formatVehicleBrandModel = (p) => {
+        const brand = String((p && p.brand_name) || '').trim();
+        const model = String((p && p.model_name) || '').trim();
+        if (brand && model) {
+            return model.toLowerCase().startsWith(brand.toLowerCase()) ? model : (brand + ' ' + model);
+        }
+        return brand || model;
+    };
+
+    const formatVehicleSummary = (p, includeCategory = false) => {
+        const bm = formatVehicleBrandModel(p);
+        const cat = String((p && p.vehicle_category) || '').trim();
+        const plate = String((p && p.vehicle_number) || '').trim();
+        const parts = [];
+        if (includeCategory && cat && (!bm || !bm.toLowerCase().includes(cat.toLowerCase()))) {
+            parts.push(cat);
+        }
+        if (bm) {
+            parts.push(bm);
+        } else if (cat) {
+            parts.push(cat);
+        }
+        if (plate && !parts.some(x => x.toLowerCase() === plate.toLowerCase())) {
+            parts.push(plate);
+        }
+        return parts.join(' · ');
+    };
+
     const isValidYmd = (val) => /^\d{4}-\d{2}-\d{2}$/.test(String(val || ''));
 
     const formatYmdLocal = (dt) => {
@@ -839,7 +867,7 @@ document.addEventListener('DOMContentLoaded', function () {
             : '';
         const isTour = p.kind === 'tour';
         const vehText = p.vehicle_number
-            ? [p.vehicle_category, p.vehicle_number].filter(Boolean).join(' · ')
+            ? (formatVehicleSummary(p, true) || p.vehicle_number)
             : 'Armada belum ditentukan';
         const drvText = p.driver || 'Sopir belum ditugaskan';
         const fleetRow = isTour
@@ -1033,12 +1061,7 @@ document.addEventListener('DOMContentLoaded', function () {
             vehEl.className = 'fw-semibold';
             document.getElementById('calModalDriver').textContent = p.driver ? ('Tour Guide: ' + p.driver) : 'Tour Guide belum ditentukan';
         } else {
-            const vehParts = [];
-            [p.vehicle_category, p.brand_name, p.vehicle_number].forEach(val => {
-                const s = String(val || '').trim();
-                if (s && !vehParts.some(x => x.toLowerCase() === s.toLowerCase())) vehParts.push(s);
-            });
-            const vehLabel = vehParts.join(' · ');
+            const vehLabel = formatVehicleSummary(p, true);
             vehEl.textContent = vehLabel || 'Armada belum ditentukan';
             vehEl.className = vehLabel
                 ? 'fw-semibold ops-cal-tabular'
@@ -1267,7 +1290,7 @@ document.addEventListener('DOMContentLoaded', function () {
             vehItems.push({ value: String(v.id), text: label, baseLabel: label, plate: String(v.vehicle_number || '') });
         });
         if (!foundCurV && curVid > 0) {
-            const extraLbl = [p.vehicle_number, p.brand_name, p.vehicle_category].filter(Boolean).join(' · ') || ('Armada #' + curVid);
+            const extraLbl = formatVehicleSummary(p, true) || ('Armada #' + curVid);
             vehItems.push({ value: String(curVid), text: extraLbl, baseLabel: extraLbl, plate: String(p.vehicle_number || '') });
         }
         syncAssignSelect(selV, vehItems, String(curVid), 'Cari armada / plat nomor...');
@@ -1477,10 +1500,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const stCls = statusBadgeClass[p.status] || 'badge bg-secondary';
                 const pmCls = payBadgeClass[p.payment_status] || 'badge bg-secondary';
                 const kindCls = 'badge ' + kindBadgeClass(p);
-                const listVeh = [p.vehicle_category, p.brand_name, p.vehicle_number]
-                    .map(v => String(v || '').trim())
-                    .filter((v, i, arr) => v && arr.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i)
-                    .join(' · ');
+                const listVeh = formatVehicleSummary(p, true);
                 const subBits = [
                     p.route_label && p.route_label !== '—' ? '<i class="bi bi-geo-alt me-1"></i>' + escHtml(p.route_label) : null,
                     p.category_name ? '<i class="bi bi-tag me-1"></i>' + escHtml(p.category_name) : null,
@@ -1513,7 +1533,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (viewType.startsWith('timeGrid') && !arg.event.allDay) {
                 const vehText = p.vehicle_number
-                    ? escHtml([p.vehicle_category, p.vehicle_number].filter(Boolean).join(' · '))
+                    ? escHtml(formatVehicleSummary(p, false))
                     : '<span class="fc-vst-missing-chip">Tanpa Mobil</span>';
                 const drvText = p.driver
                     ? escHtml(p.driver)
@@ -1544,7 +1564,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 row2Bits.push(escHtml(routeShort));
             }
             if (p.vehicle_number) {
-                const vehSummary = [p.vehicle_category, p.vehicle_number].filter(Boolean).join(' · ');
+                const vehSummary = formatVehicleSummary(p, false);
                 row2Bits.push('<span class="fc-vst-plate">' + escHtml(vehSummary) + '</span>');
             } else {
                 row2Bits.push('<span class="fc-vst-missing-chip">Tanpa Mobil</span>');
@@ -1872,6 +1892,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 p.vehicle_number = data.vehicle_number || '';
                 p.vehicle_category = data.vehicle_category || '';
                 p.brand_name = data.brand_name || '';
+                p.model_name = data.model_name || '';
                 p.driver_id = Number(data.driver_id || 0);
                 p.driver = data.driver || '';
                 p.driver_phone = data.driver_phone || '';
@@ -1883,13 +1904,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 p.status_label = data.status_label || p.status_label;
 
                 const vehEl = document.getElementById('calModalVehicle');
-                const vehParts = [];
-                [p.vehicle_category, p.brand_name, p.vehicle_number].forEach(val => {
-                    const s = String(val || '').trim();
-                    if (s && !vehParts.some(x => x.toLowerCase() === s.toLowerCase())) vehParts.push(s);
-                });
                 if (vehEl) {
-                    const vLbl = vehParts.join(' · ');
+                    const vLbl = formatVehicleSummary(p, true);
                     vehEl.textContent = vLbl || 'Armada belum ditentukan';
                     vehEl.className = vLbl ? 'fw-semibold ops-cal-tabular' : 'small text-body-secondary fst-italic';
                 }

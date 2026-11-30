@@ -27,7 +27,7 @@ check(str_contains($events, "can('travel.view')") && str_contains($events, "can(
 check(str_contains($events, '$travelVisibility') && str_contains($events, '$rentalVisibility'), 'unauthorized booking categories are omitted');
 check(str_contains($events, 'T\\d{2}:\\d{2}:\\d{2}') && str_contains($events, "format('Y-m-d\\\\TH:i:s')"), 'feed validates full ISO datetime timestamps');
 check(str_contains($events, 'catch (Throwable)'), 'malformed ISO datetime is rejected without fatal error');
-check(substr_count($events, '{$companySql}') === 2, 'both event sources apply company scope for normal users');
+check(substr_count($events, '{$companySql}') >= 3, 'all event sources apply company scope for normal users');
 check(str_contains($events, '$errors[\'warning_count\']') && str_contains($events, '$errors[\'error_count\']'), 'date validation rejects normalized invalid dates');
 check(str_contains($events, "'travel' AS kind") && str_contains($events, "'rental' AS kind"), 'calendar feeds travel and rental');
 check(str_contains($events, "b.start_date < ? AND b.end_date >= ?"), 'rental feed includes overlapping multi-day bookings');
@@ -182,6 +182,14 @@ check(
     str_contains($events, "'startEditable'")
     && str_contains($events, "'company_id'"),
     'calendar events expose drag-drop editability and company_id'
+);
+check(
+    str_contains($events, "'model_name'          => \$modelName")
+    && str_contains($events, 'LEFT JOIN model_units mu ON mu.id=v.model_unit_id')
+    && str_contains($assignEndpoint, "'model_name'")
+    && str_contains($view, 'p.model_name')
+    && str_contains($view, 'formatVehicleBrandModel'),
+    'calendar events, quick assign, and view include vehicle brand and model name'
 );
 check(
     str_contains($view, 'editable: true')

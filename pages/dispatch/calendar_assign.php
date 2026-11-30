@@ -163,9 +163,9 @@ try {
     audit('booking.' . $kind . '.assign', "Pemesanan #{$bookingId} armada #{$vehicleId} sopir #{$driverId} (Kalender)");
 
     // Baca kembali state armada & sopir terbaru
-    $vehInfo = ['vehicle_number' => '', 'vehicle_category' => '', 'brand_name' => ''];
+    $vehInfo = ['vehicle_number' => '', 'vehicle_category' => '', 'brand_name' => '', 'model_name' => ''];
     if ($vehicleId > 0) {
-        $stVI = $db->prepare('SELECT COALESCE(v.vehicle_number, "") AS vehicle_number, COALESCE(v.vehicle_category, "") AS vehicle_category, COALESCE(bv.name, "") AS brand_name FROM vehicles v LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id WHERE v.id = ? LIMIT 1');
+        $stVI = $db->prepare('SELECT COALESCE(v.vehicle_number, "") AS vehicle_number, COALESCE(v.vehicle_category, "") AS vehicle_category, COALESCE(bv.name, "") AS brand_name, COALESCE(mu.name, "") AS model_name FROM vehicles v LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id LEFT JOIN model_units mu ON mu.id = v.model_unit_id WHERE v.id = ? LIMIT 1');
         $stVI->bind_param('i', $vehicleId);
         $stVI->execute();
         $vehInfo = $stVI->get_result()->fetch_assoc() ?: $vehInfo;
@@ -187,6 +187,7 @@ try {
         'vehicle_number'     => (string) $vehInfo['vehicle_number'],
         'vehicle_category'   => (string) $vehInfo['vehicle_category'],
         'brand_name'         => (string) $vehInfo['brand_name'],
+        'model_name'         => (string) $vehInfo['model_name'],
         'driver_id'          => $resolvedDrvId,
         'driver'             => $resolvedDrvName,
         'driver_phone'       => $resolvedDrvPhone,
