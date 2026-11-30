@@ -9,7 +9,6 @@ import QRCode from 'qrcode';
 import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
 import makeWASocket, {
-  Browsers,
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
@@ -484,7 +483,7 @@ async function startSession(sessionKey) {
       keys: makeCacheableSignalKeyStore(authState.keys, logger),
     },
     logger,
-    browser: SYNC_FULL_HISTORY ? Browsers.macOS('Desktop') : ['VSudoTrans', 'Chrome', '1.0.0'],
+    browser: ['VSudoTrans', 'Chrome', '1.0.0'],
     syncFullHistory: SYNC_FULL_HISTORY,
     markOnlineOnConnect: false,
     generateHighQualityLinkPreview: false,
