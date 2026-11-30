@@ -170,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $seenPax[$px] = true;
                     $ppx = parse_rupiah_input($tPpxs[$k] ?? 0);
                     $tot = parse_rupiah_input($tTots[$k] ?? 0);
-                    if ($ppx > 0 && $tot <= 0) {
+                    if ($ppx > 0) {
                         $tot = round($ppx * $px, 2);
                     } elseif ($tot > 0 && $ppx <= 0) {
                         $ppx = round($tot / $px, 2);
@@ -361,25 +361,44 @@ require __DIR__ . '/../../../includes/header.php';
 
         <!-- SIMULASI MODAL HPP VS HARGA JUAL (LIVE) -->
         <?php
-        $simPaxes = [];
+        $simByPax = [];
         foreach ($tiers as $tr) {
             $pxVal = (int) ($tr['pax_count'] ?? 0);
-            if ($pxVal > 0 && !in_array($pxVal, $simPaxes, true)) {
-                $simPaxes[] = $pxVal;
+            if ($pxVal <= 0) {
+                continue;
             }
+            $savedPpx = (float) ($tr['price_per_pax'] ?? 0);
+            $savedTot = (float) ($tr['total_price'] ?? 0);
+            $simByPax[$pxVal] = [
+                'pax'           => $pxVal,
+                'price_per_pax' => $savedPpx,
+                'total_price'   => $savedTot,
+                'manual'        => $savedPpx > 0,
+            ];
         }
-        sort($simPaxes);
-        if (!$simPaxes) {
-            $simPaxes = [2, 3, 4, 6, 8, 10, 12, 15];
+        ksort($simByPax);
+        $simRows = array_values($simByPax);
+        if (!$simRows) {
+            foreach ([2, 3, 4, 6, 8, 10, 12, 15] as $defPx) {
+                $simRows[] = [
+                    'pax'           => $defPx,
+                    'price_per_pax' => 0.0,
+                    'total_price'   => 0.0,
+                    'manual'        => false,
+                ];
+            }
         }
         ?>
         <div class="card shadow-sm border-0 mb-3">
             <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     <span class="fw-bold"><i class="bi bi-bar-chart-line me-1 text-info"></i>Simulasi Modal HPP vs Harga Jual (Live)</span>
-                    <div class="text-muted" style="font-size:.75rem">Angka dihitung otomatis setiap ada perubahan nominal komponen, margin, pembulatan, atau jumlah peserta (pax).</div>
+                    <div class="text-muted" style="font-size:.75rem">Kolom <strong>Harga Jual / Org</strong> dapat diedit manual agar sesuai harga brosur &amp; tidak akan tertimpa saat disimpan. Klik ikon reset jika ingin menghitung ulang dari margin.</div>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddSimRow"><i class="bi bi-plus-lg me-1"></i>Tambah Baris Pax</button>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnRecalcSim"><i class="bi bi-arrow-counterclockwise me-1"></i>Hitung Ulang dari Margin</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddSimRow"><i class="bi bi-plus-lg me-1"></i>Tambah Baris Pax</button>
+                </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -389,29 +408,38 @@ require __DIR__ . '/../../../includes/header.php';
                                 <th style="width:120px">Peserta (Pax)</th>
                                 <th class="text-end">Modal (HPP)</th>
                                 <th class="text-end">Rincian Jual</th>
-                                <th class="text-end">Harga Jual / Org</th>
+                                <th class="text-end" style="width:165px;min-width:145px">Harga Jual / Org</th>
                                 <th class="text-end">Total Harga Grup</th>
                                 <th class="text-end">Estimasi Profit</th>
-                                <th style="width:44px"></th>
+                                <th style="width:78px"></th>
                             </tr>
                         </thead>
                         <tbody id="pkgSimBody">
-                        <?php foreach ($simPaxes as $si => $sPx): ?>
-                            <tr class="pkg-sim-row">
+                        <?php foreach ($simRows as $si => $sRow): ?>
+                            <tr class="pkg-sim-row" data-manual="<?= !empty($sRow['manual']) ? '1' : '0' ?>">
                                 <td>
                                     <div class="d-flex align-items-center gap-1">
-                                        <input type="number" min="1" name="tier_pax[<?= $si ?>]" class="form-control form-control-sm js-sim-pax text-center" style="width:76px" value="<?= (int) $sPx ?>">
+                                        <input type="number" min="1" name="tier_pax[<?= $si ?>]" class="form-control form-control-sm js-sim-pax text-center" style="width:76px" value="<?= (int) $sRow['pax'] ?>">
                                         <span class="text-muted">pax</span>
                                     </div>
-                                    <input type="hidden" name="tier_price_per_pax[<?= $si ?>]" class="js-sim-hid-ppx" value="0">
-                                    <input type="hidden" name="tier_total[<?= $si ?>]" class="js-sim-hid-tot" value="0">
+                                    <input type="hidden" name="tier_total[<?= $si ?>]" class="js-sim-hid-tot" value="<?= e((string) round((float) $sRow['total_price'])) ?>">
                                 </td>
                                 <td class="text-end js-sim-cost">Rp 0</td>
                                 <td class="text-end text-muted js-sim-sell">Rp 0</td>
-                                <td class="text-end fw-semibold js-sim-ppx">Rp 0</td>
+                                <td class="text-end">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text">Rp</span>
+                                        <input type="text" inputmode="numeric" name="tier_price_per_pax[<?= $si ?>]" class="form-control form-control-sm js-sim-ppx-input js-rupiah-input text-end fw-semibold<?= !empty($sRow['manual']) ? ' border-primary' : '' ?>" value="<?= $sRow['price_per_pax'] > 0 ? e(format_nominal((float) $sRow['price_per_pax'])) : '' ?>" placeholder="Auto">
+                                    </div>
+                                </td>
                                 <td class="text-end fw-semibold text-primary js-sim-tot">Rp 0</td>
                                 <td class="text-end fw-bold js-sim-prof">Rp 0</td>
-                                <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger js-del-sim" title="Hapus baris"><i class="bi bi-x"></i></button></td>
+                                <td class="text-center">
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary js-reset-sim" title="Hitung ulang dari margin"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger js-del-sim" title="Hapus baris"><i class="bi bi-x"></i></button>
+                                    </div>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -451,6 +479,10 @@ require __DIR__ . '/../../../includes/header.php';
 
   function fmtRp(n) {
     return 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
+  }
+  function fmtNum(n) {
+    var rounded = Math.round(Number(n || 0));
+    return window.formatRupiah ? window.formatRupiah(rounded) : rounded.toLocaleString('id-ID');
   }
   function parseRp(v) {
     return window.parseRupiah ? window.parseRupiah(v) : (Number(String(v || '0').replace(/[^0-9]/g, '')) || 0);
@@ -503,18 +535,33 @@ require __DIR__ . '/../../../includes/header.php';
     var openPxPrice = openPxEl ? parseRp(openPxEl.value) : 0;
 
     simBody.querySelectorAll('tr.pkg-sim-row').forEach(function (tr) {
-      var pxInput = tr.querySelector('.js-sim-pax');
-      var px      = Math.max(1, parseInt(pxInput.value, 10) || 1);
-      var r       = calcActualForPax(px);
+      var pxInput  = tr.querySelector('.js-sim-pax');
+      var px       = Math.max(1, parseInt(pxInput.value, 10) || 1);
+      var r        = calcActualForPax(px);
+      var ppxInput = tr.querySelector('.js-sim-ppx-input');
+      var isManual = tr.dataset.manual === '1';
       var sellPubTot, perPax;
 
       if (isOpen && openPxPrice > 0) {
-        sellPubTot = openPxPrice * px;
         perPax     = openPxPrice;
+        sellPubTot = openPxPrice * px;
+        if (ppxInput) {
+          if (document.activeElement !== ppxInput) ppxInput.value = fmtNum(perPax);
+          ppxInput.classList.remove('border-primary');
+        }
+      } else if (isManual && ppxInput) {
+        perPax     = parseRp(ppxInput.value);
+        sellPubTot = perPax * px;
+        ppxInput.classList.add('border-primary');
       } else {
-        var rawTot = margin > 0 ? (r.sell * (1 + margin / 100)) : r.sell;
-        sellPubTot = (margin > 0 && step > 1) ? (Math.ceil(rawTot / step) * step) : Math.round(rawTot);
-        perPax     = Math.round(sellPubTot / px);
+        var rawTot    = margin > 0 ? (r.sell * (1 + margin / 100)) : r.sell;
+        var rawPerPax = rawTot / px;
+        perPax        = (margin > 0 && step > 1) ? (Math.ceil(rawPerPax / step) * step) : Math.round(rawPerPax);
+        sellPubTot    = perPax * px;
+        if (ppxInput) {
+          if (document.activeElement !== ppxInput) ppxInput.value = fmtNum(perPax);
+          ppxInput.classList.remove('border-primary');
+        }
       }
 
       var profit       = sellPubTot - r.cost;
@@ -522,13 +569,11 @@ require __DIR__ . '/../../../includes/header.php';
 
       tr.querySelector('.js-sim-cost').textContent = fmtRp(r.cost);
       tr.querySelector('.js-sim-sell').textContent = fmtRp(r.sell);
-      tr.querySelector('.js-sim-ppx').textContent  = fmtRp(perPax);
       tr.querySelector('.js-sim-tot').textContent  = fmtRp(sellPubTot);
       var profEl = tr.querySelector('.js-sim-prof');
       profEl.textContent = fmtRp(profit) + ' (' + actualMargin + '%)';
       profEl.className   = 'text-end fw-bold js-sim-prof ' + (profit >= 0 ? 'text-success' : 'text-danger');
 
-      tr.querySelector('.js-sim-hid-ppx').value = String(Math.round(perPax));
       tr.querySelector('.js-sim-hid-tot').value = String(Math.round(sellPubTot));
     });
   }
@@ -561,25 +606,45 @@ require __DIR__ . '/../../../includes/header.php';
     var nextPx = maxPx + 1;
     var tr = document.createElement('tr');
     tr.className = 'pkg-sim-row';
+    tr.dataset.manual = '0';
     tr.innerHTML = '<td><div class="d-flex align-items-center gap-1"><input type="number" min="1" name="tier_pax[' + k + ']" class="form-control form-control-sm js-sim-pax text-center" style="width:76px" value="' + nextPx + '"><span class="text-muted">pax</span></div>'
-      + '<input type="hidden" name="tier_price_per_pax[' + k + ']" class="js-sim-hid-ppx" value="0">'
       + '<input type="hidden" name="tier_total[' + k + ']" class="js-sim-hid-tot" value="0"></td>'
       + '<td class="text-end js-sim-cost">Rp 0</td>'
       + '<td class="text-end text-muted js-sim-sell">Rp 0</td>'
-      + '<td class="text-end fw-semibold js-sim-ppx">Rp 0</td>'
+      + '<td class="text-end"><div class="input-group input-group-sm"><span class="input-group-text">Rp</span><input type="text" inputmode="numeric" name="tier_price_per_pax[' + k + ']" class="form-control form-control-sm js-sim-ppx-input js-rupiah-input text-end fw-semibold" value="" placeholder="Auto"></div></td>'
       + '<td class="text-end fw-semibold text-primary js-sim-tot">Rp 0</td>'
       + '<td class="text-end fw-bold js-sim-prof">Rp 0</td>'
-      + '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger js-del-sim" title="Hapus baris"><i class="bi bi-x"></i></button></td>';
+      + '<td class="text-center"><div class="btn-group btn-group-sm"><button type="button" class="btn btn-sm btn-outline-secondary js-reset-sim" title="Hitung ulang dari margin"><i class="bi bi-arrow-counterclockwise"></i></button><button type="button" class="btn btn-sm btn-outline-danger js-del-sim" title="Hapus baris"><i class="bi bi-x"></i></button></div></td>';
     simBody.appendChild(tr);
     renderSimulation();
   });
 
+  document.getElementById('btnRecalcSim').addEventListener('click', function () {
+    simBody.querySelectorAll('tr.pkg-sim-row').forEach(function (tr) {
+      tr.dataset.manual = '0';
+    });
+    renderSimulation();
+  });
+
   var pkgForm = document.getElementById('tourPkgForm');
-  pkgForm.addEventListener('input', renderSimulation);
+  pkgForm.addEventListener('input', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('js-sim-ppx-input')) {
+      var row = e.target.closest('tr.pkg-sim-row');
+      if (row) row.dataset.manual = '1';
+    }
+    renderSimulation();
+  });
   pkgForm.addEventListener('change', renderSimulation);
   pkgForm.addEventListener('click', function (e) {
     var delR = e.target.closest('.js-del-row');
     if (delR) { delR.closest('tr').remove(); renderSimulation(); return; }
+    var resetS = e.target.closest('.js-reset-sim');
+    if (resetS) {
+      var rRow = resetS.closest('tr.pkg-sim-row');
+      if (rRow) rRow.dataset.manual = '0';
+      renderSimulation();
+      return;
+    }
     var delS = e.target.closest('.js-del-sim');
     if (delS) { delS.closest('tr').remove(); renderSimulation(); }
   });
