@@ -1631,6 +1631,13 @@ function tour_booking_delete(int $bookingId, int $companyId): string
         throw new RuntimeException('Pemesanan wisata tidak ditemukan.');
     }
     finance_assert_unlocked($companyId, (string) $bk['date'], 'Hapus pemesanan wisata');
+    $paidCommTxId = booking_paid_commission_tx_id('tour', $bookingId, $companyId);
+    if ($paidCommTxId > 0) {
+        throw new RuntimeException(
+            'Pemesanan ini memiliki komisi Tour Guide yang sudah dibayar lewat Pengeluaran #' . $paidCommTxId
+            . '. Hapus data Pengeluaran tersebut terlebih dahulu sebelum menghapus pemesanan.'
+        );
+    }
 
     $db->begin_transaction();
     try {

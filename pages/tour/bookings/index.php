@@ -78,7 +78,7 @@ $st->close();
 
 $actions = [];
 if ($canManage && $cid !== null) {
-    $actions[] = ['label' => 'Buat Pemesanan Wisata', 'href' => 'pages/tour/bookings/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-primary'];
+    $actions[] = ['label' => 'Buat Pemesanan Wisata', 'href' => 'pages/tour/bookings/detail.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-primary'];
 }
 
 $active = 'tour_bookings';
@@ -147,7 +147,7 @@ require __DIR__ . '/../../../includes/header.php';
                                 <i class="bi bi-calendar2-x fs-2 d-block mb-2 opacity-50"></i>
                                 <div class="fw-semibold">Belum ada pemesanan wisata.</div>
                                 <?php if ($canManage && $cid !== null): ?>
-                                    <a href="<?= e(APP_URL) ?>/pages/tour/bookings/form.php" class="btn btn-sm btn-primary mt-2"><i class="bi bi-plus-lg me-1"></i>Buat Pemesanan Wisata</a>
+                                    <a href="<?= e(APP_URL) ?>/pages/tour/bookings/detail.php" class="btn btn-sm btn-primary mt-2"><i class="bi bi-plus-lg me-1"></i>Buat Pemesanan Wisata</a>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -181,10 +181,9 @@ require __DIR__ . '/../../../includes/header.php';
                             </td>
                             <td><?= status_badge((string) $r['current_status']) ?></td>
                             <td class="text-end text-nowrap">
-                                <a href="detail.php?id=<?= (int) $r['id'] ?>" class="btn btn-sm btn-outline-primary py-0 px-2">Detail</a>
-                                <?php if ($canManage): ?>
-                                    <a href="form.php?id=<?= (int) $r['id'] ?>" class="btn btn-sm btn-outline-secondary py-0 px-2" title="Edit Pemesanan"><i class="bi bi-pencil-square"></i></a>
-                                <?php endif; ?>
+                                <a href="detail.php?id=<?= (int) $r['id'] ?>" class="btn btn-sm btn-outline-primary py-0 px-2" title="Detail / Ubah Pemesanan">
+                                    <i class="bi <?= $canManage ? 'bi-pencil-square' : 'bi-eye' ?> me-1"></i><?= $canManage ? 'Detail / Edit' : 'Detail' ?>
+                                </a>
                                 <a href="<?= e(APP_URL) ?>/tiket.php?no=<?= urlencode((string) $r['document_number']) ?>" target="_blank" class="btn btn-sm btn-outline-danger py-0 px-2" title="Voucher PDF"><i class="bi bi-file-earmark-pdf"></i></a>
                             </td>
                         </tr>
