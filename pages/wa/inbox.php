@@ -295,6 +295,28 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         </div>
     </div>
 </main>
+
+<!-- Modal Konfirmasi Hapus Pesan -->
+<div class="modal fade" id="waDeleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-trash3 me-1 text-danger"></i>Hapus Pesan</h6>
+                <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="bg-body-tertiary border rounded p-2 mb-2 text-truncate fst-italic" id="waDelPreview"></div>
+                <p class="text-muted mb-2" id="waDelHint"></p>
+                <div class="alert alert-danger py-1 px-2 small mb-0 d-none" id="waDelErr"></div>
+            </div>
+            <div class="modal-footer flex-column align-items-stretch gap-1 py-2">
+                <button type="button" class="btn btn-sm btn-danger d-none" id="waDelEveryoneBtn"><i class="bi bi-slash-circle me-1"></i>Hapus untuk Semua (WhatsApp)</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="waDelLocalBtn"><i class="bi bi-trash me-1"></i>Hapus dari Inbox Saja</button>
+                <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Batal</button>
+            </div>
+        </div>
+    </div>
+</div>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
 <script>
 (function () {
@@ -712,6 +734,33 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-decoration-none wa-btn-quote" data-wamid="' + esc(wamid) + '" data-qtxt="' + esc(qtxt || 'Pesan') + '" data-qauthor="' + esc(qauthor || '') + '" title="Balas pesan ini"><i class="bi bi-reply"></i></button>';
   }
 
+  function buildDeleteBtnHtml(msgId) {
+    if (!CAN_REPLY_GLOBAL || (state.activeConv && state.activeConv.can_reply === 0)) return '';
+    return '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted text-decoration-none wa-btn-delete" data-mid="' + msgId + '" title="Hapus pesan"><i class="bi bi-trash"></i></button>';
+  }
+
+  function markBubbleRevoked(msgId) {
+    if (!msgId || !elMsgContainer) return;
+    var row = elMsgContainer.querySelector('[data-mid="' + msgId + '"]');
+    if (!row || row.getAttribute('data-deleted') === '1') return;
+    row.setAttribute('data-deleted', '1');
+    row.setAttribute('data-type', 'deleted');
+    var bubble = row.querySelector('.wa-bubble');
+    if (!bubble) return;
+    bubble.querySelectorAll('.wa-quote-box, .wa-msg-body, .wa-revoked-body, .mb-1, audio, video').forEach(function (el) {
+      el.remove();
+    });
+    var footer = bubble.querySelector('.d-flex.justify-content-end');
+    var placeholder = '<div class="small text-muted fst-italic wa-revoked-body"><i class="bi bi-slash-circle me-1"></i>Pesan ini telah dihapus</div>';
+    if (footer) {
+      footer.insertAdjacentHTML('beforebegin', placeholder);
+      var rSlot = footer.querySelector('.wa-reply-slot');
+      if (rSlot) rSlot.innerHTML = '';
+    }
+    var errSlot = bubble.querySelector('.wa-err-slot');
+    if (errSlot) errSlot.innerHTML = '';
+  }
+
   function hydrateBubbleWamid(msgId, wamid) {
     var cleanWamid = String(wamid || '').trim();
     if (!msgId || !cleanWamid || !elMsgContainer) return;
@@ -727,13 +776,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   }
 
   function renderBubbleHtml(m) {
+    var isDeleted = m.msg_type === 'deleted';
     var rowCls = m.msg_type === 'note' ? 'note' : (m.direction === 'out' ? 'out' : 'in');
     var partHtml = '';
-    if (m.direction === 'in' && m.participant_name) {
+    if (!isDeleted && m.direction === 'in' && m.participant_name) {
       partHtml = '<div class="fw-semibold text-primary mb-1" style="font-size:.73rem">' + esc(m.participant_name) + '</div>';
     }
     var quoteHtml = '';
-    if (m.quoted_body || m.quoted_wa_msg_id) {
+    if (!isDeleted && (m.quoted_body || m.quoted_wa_msg_id)) {
       var qLabel = m.quoted_body || 'Pesan dibalas';
       var qJumpAttr = m.quoted_wa_msg_id
         ? (' wa-quote-jump" data-jump-wamid="' + esc(m.quoted_wa_msg_id) + '" role="button" tabindex="0" title="Klik untuk menuju pesan yang dibalas"')
@@ -741,7 +791,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       quoteHtml = '<div class="wa-quote-box text-truncate' + qJumpAttr + '><i class="bi bi-reply-fill me-1 opacity-75"></i>' + esc(qLabel) + '</div>';
     }
     var mediaHtml = '';
-    if (m.media_url) {
+    if (!isDeleted && m.media_url) {
       if (m.msg_type === 'image' || m.msg_type === 'sticker') {
         mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" target="_blank" rel="noopener"><img src="' + esc(m.media_url) + '" alt="Media" class="rounded img-fluid" style="max-height:240px"></a></div>';
       } else if (m.msg_type === 'audio') {
@@ -751,7 +801,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       } else {
         mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="bi bi-file-earmark-arrow-down me-1"></i>' + esc(m.media_name || 'Unduh Dokumen') + '</a></div>';
       }
-    } else if (['image', 'video', 'document', 'audio', 'sticker'].indexOf(m.msg_type) !== -1) {
+    } else if (!isDeleted && ['image', 'video', 'document', 'audio', 'sticker'].indexOf(m.msg_type) !== -1) {
       var phMap = {
         image: ['bi-image', '[Foto]'],
         video: ['bi-camera-video', '[Video]'],
@@ -762,16 +812,21 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       var ph = phMap[m.msg_type] || ['bi-paperclip', '[' + m.msg_type + ']'];
       mediaHtml = '<div class="small text-muted fst-italic mb-1"><i class="bi ' + ph[0] + ' me-1"></i>' + esc(ph[1]) + '</div>';
     }
-    var qPreviewTxt = (m.body || (m.media_name ? ('[' + m.msg_type + '] ' + m.media_name) : ('[' + m.msg_type + ']'))).slice(0, 80);
+    var qPreviewTxt = isDeleted
+      ? 'Pesan ini telah dihapus'
+      : (m.body || (m.media_name ? ('[' + m.msg_type + '] ' + m.media_name) : ('[' + m.msg_type + ']'))).slice(0, 80);
     var qAuthor = m.direction === 'out'
       ? 'Anda'
       : (m.participant_name || (state.activeConv && (state.activeConv.contact_name || state.activeConv.phone)) || 'Pelanggan');
-    var replySlotHtml = m.msg_type !== 'note'
+    var replySlotHtml = (!isDeleted && m.msg_type !== 'note')
       ? ('<span class="wa-reply-slot">' + buildReplyBtnHtml(m.wa_message_id || '', qPreviewTxt, qAuthor) + '</span>')
       : '';
+    var delBtnHtml = buildDeleteBtnHtml(m.id);
 
     var bodyHtml = '';
-    if (m.body) {
+    if (isDeleted) {
+      bodyHtml = '<div class="small text-muted fst-italic wa-revoked-body"><i class="bi bi-slash-circle me-1"></i>Pesan ini telah dihapus</div>';
+    } else if (m.body) {
       if (m.msg_type === 'location') {
         var mUrl = String(m.body).match(/https:\/\/maps\.google\.com\/\?q=[^\s]+/i);
         if (mUrl) {
@@ -789,17 +844,19 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }
 
     var wamidAttr = m.wa_message_id ? (' data-wamid="' + esc(m.wa_message_id) + '"') : '';
-    return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '"' + wamidAttr + ' data-day="' + esc(msgDayKey(m.wa_timestamp)) + '" data-qtxt="' + esc(qPreviewTxt) + '" data-qauthor="' + esc(qAuthor) + '">'
+    var delAttr = isDeleted ? ' data-deleted="1"' : '';
+    return '<div class="wa-bubble-row ' + rowCls + '" data-mid="' + m.id + '"' + wamidAttr + delAttr + ' data-dir="' + esc(m.direction || 'in') + '" data-type="' + esc(m.msg_type || 'text') + '" data-day="' + esc(msgDayKey(m.wa_timestamp)) + '" data-qtxt="' + esc(qPreviewTxt) + '" data-qauthor="' + esc(qAuthor) + '">'
       + '<div class="wa-bubble ' + rowCls + '">'
       + partHtml + quoteHtml + mediaHtml
       + bodyHtml
       + '<div class="d-flex justify-content-end align-items-center mt-1" style="font-size:.67rem;opacity:.85">'
       + senderBadge(m)
       + '<span>' + esc(fmtTime(m.wa_timestamp)) + '</span>'
-      + '<span class="wa-ack-slot">' + (m.direction === 'out' && m.msg_type !== 'note' ? ackIcon(m.ack_status) : '') + '</span>'
+      + '<span class="wa-ack-slot">' + (!isDeleted && m.direction === 'out' && m.msg_type !== 'note' ? ackIcon(m.ack_status) : '') + '</span>'
       + replySlotHtml
+      + delBtnHtml
       + '</div>'
-      + '<div class="wa-err-slot">' + (m.error_msg ? '<div class="text-danger small mt-1">' + esc(m.error_msg) + '</div>' : '') + '</div>'
+      + '<div class="wa-err-slot">' + (!isDeleted && m.error_msg ? '<div class="text-danger small mt-1">' + esc(m.error_msg) + '</div>' : '') + '</div>'
       + '</div></div>';
   }
 
@@ -1274,6 +1331,13 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           });
         }
 
+        var revokedIds = d.revoked_ids || [];
+        if (revokedIds.length) {
+          revokedIds.forEach(function (rid) {
+            markBubbleRevoked(rid);
+          });
+        }
+
         var msgs = d.messages || [];
         if (msgs.length) {
           var wasNearBottom = (elMsgScroll.scrollHeight - elMsgScroll.scrollTop - elMsgScroll.clientHeight) < 120;
@@ -1689,6 +1753,123 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       elCrmPanel.classList.remove('show-mobile');
     }
   });
+
+  // Hapus Pesan (Inbox Saja vs Hapus untuk Semua di WhatsApp)
+  var elDelModalEl = document.getElementById('waDeleteModal');
+  var elDelPreview = document.getElementById('waDelPreview');
+  var elDelHint = document.getElementById('waDelHint');
+  var elDelErr = document.getElementById('waDelErr');
+  var elDelEveryoneBtn = document.getElementById('waDelEveryoneBtn');
+  var elDelLocalBtn = document.getElementById('waDelLocalBtn');
+  var pendingDelMid = 0;
+
+  function setDelButtonsDisabled(dis) {
+    if (elDelEveryoneBtn) elDelEveryoneBtn.disabled = dis;
+    if (elDelLocalBtn) elDelLocalBtn.disabled = dis;
+  }
+
+  function executeDeleteMessage(scope) {
+    if (!pendingDelMid || !state.convId) return;
+    var reqMid = pendingDelMid;
+    var reqCid = state.convId;
+    if (elDelErr) {
+      elDelErr.textContent = '';
+      elDelErr.classList.add('d-none');
+    }
+    setDelButtonsDisabled(true);
+    fetch(ACT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        csrf_token: CSRF,
+        action: 'delete_message',
+        conv_id: reqCid,
+        message_id: reqMid,
+        scope: scope
+      })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        setDelButtonsDisabled(false);
+        if (!d.ok) {
+          if (elDelErr) {
+            elDelErr.textContent = d.error || 'Gagal menghapus pesan.';
+            elDelErr.classList.remove('d-none');
+          }
+          return;
+        }
+        if (window.bootstrap && elDelModalEl) {
+          var inst = window.bootstrap.Modal.getInstance(elDelModalEl);
+          if (inst) inst.hide();
+        }
+        if (reqCid !== state.convId) return;
+        if (scope === 'for_everyone') {
+          markBubbleRevoked(reqMid);
+        } else {
+          var row = elMsgContainer.querySelector('[data-mid="' + reqMid + '"]');
+          if (row) row.remove();
+          var firstRow = elMsgContainer.querySelector('.wa-bubble-row');
+          state.firstMsgId = firstRow ? Number(firstRow.getAttribute('data-mid') || 0) : 0;
+          syncDateDividers();
+        }
+        pollNow(false, false, false);
+      })
+      .catch(function () {
+        setDelButtonsDisabled(false);
+        if (elDelErr) {
+          elDelErr.textContent = 'Koneksi ke server terganggu saat menghapus pesan.';
+          elDelErr.classList.remove('d-none');
+        }
+      });
+  }
+
+  if (elMsgContainer) {
+    elMsgContainer.addEventListener('click', function (e) {
+      var delBtn = e.target.closest('.wa-btn-delete');
+      if (!delBtn) return;
+      var row = delBtn.closest('.wa-bubble-row');
+      if (!row) return;
+      pendingDelMid = Number(delBtn.getAttribute('data-mid') || row.getAttribute('data-mid') || 0);
+      if (!pendingDelMid) return;
+      var dir = row.getAttribute('data-dir') || 'in';
+      var typ = row.getAttribute('data-type') || 'text';
+      var wamid = (row.getAttribute('data-wamid') || '').trim();
+      var preview = row.getAttribute('data-qtxt') || 'Pesan';
+      var canRevokeAll = (dir === 'out' && typ !== 'note' && typ !== 'deleted' && wamid !== '');
+
+      if (elDelPreview) elDelPreview.textContent = preview;
+      if (elDelErr) {
+        elDelErr.textContent = '';
+        elDelErr.classList.add('d-none');
+      }
+      setDelButtonsDisabled(false);
+      if (elDelEveryoneBtn) elDelEveryoneBtn.classList.toggle('d-none', !canRevokeAll);
+      if (elDelLocalBtn) {
+        elDelLocalBtn.className = canRevokeAll ? 'btn btn-sm btn-outline-danger' : 'btn btn-sm btn-danger';
+        elDelLocalBtn.innerHTML = canRevokeAll
+          ? '<i class="bi bi-trash me-1"></i>Hapus dari Inbox Saja'
+          : '<i class="bi bi-trash me-1"></i>Hapus dari Inbox';
+      }
+      if (elDelHint) {
+        elDelHint.textContent = canRevokeAll
+          ? 'Pilih "Hapus untuk Semua" untuk menarik pesan di HP pelanggan, atau hapus hanya dari tampilan Inbox ini.'
+          : 'Pesan ini hanya dapat dihapus dari riwayat Inbox VSudoTrans (tidak menarik pesan di HP pelanggan).';
+      }
+      if (window.bootstrap && elDelModalEl) {
+        window.bootstrap.Modal.getOrCreateInstance(elDelModalEl).show();
+      }
+    });
+  }
+  if (elDelEveryoneBtn) {
+    elDelEveryoneBtn.addEventListener('click', function () {
+      executeDeleteMessage('for_everyone');
+    });
+  }
+  if (elDelLocalBtn) {
+    elDelLocalBtn.addEventListener('click', function () {
+      executeDeleteMessage('local');
+    });
+  }
 
   // Adaptive Smart Polling + Fase 2 WebSocket upgrade
   function schedulePoll() {

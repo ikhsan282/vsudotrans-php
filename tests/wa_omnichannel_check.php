@@ -575,6 +575,73 @@ try {
         && str_contains($gwSrc, "sock.ev.on('messaging-history.set'")
         && str_contains($gwSrc, "event: 'history_batch'"),
         'wa-gateway/server.js mendukung syncFullHistory & event messaging-history.set -> history_batch');
+
+    echo "=== 11. Delete Message (Local & Revoke) Check ===\n";
+    $delConvRes = wa_omni_ingest_webhook([
+        'event'         => 'message',
+        'session_key'   => 'test992_caba',
+        'wa_message_id' => 'WAMID_DEL_IN_1',
+        'remote_jid'    => '6281555666777@s.whatsapp.net',
+        'from_me'       => false,
+        'push_name'     => 'Tester Hapus',
+        'msg_type'      => 'text',
+        'body'          => 'Pesan pertama sebelum dihapus',
+        'timestamp'     => time() - 30,
+    ]);
+    $delConvId = (int) ($delConvRes['conversation_id'] ?? 0);
+    $delInMid  = (int) ($delConvRes['message_id'] ?? 0);
+    $delOutRes = wa_omni_ingest_webhook([
+        'event'         => 'message',
+        'session_key'   => 'test992_caba',
+        'wa_message_id' => 'WAMID_DEL_OUT_2',
+        'remote_jid'    => '6281555666777@s.whatsapp.net',
+        'from_me'       => true,
+        'msg_type'      => 'text',
+        'body'          => 'Pesan kedua akan di-revoke',
+        'timestamp'     => time() - 10,
+    ]);
+    $delOutMid = (int) ($delOutRes['message_id'] ?? 0);
+
+    // Simulasi event revoke dari WhatsApp -> soft-delete & update preview
+    $revHook = wa_omni_ingest_webhook([
+        'event'         => 'revoke',
+        'session_key'   => 'test992_caba',
+        'wa_message_id' => 'WAMID_DEL_OUT_2',
+        'remote_jid'    => '6281555666777@s.whatsapp.net',
+    ]);
+    $revRow = $c->query("SELECT msg_type, body FROM wa_messages WHERE id = {$delOutMid} LIMIT 1")->fetch_assoc();
+    $revConv = $c->query("SELECT last_message_preview FROM wa_conversations WHERE id = {$delConvId} LIMIT 1")->fetch_assoc();
+    wa_ok(!empty($revHook['ok']) && ($revRow['msg_type'] ?? '') === 'deleted' && ($revRow['body'] ?? 'x') === ''
+        && ($revConv['last_message_preview'] ?? '') === 'Pesan ini telah dihapus',
+        'Webhook revoke mengubah pesan menjadi deleted & memperbarui preview percakapan');
+
+    // Hapus lokal pesan kedua -> preview kembali ke pesan pertama
+    $delLocalRes = wa_omni_delete_message($delConvId, $delOutMid, 992002, 'local');
+    $stillThere  = $c->query("SELECT id FROM wa_messages WHERE id = {$delOutMid} LIMIT 1")->num_rows;
+    $afterDelConv = $c->query("SELECT last_message_preview FROM wa_conversations WHERE id = {$delConvId} LIMIT 1")->fetch_assoc();
+    wa_ok(!empty($delLocalRes['ok']) && $stillThere === 0
+        && ($afterDelConv['last_message_preview'] ?? '') === 'Pesan pertama sebelum dihapus',
+        'wa_omni_delete_message(local) menghapus pesan & menghitung ulang preview dari pesan sebelumnya');
+
+    // Guard: pesan masuk & note internal ditolak untuk scope for_everyone
+    $noteRes = wa_omni_send_message($delConvId, 992002, 'Catatan internal test hapus', ['is_note' => true]);
+    $noteMid = (int) ($noteRes['message_id'] ?? 0);
+    $denyIn  = wa_omni_delete_message($delConvId, $delInMid, 992002, 'for_everyone');
+    $denyNt  = wa_omni_delete_message($delConvId, $noteMid, 992002, 'for_everyone');
+    wa_ok(empty($denyIn['ok']) && empty($denyNt['ok']),
+        'wa_omni_delete_message(for_everyone) menolak pesan masuk & catatan internal');
+
+    $actSrc   = (string) file_get_contents(__DIR__ . '/../api/wa/action.php');
+    $pollSrc2 = (string) file_get_contents(__DIR__ . '/../api/wa/poll.php');
+    $inbSrc2  = (string) file_get_contents(__DIR__ . '/../pages/wa/inbox.php');
+    $gwSrc2   = (string) file_get_contents(__DIR__ . '/../wa-gateway/server.js');
+    wa_ok(str_contains($actSrc, "action === 'delete_message'")
+        && str_contains($pollSrc2, "'revoked_ids'")
+        && str_contains($inbSrc2, 'waDeleteModal')
+        && str_contains($inbSrc2, 'markBubbleRevoked')
+        && str_contains($gwSrc2, "app.post('/delete'")
+        && str_contains($gwSrc2, "event: 'revoke'"),
+        'Endpoint action.php, poll.php, inbox.php & wa-gateway/server.js mendukung hapus pesan lokal & revoke WA');
 } finally {
     $cleanup();
 }

@@ -302,5 +302,29 @@ if ($action === 'send_booking_qris') {
     exit;
 }
 
+if ($action === 'delete_message') {
+    $msgId = (int) ($_POST['message_id'] ?? 0);
+    $scope = trim((string) ($_POST['scope'] ?? 'local'));
+    if ($msgId <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'message_id tidak valid']);
+        exit;
+    }
+    if (!in_array($scope, ['local', 'for_everyone'], true)) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'scope tidak valid']);
+        exit;
+    }
+    if ($scope === 'for_everyone' && session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    $delRes = wa_omni_delete_message($convId, $msgId, $uid, $scope);
+    if (empty($delRes['ok'])) {
+        http_response_code(422);
+    }
+    echo json_encode($delRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 http_response_code(400);
 echo json_encode(['ok' => false, 'error' => 'Aksi tidak dikenal.']);

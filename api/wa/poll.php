@@ -208,10 +208,11 @@ foreach ($convs as &$cv) {
 }
 unset($cv);
 
-// 3. Pesan + ack_updates + CRM untuk conversation aktif
+// 3. Pesan + ack_updates + revoked_ids + CRM untuk conversation aktif
 $activeConv = $rowA;
 $messages   = [];
 $ackUpdates = [];
+$revokedIds = [];
 $hasOlder   = false;
 $crm        = null;
 
@@ -238,6 +239,14 @@ if ($activeConv !== null) {
                 ];
             }
             $stAck->close();
+
+            $stRev = $db->prepare("SELECT id FROM wa_messages WHERE conversation_id = ? AND msg_type = 'deleted' ORDER BY id DESC LIMIT 40");
+            $stRev->bind_param('i', $activeConvId);
+            $stRev->execute();
+            foreach ($stRev->get_result()->fetch_all(MYSQLI_ASSOC) as $rv) {
+                $revokedIds[] = (int) $rv['id'];
+            }
+            $stRev->close();
         } elseif ($beforeMsgId > 0) {
             $stCur = $db->prepare('SELECT wa_timestamp FROM wa_messages WHERE id = ? AND conversation_id = ? LIMIT 1');
             $stCur->bind_param('ii', $beforeMsgId, $activeConvId);
@@ -325,6 +334,7 @@ echo json_encode([
     'active_conv'   => $activeConv,
     'messages'      => $messages,
     'ack_updates'   => $ackUpdates,
+    'revoked_ids'   => $revokedIds,
     'has_older'     => $hasOlder,
     'crm'           => $crm,
     'quick_replies' => $quickReplies,

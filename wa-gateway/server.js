@@ -729,6 +729,20 @@ async function startSession(sessionKey) {
         if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@broadcast')) {
           continue;
         }
+        const unwrapped = unwrapMessage(m.message);
+        const protoMsg = unwrapped?.protocolMessage;
+        if (protoMsg && (protoMsg.type === proto.Message.ProtocolMessage.Type.REVOKE || protoMsg.type === 0) && protoMsg.key?.id) {
+          const revokedId = String(protoMsg.key.id);
+          const revEv = {
+            event: 'revoke',
+            session_key: state.sessionKey,
+            wa_message_id: revokedId,
+            remote_jid: remoteJid,
+          };
+          await postWebhook(revEv);
+          broadcastWs(state.sessionKey, revEv);
+          continue;
+        }
         if (m.key?.id && m.message) {
           rememberMessage(state, m.key, m.message);
         }
@@ -1065,6 +1079,66 @@ app.post('/send', verifyHmacReq, async (req, res) => {
     });
   } catch (err) {
     logger.error({ err: String(err) }, '/send failed');
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
+app.post('/delete', verifyHmacReq, async (req, res) => {
+  try {
+    const {
+      session_key: sessionKey,
+      to,
+      fallback_to: fallbackTo = '',
+      wa_message_id: waMessageId = '',
+      from_me: fromMe = true,
+      participant = '',
+    } = req.body || {};
+
+    const st = sessions.get(String(sessionKey || '').trim());
+    if (!st || !st.sock || st.status !== 'connected') {
+      return res.status(409).json({ ok: false, error: 'Nomor WhatsApp belum terhubung.' });
+    }
+    const cleanWamid = String(waMessageId || '').trim();
+    if (!cleanWamid) {
+      return res.status(400).json({ ok: false, error: 'wa_message_id wajib diisi.' });
+    }
+
+    const targetJid = String(to || '').includes('@')
+      ? String(to)
+      : `${String(to || '').replace(/\D+/g, '')}@s.whatsapp.net`;
+    const cleanFallback = String(fallbackTo || '').trim();
+    const fallbackJid = cleanFallback
+      ? (cleanFallback.includes('@') ? cleanFallback : `${cleanFallback.replace(/\D+/g, '')}@s.whatsapp.net`)
+      : '';
+
+    await enqueueSend(st, async () => {
+      const delKey = {
+        remoteJid: targetJid,
+        fromMe: Boolean(fromMe),
+        id: cleanWamid,
+        ...(participant && targetJid.endsWith('@g.us') ? { participant: String(participant) } : {}),
+      };
+      try {
+        await st.sock.sendMessage(targetJid, { delete: delKey });
+      } catch (delErr) {
+        if (targetJid.endsWith('@lid') && fallbackJid && fallbackJid !== targetJid) {
+          logger.warn({ err: String(delErr), targetJid, fallbackJid }, 'Delete via @lid failed, falling back to canonical JID');
+          await st.sock.sendMessage(fallbackJid, { delete: { ...delKey, remoteJid: fallbackJid } });
+        } else {
+          throw delErr;
+        }
+      }
+    });
+
+    broadcastWs(st.sessionKey, {
+      event: 'revoke',
+      session_key: st.sessionKey,
+      wa_message_id: cleanWamid,
+      remote_jid: targetJid,
+    });
+    return res.json({ ok: true, data: { revoked: true } });
+  } catch (err) {
+    logger.error({ err: String(err) }, '/delete failed');
     return res.status(500).json({ ok: false, error: String(err.message || err) });
   }
 });

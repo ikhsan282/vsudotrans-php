@@ -665,6 +665,9 @@ function wa_omni_match_passenger(int $companyId, string $phone62): ?int
 /** Ringkasan singkat preview chat untuk kolom kiri inbox. */
 function wa_omni_preview_text(string $msgType, ?string $body, ?string $mediaName = null): string
 {
+    if ($msgType === 'deleted') {
+        return 'Pesan ini telah dihapus';
+    }
     $b = trim(preg_replace('/\s+/', ' ', (string) $body));
     $prefix = match ($msgType) {
         'image'    => '[Foto] ',
@@ -674,6 +677,7 @@ function wa_omni_preview_text(string $msgType, ?string $body, ?string $mediaName
         'location' => '[Lokasi] ',
         'sticker'  => '[Stiker] ',
         'note'     => '[Catatan Internal] ',
+        'deleted'  => 'Pesan ini telah dihapus',
         default    => '',
     };
     $txt = $prefix . $b;
@@ -681,6 +685,54 @@ function wa_omni_preview_text(string $msgType, ?string $body, ?string $mediaName
         $txt = '[Pesan]';
     }
     return mb_substr($txt, 0, 280, 'UTF-8');
+}
+
+/** Hitung ulang preview & timestamp terakhir conversation setelah pesan dihapus / di-revoke. */
+function wa_omni_recompute_conv_summary(int $convId): void
+{
+    if ($convId <= 0) {
+        return;
+    }
+    $db = db();
+
+    $stLast = $db->prepare('SELECT msg_type, body, media_name, sender_type, wa_timestamp FROM wa_messages WHERE conversation_id = ? ORDER BY wa_timestamp DESC, id DESC LIMIT 1');
+    $stLast->bind_param('i', $convId);
+    $stLast->execute();
+    $lastRow = $stLast->get_result()->fetch_assoc();
+    $stLast->close();
+
+    $stIn = $db->prepare("SELECT MAX(wa_timestamp) FROM wa_messages WHERE conversation_id = ? AND direction = 'in'");
+    $stIn->bind_param('i', $convId);
+    $stIn->execute();
+    $lastIn = $stIn->get_result()->fetch_column() ?: null;
+    $stIn->close();
+
+    $stOut = $db->prepare("SELECT MAX(wa_timestamp) FROM wa_messages WHERE conversation_id = ? AND direction = 'out' AND msg_type <> 'note'");
+    $stOut->bind_param('i', $convId);
+    $stOut->execute();
+    $lastOut = $stOut->get_result()->fetch_column() ?: null;
+    $stOut->close();
+
+    if (!$lastRow) {
+        $up = $db->prepare("UPDATE wa_conversations SET last_message_at = NULL, last_message_preview = '', last_sender_type = NULL, last_inbound_at = NULL, last_outbound_at = NULL, modified_date = NOW() WHERE id = ?");
+        $up->bind_param('i', $convId);
+        $up->execute();
+        $up->close();
+        return;
+    }
+
+    $lastAt  = (string) $lastRow['wa_timestamp'];
+    $preview = wa_omni_preview_text((string) $lastRow['msg_type'], (string) ($lastRow['body'] ?? ''), $lastRow['media_name'] ?? null);
+    $sType   = (string) ($lastRow['sender_type'] ?? 'customer');
+    $inStr   = $lastIn !== null ? (string) $lastIn : null;
+    $outStr  = $lastOut !== null ? (string) $lastOut : null;
+
+    $up = $db->prepare('UPDATE wa_conversations
+        SET last_message_at = ?, last_message_preview = ?, last_sender_type = ?, last_inbound_at = ?, last_outbound_at = ?, modified_date = NOW()
+        WHERE id = ?');
+    $up->bind_param('sssssi', $lastAt, $preview, $sType, $inStr, $outStr, $convId);
+    $up->execute();
+    $up->close();
 }
 
 /** Rank monotonic status centang pesan keluar. */
@@ -794,6 +846,32 @@ function wa_omni_ingest_webhook(array $event): array
             $up->close();
         }
         return ['ok' => true, 'event' => 'group_subject'];
+    }
+
+    if ($type === 'revoke') {
+        $wamid = trim((string) ($event['wa_message_id'] ?? ''));
+        if ($wamid === '') {
+            return ['ok' => false, 'error' => 'wa_message_id kosong'];
+        }
+        $chk = $db->prepare('SELECT id, conversation_id FROM wa_messages WHERE session_id = ? AND wa_message_id = ? LIMIT 1');
+        $chk->bind_param('is', $sid, $wamid);
+        $chk->execute();
+        $msgRow = $chk->get_result()->fetch_assoc();
+        $chk->close();
+        if (!$msgRow) {
+            return ['ok' => true, 'ignored' => 'unknown_wamid'];
+        }
+        $mid = (int) $msgRow['id'];
+        $upR = $db->prepare("UPDATE wa_messages
+            SET msg_type = 'deleted', body = '', media_driver = NULL, media_blob_path = NULL,
+                media_mime = NULL, media_name = NULL, media_size = NULL,
+                quoted_wa_msg_id = NULL, quoted_body = NULL, error_msg = NULL
+            WHERE id = ?");
+        $upR->bind_param('i', $mid);
+        $upR->execute();
+        $upR->close();
+        wa_omni_recompute_conv_summary((int) $msgRow['conversation_id']);
+        return ['ok' => true, 'event' => 'revoke', 'message_id' => $mid];
     }
 
     if ($type === 'history_batch') {
@@ -1542,6 +1620,97 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
     $upC->close();
 
     return ['ok' => true, 'message_id' => $msgId, 'wa_message_id' => $wamidSet];
+}
+
+/**
+ * Hapus pesan dari Inbox (`local`) atau tarik / hapus untuk semua di WhatsApp (`for_everyone`).
+ *
+ * @return array{ok:bool, scope?:string, message_id?:int, error?:string}
+ */
+function wa_omni_delete_message(int $convId, int $msgId, int $userId, string $scope = 'local'): array
+{
+    wa_omni_ensure_schema();
+    if (!in_array($scope, ['local', 'for_everyone'], true)) {
+        return ['ok' => false, 'error' => 'Mode hapus pesan tidak valid.'];
+    }
+    $db = db();
+
+    $stC = $db->prepare('SELECT wc.*, ws.session_key, ws.status AS session_status
+        FROM wa_conversations wc
+        JOIN wa_sessions ws ON ws.id = wc.session_id
+        WHERE wc.id = ? LIMIT 1');
+    $stC->bind_param('i', $convId);
+    $stC->execute();
+    $conv = $stC->get_result()->fetch_assoc();
+    $stC->close();
+    if (!$conv) {
+        return ['ok' => false, 'error' => 'Percakapan tidak ditemukan.'];
+    }
+
+    $stM = $db->prepare('SELECT * FROM wa_messages WHERE id = ? AND conversation_id = ? LIMIT 1');
+    $stM->bind_param('ii', $msgId, $convId);
+    $stM->execute();
+    $msg = $stM->get_result()->fetch_assoc();
+    $stM->close();
+    if (!$msg) {
+        return ['ok' => false, 'error' => 'Pesan tidak ditemukan pada percakapan ini.'];
+    }
+
+    if ($scope === 'for_everyone') {
+        if ((string) ($msg['direction'] ?? '') !== 'out' || (string) ($msg['msg_type'] ?? '') === 'note' || (string) ($msg['msg_type'] ?? '') === 'deleted') {
+            return ['ok' => false, 'error' => 'Hanya pesan keluar WhatsApp aktif yang bisa dihapus untuk semua peserta.'];
+        }
+        $wamid = trim((string) ($msg['wa_message_id'] ?? ''));
+        if ($wamid === '') {
+            return ['ok' => false, 'error' => 'Pesan ini belum memiliki ID WhatsApp untuk ditarik.'];
+        }
+
+        $canonicalTo = (string) $conv['remote_jid'];
+        $targetTo    = $canonicalTo;
+        $lidJid      = trim((string) ($conv['lid_jid'] ?? ''));
+        if (empty($conv['is_group']) && $lidJid !== '' && str_ends_with($lidJid, '@lid')) {
+            $targetTo = $lidJid;
+        }
+        $gwPayload = [
+            'session_key'   => (string) $conv['session_key'],
+            'to'            => $targetTo,
+            'wa_message_id' => $wamid,
+            'from_me'       => true,
+        ];
+        if ($targetTo !== $canonicalTo && $canonicalTo !== '') {
+            $gwPayload['fallback_to'] = $canonicalTo;
+        }
+        if (!empty($conv['is_group']) && !empty($msg['participant_jid'])) {
+            $gwPayload['participant'] = (string) $msg['participant_jid'];
+        }
+
+        $gwRes = wa_omni_gateway_request('POST', '/delete', $gwPayload, 15);
+        if (empty($gwRes['ok'])) {
+            return ['ok' => false, 'error' => (string) ($gwRes['error'] ?: 'Gagal menghapus pesan di WhatsApp.')];
+        }
+
+        $upR = $db->prepare("UPDATE wa_messages
+            SET msg_type = 'deleted', body = '', media_driver = NULL, media_blob_path = NULL,
+                media_mime = NULL, media_name = NULL, media_size = NULL,
+                quoted_wa_msg_id = NULL, quoted_body = NULL, error_msg = NULL
+            WHERE id = ? AND conversation_id = ?");
+        $upR->bind_param('ii', $msgId, $convId);
+        $upR->execute();
+        $upR->close();
+
+        wa_omni_recompute_conv_summary($convId);
+        audit('wa.message.revoke', "Hapus untuk semua pesan #{$msgId} ({$wamid}) di conv #{$convId}");
+        return ['ok' => true, 'scope' => 'for_everyone', 'message_id' => $msgId];
+    }
+
+    $del = $db->prepare('DELETE FROM wa_messages WHERE id = ? AND conversation_id = ?');
+    $del->bind_param('ii', $msgId, $convId);
+    $del->execute();
+    $del->close();
+
+    wa_omni_recompute_conv_summary($convId);
+    audit('wa.message.delete_local', "Hapus pesan #{$msgId} dari inbox conv #{$convId}");
+    return ['ok' => true, 'scope' => 'local', 'message_id' => $msgId];
 }
 
 /**
