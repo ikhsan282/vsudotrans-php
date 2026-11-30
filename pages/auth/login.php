@@ -21,7 +21,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $error = login_user($username, $password, $remember);
         if ($error === null) {
-            $_SESSION['vst_login_reveal'] = 1;
             redirect('pages/dashboard/index.php');
         }
     }
@@ -343,18 +342,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <p class="lgx-foot">&copy; <?= date('Y') ?> <?= e(APP_NAME) ?> &middot; Sistem Manajemen Transportasi Terpadu</p>
     </section>
-
-    <!-- Transisi Split Curtain menutup dari kiri & kanan saat submit login -->
-    <div id="vstLoginTransit" class="lgx-transit" aria-hidden="true">
-        <div class="lgo-half lgo-half--l"></div>
-        <div class="lgo-half lgo-half--r"></div>
-        <div class="lgo-core">
-            <span class="lgo-ring"></span>
-            <span class="lgo-logo">
-                <img src="<?= e(APP_URL) ?>/assets/brand/logo-transmandiri.png" alt="">
-            </span>
-        </div>
-    </div>
 </div>
 <?= vst_pwa_sw_script() ?>
 </body>

@@ -66,11 +66,10 @@
     });
   }
 
-  // 3. Smart Enter Navigation (Username -> Password) & Submit Curtain Transition
+  // 3. Smart Enter Navigation (Username -> Password) & Plain Submit Loading Spinner
   var userInp = document.getElementById('username');
   var form = document.getElementById('loginForm');
   var submitBtn = document.getElementById('loginBtn');
-  var transitEl = document.getElementById('vstLoginTransit');
 
   if (userInp && pwdInp) {
     userInp.addEventListener('keydown', function (ev) {
@@ -94,16 +93,7 @@
       submitting = true;
       submitBtn.disabled = true;
       submitBtn.setAttribute('aria-busy', 'true');
-      submitBtn.innerHTML = 'Memproses\u2026';
-      try { window.sessionStorage.setItem('vst_login_split', '1'); } catch (e) {}
-
-      if (transitEl && !prefersReduced) {
-        ev.preventDefault();
-        transitEl.classList.add('is-closing');
-        window.setTimeout(function () {
-          form.submit();
-        }, 260);
-      }
+      submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Memproses\u2026';
     });
   }
 
