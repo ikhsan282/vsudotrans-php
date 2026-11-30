@@ -34,13 +34,56 @@ html[data-bs-theme="dark"] .wa-col-chat { background: #0b141a; background-image:
 html[data-bs-theme="dark"] .wa-ghost-btn { color: #cbd5e1; }
 html[data-bs-theme="dark"] .wa-ghost-btn:hover { background: rgba(255,255,255,.08); color: #f8fafc; }
 .wa-ghost-btn.is-active { background: rgba(13,110,253,.13); color: var(--bs-primary); }
-.wa-channel-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: .35rem; scrollbar-width: none; padding-bottom: 2px; }
-.wa-channel-tabs::-webkit-scrollbar { display: none; }
-.wa-sess-tab { border: 1px solid var(--border-color, var(--bs-border-color-translucent)); background: var(--surface, var(--bs-body-bg)); color: var(--text-color, var(--bs-body-color)); border-radius: 999px; font-size: .74rem; padding: .2rem .58rem; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: .35rem; transition: all .15s; cursor: pointer; }
-.wa-sess-tab:hover { background: var(--bs-tertiary-bg); }
-.wa-sess-tab.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
-.wa-sess-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.wa-search-box { display: flex; align-items: center; gap: .4rem; background: var(--surface-muted, var(--bs-tertiary-bg)); border-radius: 999px; padding: .28rem .72rem; }
+.wa-list-head { padding: .55rem .6rem; border-bottom: 1px solid var(--border-color, var(--bs-border-color)); display: flex; flex-direction: column; gap: .45rem; flex: 0 0 auto; }
+.wa-device-picker { position: relative; width: 100%; }
+.wa-device-trigger { width: 100%; display: flex; align-items: center; gap: .52rem; padding: .42rem .58rem; border-radius: 10px; border: 1px solid var(--border-color, var(--bs-border-color)); background: var(--surface, var(--bs-body-bg)); color: var(--text-color, var(--bs-body-color)); text-align: left; transition: border-color .15s, background .15s, box-shadow .15s; cursor: pointer; }
+.wa-device-trigger:hover:not(.is-static) { background: var(--bs-tertiary-bg); border-color: rgba(13,110,253,.35); }
+.wa-device-picker.is-open .wa-device-trigger { border-color: var(--bs-primary); box-shadow: 0 0 0 3px rgba(13,110,253,.12); }
+.wa-device-trigger.is-filtered { border-color: rgba(13,110,253,.45); background: rgba(13,110,253,.06); }
+html[data-bs-theme="dark"] .wa-device-trigger.is-filtered { background: rgba(13,110,253,.14); border-color: rgba(110,168,254,.45); }
+.wa-device-trigger.is-static { cursor: default; }
+.wa-dev-ico { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; font-size: .88rem; }
+.wa-dev-ico.type-all { background: rgba(25,135,84,.13); color: #198754; }
+.wa-dev-ico.type-hq { background: rgba(13,110,253,.12); color: #0d6efd; }
+.wa-dev-ico.type-branch { background: rgba(25,135,84,.13); color: #198754; }
+.wa-dev-ico.type-bot { background: rgba(13,202,240,.16); color: #0891b2; }
+html[data-bs-theme="dark"] .wa-dev-ico.type-all,
+html[data-bs-theme="dark"] .wa-dev-ico.type-branch { color: #6ee7b7; }
+html[data-bs-theme="dark"] .wa-dev-ico.type-hq { color: #6ea8fe; }
+html[data-bs-theme="dark"] .wa-dev-ico.type-bot { color: #67e8f9; }
+.wa-dev-ico.is-offline { opacity: .72; }
+.wa-dev-dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--surface, var(--bs-body-bg)); }
+html[data-bs-theme="dark"] .wa-dev-dot { border-color: #161e29; }
+.wa-dev-info { min-width: 0; flex: 1 1 auto; line-height: 1.25; }
+.wa-dev-title { font-size: .8rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: .32rem; }
+.wa-dev-title-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-dev-sub { font-size: .68rem; color: var(--bs-secondary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; display: block; }
+.wa-dev-tag { font-size: .59rem; font-weight: 700; padding: .08rem .32rem; border-radius: 999px; background: rgba(13,202,240,.16); color: #0891b2; flex-shrink: 0; letter-spacing: .01em; }
+html[data-bs-theme="dark"] .wa-dev-tag { color: #67e8f9; }
+.wa-dev-right { display: inline-flex; align-items: center; gap: .28rem; flex-shrink: 0; }
+.wa-dev-badge { font-size: .64rem; line-height: 1; padding: .2rem .38rem; border-radius: 999px; font-weight: 600; }
+.wa-dev-other-dot { width: 6px; height: 6px; border-radius: 50%; background: #198754; flex-shrink: 0; }
+.wa-dev-clear { border: 0; background: rgba(13,110,253,.14); color: var(--bs-primary); border-radius: 50%; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; padding: 0; font-size: .78rem; line-height: 1; cursor: pointer; transition: background .12s; }
+.wa-dev-clear:hover { background: rgba(13,110,253,.25); }
+html[data-bs-theme="dark"] .wa-dev-clear { background: rgba(110,168,254,.2); color: #9ec5fe; }
+.wa-dev-caret { font-size: .74rem; color: var(--bs-secondary-color); transition: transform .16s ease; margin-left: 1px; }
+.wa-device-picker.is-open .wa-dev-caret { transform: rotate(180deg); }
+.wa-device-menu { position: absolute; top: calc(100% + 5px); left: 0; right: 0; z-index: 45; background: var(--surface, var(--bs-body-bg)); border: 1px solid var(--border-color, var(--bs-border-color)); border-radius: 12px; box-shadow: 0 10px 28px rgba(15,23,42,.15); overflow: hidden; display: none; }
+.wa-device-picker.is-open .wa-device-menu { display: block; }
+html[data-bs-theme="dark"] .wa-device-menu { background: #161e29; border-color: #2b3847; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+.wa-dev-menu-hdr { padding: .45rem .68rem; border-bottom: 1px solid var(--border-color, var(--bs-border-color)); display: flex; align-items: center; justify-content: space-between; font-size: .67rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--bs-secondary-color); background: var(--surface-muted, var(--bs-tertiary-bg)); }
+.wa-dev-menu-list { max-height: 290px; overflow-y: auto; padding: .3rem; }
+.wa-dev-opt { width: 100%; border: 0; background: transparent; color: inherit; border-radius: 8px; padding: .45rem .52rem; display: flex; align-items: center; gap: .52rem; text-align: left; cursor: pointer; transition: background .12s; }
+.wa-dev-opt:hover { background: var(--bs-tertiary-bg); }
+.wa-dev-opt.active { background: rgba(13,110,253,.1); }
+html[data-bs-theme="dark"] .wa-dev-opt:hover { background: rgba(255,255,255,.06); }
+html[data-bs-theme="dark"] .wa-dev-opt.active { background: rgba(13,110,253,.18); }
+.wa-dev-check { font-size: .92rem; color: var(--bs-primary); margin-left: 2px; }
+.wa-dev-divider { height: 1px; background: var(--border-color, var(--bs-border-color)); margin: .28rem .35rem; }
+.wa-dev-menu-ftr { display: flex; align-items: center; justify-content: center; gap: .35rem; padding: .44rem .65rem; border-top: 1px solid var(--border-color, var(--bs-border-color)); font-size: .74rem; font-weight: 500; text-decoration: none; color: var(--bs-primary); background: var(--surface-muted, var(--bs-tertiary-bg)); transition: background .12s; }
+.wa-dev-menu-ftr:hover { background: var(--bs-tertiary-bg); }
+.wa-search-box { display: flex; align-items: center; gap: .42rem; background: var(--surface-muted, var(--bs-tertiary-bg)); border: 1px solid var(--border-color, var(--bs-border-color)); border-radius: 10px; padding: .32rem .68rem; transition: border-color .15s, box-shadow .15s; }
+.wa-search-box:focus-within { border-color: var(--bs-primary); box-shadow: 0 0 0 2px rgba(13,110,253,.1); background: var(--surface, var(--bs-body-bg)); }
 .wa-search-box input { border: 0; background: transparent; outline: none; box-shadow: none; font-size: .82rem; width: 100%; color: var(--text-color, var(--bs-body-color)); padding: 0; }
 .wa-list-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .35rem 0; }
 .wa-chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .85rem 1.15rem; display: flex; flex-direction: column; gap: .4rem; }
@@ -160,9 +203,19 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     <div class="wa-omni-grid" id="waOmniGrid">
         <!-- KOLOM 1: DAFTAR PERCAKAPAN -->
         <div class="wa-col-list">
-            <div class="p-2 border-bottom d-flex flex-column gap-2">
-                <div class="wa-channel-tabs" id="waChannelTabs">
-                    <button type="button" class="wa-sess-tab active" data-sid="0">Semua</button>
+            <div class="wa-list-head">
+                <div class="wa-device-picker" id="waDevicePicker">
+                    <button type="button" class="wa-device-trigger" id="waDeviceTrigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="wa-dev-ico type-all"><i class="bi bi-whatsapp"></i></span>
+                        <span class="wa-dev-info">
+                            <span class="wa-dev-title"><span class="wa-dev-title-txt">Semua Perangkat</span></span>
+                            <span class="wa-dev-sub"><?= count($allowedSessions) ?> perangkat terdaftar</span>
+                        </span>
+                        <span class="wa-dev-right">
+                            <i class="bi bi-chevron-down wa-dev-caret"></i>
+                        </span>
+                    </button>
+                    <div class="wa-device-menu" id="waDeviceMenu" role="listbox" aria-label="Pilih Perangkat WhatsApp"></div>
                 </div>
                 <div class="wa-search-box">
                     <i class="bi bi-search text-muted small"></i>
@@ -323,6 +376,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var APP = <?= json_encode(APP_URL) ?>;
   var CSRF = <?= json_encode(csrf_token()) ?>;
   var CAN_REPLY_GLOBAL = <?= json_encode($canReplyGlobal) ?>;
+  var CAN_MANAGE_WA    = <?= json_encode($canManage) ?>;
   var CAN_TRAVEL_FORM = <?= json_encode($canTravelForm) ?>;
   var CAN_RENTAL_FORM = <?= json_encode($canRentalForm) ?>;
   var CAN_TOUR_FORM   = <?= json_encode($canTourForm) ?>;
@@ -359,11 +413,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     pollCtrl: null,
     wsPollTimer: null,
     ws: null,
-    wsConnected: false
+    wsConnected: false,
+    deviceMenuOpen: false,
+    lastSessionsSig: ''
   };
 
   var elGrid = document.getElementById('waOmniGrid');
-  var elTabs = document.getElementById('waChannelTabs');
+  var elDevPicker = document.getElementById('waDevicePicker');
+  var elDevTrigger = document.getElementById('waDeviceTrigger');
+  var elDevMenu = document.getElementById('waDeviceMenu');
   var elConvList = document.getElementById('waConvList');
   var elChatHdr = document.getElementById('waChatHeader');
   var elHermesNotice = document.getElementById('waHermesNotice');
@@ -623,40 +681,192 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     });
   }
 
+  function sessionTypeMeta(type) {
+    if (type === 'bot_hermes') return { cls: 'type-bot', icon: 'bi-robot', tag: 'Bot' };
+    if (type === 'cs_hq') return { cls: 'type-hq', icon: 'bi-building', tag: 'Pusat' };
+    return { cls: 'type-branch', icon: 'bi-whatsapp', tag: 'Cabang' };
+  }
+
+  function sessionStatusText(st) {
+    if (st === 'connected') return { label: 'Terhubung', cls: 'text-success' };
+    if (st === 'qr') return { label: 'Scan QR', cls: 'text-warning-emphasis' };
+    if (st === 'connecting') return { label: 'Menghubungkan', cls: 'text-warning-emphasis' };
+    return { label: 'Terputus', cls: 'text-muted' };
+  }
+
+  function setDeviceMenuOpen(open) {
+    var canOpen = open && state.sessions.length >= 2;
+    state.deviceMenuOpen = canOpen;
+    if (elDevPicker) elDevPicker.classList.toggle('is-open', canOpen);
+    if (elDevTrigger) elDevTrigger.setAttribute('aria-expanded', canOpen ? 'true' : 'false');
+  }
+
+  function renderDeviceIconHtml(meta, status) {
+    var offCls = status === 'connected' ? '' : ' is-offline';
+    return '<span class="wa-dev-ico ' + meta.cls + offCls + '">'
+      + '<i class="bi ' + meta.icon + '"></i>'
+      + '<span class="wa-dev-dot ' + statusDotClass(status) + '"></span>'
+      + '</span>';
+  }
+
+  function renderDeviceBadgesHtml(unr, sla) {
+    var h = '';
+    if (unr > 0) h += '<span class="wa-dev-badge text-bg-success">' + unr + '</span>';
+    if (sla > 0) h += '<span class="wa-dev-badge text-bg-danger" title="' + sla + ' chat &gt; 5 menit belum dibalas">' + sla + '</span>';
+    return h;
+  }
+
   function renderSessionsUI() {
-    var tabHtml = '<button type="button" class="wa-sess-tab' + (state.sessionId === 0 ? ' active' : '') + '" data-sid="0">Semua</button>';
-    var totalSla = 0;
-
-    state.sessions.forEach(function (s) {
-      var sid = Number(s.id);
-      var sla = Number(s.sla_overdue || 0);
-      var unr = Number(s.unread_total || 0);
-      totalSla += sla;
-      var activeCls = state.sessionId === sid ? ' active' : '';
-      tabHtml += '<button type="button" class="wa-sess-tab' + activeCls + '" data-sid="' + sid + '" title="' + esc(s.status || 'disconnected') + '">'
-        + '<span class="wa-sess-dot ' + statusDotClass(s.status) + '"></span>'
-        + '<span>' + esc(s.label) + '</span>'
-        + (unr > 0 ? '<span class="badge rounded-pill ' + (state.sessionId === sid ? 'bg-white text-primary' : 'text-bg-success') + '" style="font-size:.64rem">' + unr + '</span>' : '')
-        + (sla > 0 ? '<span class="badge rounded-pill text-bg-danger" style="font-size:.64rem">' + sla + '</span>' : '')
-        + '</button>';
-    });
-
-    if (state.sessions.length && elTabs) {
-      elTabs.innerHTML = tabHtml;
+    var sessions = state.sessions || [];
+    if (state.sessionId > 0) {
+      var stillExists = sessions.some(function (s) { return Number(s.id) === state.sessionId; });
+      if (!stillExists) state.sessionId = 0;
     }
+
+    var totalUnread = 0;
+    var totalSla = 0;
+    var onlineCnt = 0;
+    var activeSess = null;
+
+    sessions.forEach(function (s) {
+      var sid = Number(s.id);
+      totalUnread += Number(s.unread_total || 0);
+      totalSla += Number(s.sla_overdue || 0);
+      if (s.status === 'connected') onlineCnt++;
+      if (sid === state.sessionId) activeSess = s;
+    });
 
     var slaOpt = document.querySelector('#waFilterSelect option[value="sla_overdue"]');
     if (slaOpt) {
       slaOpt.textContent = totalSla > 0 ? ('Belum Dibalas > 5 mnt (' + totalSla + ')') : 'Belum Dibalas (> 5 mnt)';
     }
 
-    document.querySelectorAll('.wa-sess-tab').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        state.sessionId = Number(btn.getAttribute('data-sid'));
-        renderSessionsUI();
-        pollNow(false);
-      });
+    var sig = String(state.sessionId) + '|' + sessions.map(function (s) {
+      return [s.id, s.label || '', s.status || '', s.phone_number || '', s.session_type || '', s.unread_total || 0, s.sla_overdue || 0].join(':');
+    }).join('|');
+    if (sig === state.lastSessionsSig) return;
+    state.lastSessionsSig = sig;
+
+    if (!elDevTrigger || !elDevMenu) return;
+
+    if (!sessions.length) {
+      setDeviceMenuOpen(false);
+      elDevTrigger.classList.remove('is-filtered');
+      elDevTrigger.classList.add('is-static');
+      elDevTrigger.innerHTML = '<span class="wa-dev-ico is-offline bg-body-secondary text-muted"><i class="bi bi-phone"></i></span>'
+        + '<span class="wa-dev-info">'
+        +   '<span class="wa-dev-title"><span class="wa-dev-title-txt">Belum ada perangkat</span></span>'
+        +   '<span class="wa-dev-sub">Tautkan nomor WhatsApp terlebih dahulu</span>'
+        + '</span>';
+      elDevMenu.innerHTML = '';
+      return;
+    }
+
+    if (sessions.length === 1) {
+      setDeviceMenuOpen(false);
+      var only = sessions[0];
+      var onlyMeta = sessionTypeMeta(only.session_type);
+      var onlySt = sessionStatusText(only.status);
+      elDevTrigger.classList.remove('is-filtered');
+      elDevTrigger.classList.add('is-static');
+      elDevTrigger.innerHTML = renderDeviceIconHtml(onlyMeta, only.status)
+        + '<span class="wa-dev-info">'
+        +   '<span class="wa-dev-title"><span class="wa-dev-title-txt">' + esc(only.label) + '</span>'
+        +     (only.session_type === 'bot_hermes' ? '<span class="wa-dev-tag">Bot</span>' : '')
+        +   '</span>'
+        +   '<span class="wa-dev-sub"><span class="' + onlySt.cls + '">' + esc(onlySt.label) + '</span>'
+        +     (only.phone_number ? (' · ' + esc(only.phone_number)) : '')
+        +   '</span>'
+        + '</span>'
+        + '<span class="wa-dev-right">' + renderDeviceBadgesHtml(Number(only.unread_total || 0), Number(only.sla_overdue || 0)) + '</span>';
+      elDevMenu.innerHTML = '';
+      return;
+    }
+
+    elDevTrigger.classList.remove('is-static');
+    elDevTrigger.classList.toggle('is-filtered', Boolean(activeSess));
+
+    if (!activeSess) {
+      elDevTrigger.innerHTML = '<span class="wa-dev-ico type-all"><i class="bi bi-whatsapp"></i>'
+        + '<span class="wa-dev-dot ' + (onlineCnt > 0 ? 'bg-success' : 'bg-danger') + '"></span></span>'
+        + '<span class="wa-dev-info">'
+        +   '<span class="wa-dev-title"><span class="wa-dev-title-txt">Semua Perangkat</span></span>'
+        +   '<span class="wa-dev-sub">' + sessions.length + ' perangkat · ' + onlineCnt + ' terhubung</span>'
+        + '</span>'
+        + '<span class="wa-dev-right">'
+        +   renderDeviceBadgesHtml(totalUnread, totalSla)
+        +   '<i class="bi bi-chevron-down wa-dev-caret"></i>'
+        + '</span>';
+    } else {
+      var actMeta = sessionTypeMeta(activeSess.session_type);
+      var actSt = sessionStatusText(activeSess.status);
+      var actUnr = Number(activeSess.unread_total || 0);
+      var actSla = Number(activeSess.sla_overdue || 0);
+      var otherHasUnread = totalUnread > actUnr;
+      elDevTrigger.innerHTML = renderDeviceIconHtml(actMeta, activeSess.status)
+        + '<span class="wa-dev-info">'
+        +   '<span class="wa-dev-title"><span class="wa-dev-title-txt">' + esc(activeSess.label) + '</span>'
+        +     (activeSess.session_type === 'bot_hermes' ? '<span class="wa-dev-tag">Bot</span>' : '')
+        +   '</span>'
+        +   '<span class="wa-dev-sub"><span class="' + actSt.cls + '">' + esc(actSt.label) + '</span>'
+        +     (activeSess.phone_number ? (' · ' + esc(activeSess.phone_number)) : ' · Belum ditautkan')
+        +   '</span>'
+        + '</span>'
+        + '<span class="wa-dev-right">'
+        +   renderDeviceBadgesHtml(actUnr, actSla)
+        +   (otherHasUnread ? '<span class="wa-dev-other-dot" title="Ada pesan belum dibaca di perangkat lain"></span>' : '')
+        +   '<span role="button" tabindex="0" class="wa-dev-clear" data-clear-sid="1" title="Tampilkan semua perangkat"><i class="bi bi-x"></i></span>'
+        +   '<i class="bi bi-chevron-down wa-dev-caret"></i>'
+        + '</span>';
+    }
+
+    var menuHtml = '<div class="wa-dev-menu-hdr">'
+      + '<span>Perangkat WhatsApp</span>'
+      + '<span class="' + (onlineCnt > 0 ? 'text-success' : 'text-muted') + '">' + onlineCnt + '/' + sessions.length + ' online</span>'
+      + '</div>'
+      + '<div class="wa-dev-menu-list">'
+      + '<button type="button" class="wa-dev-opt' + (state.sessionId === 0 ? ' active' : '') + '" data-sid="0" role="option" aria-selected="' + (state.sessionId === 0 ? 'true' : 'false') + '">'
+      +   '<span class="wa-dev-ico type-all"><i class="bi bi-whatsapp"></i><span class="wa-dev-dot ' + (onlineCnt > 0 ? 'bg-success' : 'bg-danger') + '"></span></span>'
+      +   '<span class="wa-dev-info">'
+      +     '<span class="wa-dev-title"><span class="wa-dev-title-txt">Semua Perangkat</span></span>'
+      +     '<span class="wa-dev-sub">Tampilkan chat dari ' + sessions.length + ' perangkat</span>'
+      +   '</span>'
+      +   '<span class="wa-dev-right">'
+      +     renderDeviceBadgesHtml(totalUnread, totalSla)
+      +     (state.sessionId === 0 ? '<i class="bi bi-check2 wa-dev-check"></i>' : '')
+      +   '</span>'
+      + '</button>'
+      + '<div class="wa-dev-divider"></div>';
+
+    sessions.forEach(function (s) {
+      var sid = Number(s.id);
+      var isAct = state.sessionId === sid;
+      var meta = sessionTypeMeta(s.session_type);
+      var st = sessionStatusText(s.status);
+      var unr = Number(s.unread_total || 0);
+      var sla = Number(s.sla_overdue || 0);
+      menuHtml += '<button type="button" class="wa-dev-opt' + (isAct ? ' active' : '') + '" data-sid="' + sid + '" role="option" aria-selected="' + (isAct ? 'true' : 'false') + '">'
+        + renderDeviceIconHtml(meta, s.status)
+        + '<span class="wa-dev-info">'
+        +   '<span class="wa-dev-title"><span class="wa-dev-title-txt">' + esc(s.label) + '</span>'
+        +     (s.session_type === 'bot_hermes' ? '<span class="wa-dev-tag">Bot</span>' : '')
+        +   '</span>'
+        +   '<span class="wa-dev-sub"><span class="' + st.cls + '">' + esc(st.label) + '</span>'
+        +     (s.phone_number ? (' · ' + esc(s.phone_number)) : ' · Belum ditautkan')
+        +   '</span>'
+        + '</span>'
+        + '<span class="wa-dev-right">'
+        +   renderDeviceBadgesHtml(unr, sla)
+        +   (isAct ? '<i class="bi bi-check2 wa-dev-check"></i>' : '')
+        + '</span>'
+        + '</button>';
     });
+
+    menuHtml += '</div>';
+    if (CAN_MANAGE_WA) {
+      menuHtml += '<a href="' + esc(APP + '/pages/wa/sessions.php') + '" class="wa-dev-menu-ftr"><i class="bi bi-qr-code"></i>Kelola Perangkat &amp; Scan QR</a>';
+    }
+    elDevMenu.innerHTML = menuHtml;
   }
 
   function renderConversations(convs) {
@@ -1589,9 +1799,61 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     });
   }
 
+  if (elDevTrigger) {
+    elDevTrigger.addEventListener('click', function (ev) {
+      var clr = ev.target && ev.target.closest ? ev.target.closest('.wa-dev-clear') : null;
+      if (clr) {
+        ev.stopPropagation();
+        state.sessionId = 0;
+        setDeviceMenuOpen(false);
+        renderSessionsUI();
+        pollNow(false, false, false);
+        return;
+      }
+      if (state.sessions.length < 2) return;
+      ev.stopPropagation();
+      var tp = document.getElementById('waTagPop');
+      if (tp) tp.classList.add('d-none');
+      setDeviceMenuOpen(!state.deviceMenuOpen);
+    });
+    elDevTrigger.addEventListener('keydown', function (ev) {
+      var clr = ev.target && ev.target.closest ? ev.target.closest('.wa-dev-clear') : null;
+      if (clr && (ev.key === 'Enter' || ev.key === ' ')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        state.sessionId = 0;
+        setDeviceMenuOpen(false);
+        renderSessionsUI();
+        pollNow(false, false, false);
+      }
+    });
+  }
+  if (elDevMenu) {
+    elDevMenu.addEventListener('click', function (ev) {
+      var opt = ev.target && ev.target.closest ? ev.target.closest('.wa-dev-opt') : null;
+      if (opt) {
+        ev.stopPropagation();
+        state.sessionId = Number(opt.getAttribute('data-sid') || 0);
+        setDeviceMenuOpen(false);
+        renderSessionsUI();
+        pollNow(false, false, false);
+        return;
+      }
+      var ftr = ev.target && ev.target.closest ? ev.target.closest('.wa-dev-menu-ftr') : null;
+      if (!ftr) ev.stopPropagation();
+    });
+  }
+
   document.addEventListener('click', function () {
     var tp = document.getElementById('waTagPop');
     if (tp) tp.classList.add('d-none');
+    if (state.deviceMenuOpen) setDeviceMenuOpen(false);
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && state.deviceMenuOpen) {
+      setDeviceMenuOpen(false);
+      if (elDevTrigger) elDevTrigger.focus();
+    }
   });
 
   // Note mode, File attach, Quote clear
