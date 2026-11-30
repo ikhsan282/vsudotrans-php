@@ -21,7 +21,7 @@ if (!is_string($token) || !hash_equals(csrf_token(), $token)) {
 }
 
 $kind = strtolower(trim((string) ($_POST['kind'] ?? '')));
-if (!in_array($kind, ['travel', 'rental'], true)) {
+if (!in_array($kind, ['travel', 'rental', 'tour'], true)) {
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'Jenis pemesanan tidak valid.']);
     exit;
@@ -34,10 +34,14 @@ if ($bookingId <= 0) {
     exit;
 }
 
-$requiredPerm = $kind === 'rental' ? 'rental.manage' : 'travel.manage';
+$requiredPerm = match ($kind) {
+    'rental' => 'rental.manage',
+    'tour'   => 'tour.manage',
+    default  => 'travel.manage',
+};
 if (!can($requiredPerm) && !can('dispatch.manage')) {
     http_response_code(403);
-    echo json_encode(['ok' => false, 'error' => 'Anda tidak memiliki izin mengatur armada/sopir pemesanan ini.']);
+    echo json_encode(['ok' => false, 'error' => 'Anda tidak memiliki izin mengatur penugasan pemesanan ini.']);
     exit;
 }
 
@@ -67,6 +71,80 @@ if ($curStatus === 'cancelled') {
     http_response_code(422);
     echo json_encode(['ok' => false, 'error' => 'Pemesanan yang sudah dibatalkan tidak dapat diubah penugasannya.']);
     exit;
+}
+
+$db = db();
+if ($kind === 'tour') {
+    $driverId    = max(0, (int) ($_POST['driver_id'] ?? 0));
+    $clearDriver = ((string) ($_POST['clear_driver'] ?? '0')) === '1';
+    $user        = $_SESSION['username'] ?? null;
+
+    $resolvedDrvId    = 0;
+    $resolvedDrvName  = '';
+    $resolvedDrvPhone = '';
+    if ($driverId > 0) {
+        $stE = $db->prepare("SELECT id, name, COALESCE(phone_number, '') AS phone_number FROM employees WHERE id = ? AND company_id = ? AND status = 'aktif' LIMIT 1");
+        $stE->bind_param('ii', $driverId, $bookingCid);
+        $stE->execute();
+        $empRow = $stE->get_result()->fetch_assoc();
+        $stE->close();
+        if (!$empRow) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Tour Guide harus karyawan aktif milik perusahaan pemesanan ini.']);
+            exit;
+        }
+        $resolvedDrvId    = (int) $empRow['id'];
+        $resolvedDrvName  = trim((string) $empRow['name']);
+        $resolvedDrvPhone = trim((string) $empRow['phone_number']);
+    }
+
+    try {
+        if ($resolvedDrvId > 0) {
+            $stUp = $db->prepare('UPDATE tour_bookings SET guide_name = ?, guide_phone = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?');
+            $stUp->bind_param('sssii', $resolvedDrvName, $resolvedDrvPhone, $user, $bookingId, $bookingCid);
+            $stUp->execute();
+            $stUp->close();
+            if ($curStatus === 'draft') {
+                booking_change_status('tour', $bookingId, $bookingCid, 'scheduled', 'Tour Guide ditetapkan via Kalender', $user);
+                $curStatus = 'scheduled';
+            }
+            audit('booking.tour.assign', "Pemesanan wisata #{$bookingId} Tour Guide #{$resolvedDrvId} ({$resolvedDrvName}) via Kalender");
+        } elseif ($clearDriver) {
+            $emptyStr = '';
+            $stUp = $db->prepare('UPDATE tour_bookings SET guide_name = ?, guide_phone = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?');
+            $stUp->bind_param('sssii', $emptyStr, $emptyStr, $user, $bookingId, $bookingCid);
+            $stUp->execute();
+            $stUp->close();
+            audit('booking.tour.assign', "Pemesanan wisata #{$bookingId} Tour Guide dikosongkan via Kalender");
+        } else {
+            $resolvedDrvName  = trim((string) ($b['guide_name'] ?? ''));
+            $resolvedDrvPhone = trim((string) ($b['guide_phone'] ?? ''));
+        }
+
+        echo json_encode([
+            'ok'               => true,
+            'vehicle_id'       => (int) ($b['vehicle_id'] ?? 0),
+            'vehicle_number'   => '',
+            'vehicle_category' => '',
+            'brand_name'       => '',
+            'model_name'       => '',
+            'driver_id'        => $resolvedDrvId,
+            'driver'           => $resolvedDrvName,
+            'driver_phone'     => $resolvedDrvPhone,
+            'driver_phone_62'  => normalize_phone_62($resolvedDrvPhone) ?? '',
+            'has_vehicle'      => !empty($b['vehicle_id']),
+            'has_driver'       => $resolvedDrvName !== '',
+            'needs_dispatch'   => false,
+            'status'           => $curStatus,
+            'status_label'     => booking_status_label($curStatus),
+            'message'          => 'Tour Guide berhasil diperbarui.',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    } catch (Throwable $e) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 }
 
 $vehicleId   = max(0, (int) ($_POST['vehicle_id'] ?? 0));

@@ -361,6 +361,12 @@ $prefillDate = (!$isEdit && $_SERVER['REQUEST_METHOD'] !== 'POST')
     ? (parse_valid_ymd($_GET['date'] ?? null) ?? date('Y-m-d', strtotime('+3 days')))
     : date('Y-m-d', strtotime('+3 days'));
 $prefillEndDate = date('Y-m-d', strtotime($prefillDate . ' +1 day'));
+if (!$isEdit && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+    $reqEndDate = parse_valid_ymd($_GET['end_date'] ?? null);
+    if ($reqEndDate !== null && $reqEndDate >= $prefillDate) {
+        $prefillEndDate = $reqEndDate;
+    }
+}
 
 $formVal = [
     'pax_count'     => $isEdit ? max(1, (int) $existing['pax_count']) : 4,

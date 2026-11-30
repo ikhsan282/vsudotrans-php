@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../../config/config.php';
 require_permission('tour.manage');
 require_once __DIR__ . '/../_helpers.php';
+require_once __DIR__ . '/../../travel/_helpers.php';
 
 tour_ensure_schema();
 $cid = active_company_id();
@@ -24,6 +25,7 @@ $row = [
     'price_per_pax_override' => '',
     'vehicle_id'             => 0,
     'driver_id'              => 0,
+    'guide_employee_id'      => 0,
     'guide_name'             => '',
     'guide_phone'            => '',
     'status'                 => 'open',
@@ -44,25 +46,44 @@ if ($id > 0) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
-    $user    = (string) ($_SESSION['username'] ?? 'admin');
-    $pkgId   = (int) ($_POST['package_id'] ?? 0);
-    $brId    = !empty($_POST['branch_id']) ? (int) $_POST['branch_id'] : null;
-    $code    = strtoupper(trim((string) ($_POST['code'] ?? '')));
-    $sDate   = trim((string) ($_POST['start_date'] ?? ''));
-    $eDate   = trim((string) ($_POST['end_date'] ?? $sDate));
-    $depTime = substr(trim((string) ($_POST['departure_time'] ?? '06:30')), 0, 5) . ':00';
-    $meetPt  = trim((string) ($_POST['meeting_point'] ?? ''));
-    $qMax    = max(1, (int) ($_POST['quota_max'] ?? 20));
-    $minGo   = max(1, (int) ($_POST['min_pax_go'] ?? 1));
-    $ovPrice = trim((string) ($_POST['price_per_pax_override'] ?? '')) !== '' ? parse_rupiah_input($_POST['price_per_pax_override']) : null;
-    $vehId   = null;
-    $drvId   = null;
-    $guideNm = trim((string) ($_POST['guide_name'] ?? ''));
-    $guidePh = trim((string) ($_POST['guide_phone'] ?? ''));
-    $status  = isset(tour_schedule_statuses()[$_POST['status'] ?? '']) ? (string) $_POST['status'] : 'open';
-    $note    = trim((string) ($_POST['note'] ?? ''));
+    $user       = (string) ($_SESSION['username'] ?? 'admin');
+    $pkgId      = (int) ($_POST['package_id'] ?? 0);
+    $brId       = !empty($_POST['branch_id']) ? (int) $_POST['branch_id'] : null;
+    $code       = strtoupper(trim((string) ($_POST['code'] ?? '')));
+    $sDate      = trim((string) ($_POST['start_date'] ?? ''));
+    $eDate      = trim((string) ($_POST['end_date'] ?? $sDate));
+    $depTime    = substr(trim((string) ($_POST['departure_time'] ?? '06:30')), 0, 5) . ':00';
+    $meetPt     = trim((string) ($_POST['meeting_point'] ?? ''));
+    $qMax       = max(1, (int) ($_POST['quota_max'] ?? 20));
+    $minGo      = max(1, (int) ($_POST['min_pax_go'] ?? 1));
+    $ovPrice    = trim((string) ($_POST['price_per_pax_override'] ?? '')) !== '' ? parse_rupiah_input($_POST['price_per_pax_override']) : null;
+    $vehId      = null;
+    $drvId      = null;
+    $guideEmpId = !empty($_POST['guide_employee_id']) ? (int) $_POST['guide_employee_id'] : null;
+    $guideNm    = '';
+    $guidePh    = '';
+    $status     = isset(tour_schedule_statuses()[$_POST['status'] ?? '']) ? (string) $_POST['status'] : 'open';
+    $note       = trim((string) ($_POST['note'] ?? ''));
 
-    if ($pkgId <= 0 || $code === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sDate)) {
+    $guideValid = true;
+    if ($guideEmpId !== null) {
+        $stEmp = db()->prepare('SELECT id, name, phone_number FROM employees WHERE id = ? AND company_id = ? LIMIT 1');
+        $stEmp->bind_param('ii', $guideEmpId, $cid);
+        $stEmp->execute();
+        $empRow = $stEmp->get_result()->fetch_assoc();
+        $stEmp->close();
+        if ($empRow) {
+            $guideNm = trim((string) $empRow['name']);
+            $guidePh = trim((string) ($empRow['phone_number'] ?? ''));
+        } else {
+            $guideValid = false;
+            flash('error', 'Tour Guide yang dipilih tidak ditemukan pada Master Karyawan perusahaan ini.');
+        }
+    }
+
+    if (!$guideValid) {
+        $row['guide_employee_id'] = (int) ($guideEmpId ?? 0);
+    } elseif ($pkgId <= 0 || $code === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sDate)) {
         flash('error', 'Paket, Kode Batch, dan Tanggal Berangkat wajib diisi.');
     } else {
         if ($eDate < $sDate) {
@@ -73,13 +94,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $st = db()->prepare('UPDATE tour_schedules
                     SET branch_id=?, package_id=?, code=?, start_date=?, end_date=?, departure_time=?, meeting_point=?,
                         quota_max=?, min_pax_go=?, price_per_pax_override=?, vehicle_id=?, driver_id=?,
-                        guide_name=?, guide_phone=?, status=?, note=?, modified_user=?, modified_date=NOW()
+                        guide_employee_id=?, guide_name=?, guide_phone=?, status=?, note=?, modified_user=?, modified_date=NOW()
                     WHERE id=? AND company_id=?');
                 $st->bind_param(
-                    'iisssssiidiisssssii',
+                    'iisssssiidiiisssssii',
                     $brId, $pkgId, $code, $sDate, $eDate, $depTime, $meetPt,
                     $qMax, $minGo, $ovPrice, $vehId, $drvId,
-                    $guideNm, $guidePh, $status, $note, $user, $id, $cid
+                    $guideEmpId, $guideNm, $guidePh, $status, $note, $user, $id, $cid
                 );
                 $st->execute();
                 $st->close();
@@ -87,12 +108,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $st = db()->prepare('INSERT INTO tour_schedules
                     (company_id, branch_id, package_id, code, start_date, end_date, departure_time, meeting_point,
-                     quota_max, min_pax_go, price_per_pax_override, vehicle_id, driver_id, guide_name, guide_phone, status, note, created_user)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                     quota_max, min_pax_go, price_per_pax_override, vehicle_id, driver_id, guide_employee_id, guide_name, guide_phone, status, note, created_user)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 $st->bind_param(
-                    'iiisssssiidiisssss',
+                    'iiisssssiidiiisssss',
                     $cid, $brId, $pkgId, $code, $sDate, $eDate, $depTime, $meetPt,
-                    $qMax, $minGo, $ovPrice, $vehId, $drvId, $guideNm, $guidePh, $status, $note, $user
+                    $qMax, $minGo, $ovPrice, $vehId, $drvId, $guideEmpId, $guideNm, $guidePh, $status, $note, $user
                 );
                 $st->execute();
                 $targetId = (int) db()->insert_id;
@@ -106,8 +127,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$packages = tour_package_options($cid);
-$branches = tour_branch_options($cid);
+$packages    = tour_package_options($cid);
+$branches    = tour_branch_options($cid);
+$selGuideId  = (int) ($row['guide_employee_id'] ?? 0);
+$employees   = opts_employees($cid, $selGuideId > 0 ? [$selGuideId] : [], 50);
+$empMetaMap  = [];
+$empIds      = array_values(array_filter(array_map(static fn ($e): int => (int) ($e['id'] ?? 0), $employees)));
+if ($empIds) {
+    $ph   = implode(',', array_fill(0, count($empIds), '?'));
+    $stEm = db()->prepare("SELECT id, phone_number, COALESCE(employment_type, 'Internal') AS employment_type FROM employees WHERE company_id = ? AND id IN ({$ph})");
+    $stEm->bind_param('i' . str_repeat('i', count($empIds)), $cid, ...$empIds);
+    $stEm->execute();
+    foreach ($stEm->get_result()->fetch_all(MYSQLI_ASSOC) as $emr) {
+        $empMetaMap[(int) $emr['id']] = $emr;
+    }
+    $stEm->close();
+}
+$selGuidePh = $selGuideId > 0
+    ? trim((string) ($empMetaMap[$selGuideId]['phone_number'] ?? ($row['guide_phone'] ?? '')))
+    : '';
 
 $active = 'tour_schedules';
 $title  = $id > 0 ? ('Edit Batch: ' . $row['code']) : 'Buat Jadwal Open Trip';
@@ -182,13 +220,46 @@ require __DIR__ . '/../../../includes/header.php';
                 </select>
             </div>
 
-            <div class="col-12 col-md-6">
-                <label class="form-label small fw-semibold">Nama Tour Guide / TL</label>
-                <input type="text" name="guide_name" class="form-control form-control-sm" value="<?= e((string) ($row['guide_name'] ?? '')) ?>">
+            <div class="col-12 col-md-8">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label for="tourSchedGuideSelect" class="form-label small fw-semibold mb-0">Tour Guide / TL (Master Karyawan)</label>
+                    <a href="<?= e(APP_URL) ?>/pages/employees/form.php" target="_blank" rel="noopener" class="small text-decoration-none">
+                        <i class="bi bi-person-plus me-1"></i>Tambah di Master Karyawan
+                    </a>
+                </div>
+                <select name="guide_employee_id" id="tourSchedGuideSelect" class="form-select form-select-sm ts-select"
+                        data-ts-url="<?= e(APP_URL) ?>/pages/employees/options.php"
+                        data-ts-company="<?= (int) $cid ?>"
+                        data-ts-limit="30"
+                        data-ts-dropdown-parent="body"
+                        data-ts-placeholder="Cari nama, kode, atau nomor HP Tour Guide...">
+                    <option value="">— Belum Ditentukan —</option>
+                    <?php foreach ($employees as $emp):
+                        $eid   = (int) ($emp['id'] ?? 0);
+                        $eMeta = $empMetaMap[$eid] ?? [];
+                        $ePh   = trim((string) ($eMeta['phone_number'] ?? ''));
+                        $eType = (($eMeta['employment_type'] ?? 'Internal') === 'Eksternal') ? 'Mitra' : 'Internal';
+                        $ePos  = trim((string) ($emp['job_position'] ?? ''));
+                        $lbl   = (string) ($emp['name'] ?? '')
+                               . ($ePos !== '' ? ' · ' . $ePos : '')
+                               . ' [' . $eType . ']'
+                               . ($ePh !== '' ? ' · ' . $ePh : '');
+                    ?>
+                        <option value="<?= $eid ?>" data-phone="<?= e($ePh) ?>" <?= $selGuideId === $eid ? 'selected' : '' ?>>
+                            <?= e($lbl) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <?php if ($selGuideId <= 0 && !empty($row['guide_name'])): ?>
+                    <div class="form-text text-warning-emphasis">
+                        Data lama: <strong><?= e((string) $row['guide_name']) ?></strong><?= !empty($row['guide_phone']) ? ' (' . e((string) $row['guide_phone']) . ')' : '' ?> — pilih dari Master Karyawan untuk menyinkronkan.
+                    </div>
+                <?php endif; ?>
             </div>
-            <div class="col-12 col-md-6">
-                <label class="form-label small fw-semibold">HP Guide</label>
-                <input type="text" name="guide_phone" class="form-control form-control-sm" value="<?= e((string) ($row['guide_phone'] ?? '')) ?>">
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">HP Guide (Otomatis)</label>
+                <input type="text" id="tourSchedGuidePhonePreview" class="form-control form-control-sm bg-light font-monospace" readonly
+                       value="<?= e($selGuidePh !== '' ? $selGuidePh : '—') ?>">
             </div>
             <div class="col-12">
                 <label class="form-label small fw-semibold">Catatan Batch</label>
@@ -201,4 +272,29 @@ require __DIR__ . '/../../../includes/header.php';
         </form>
     </div></div>
 </main>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const sel = document.getElementById('tourSchedGuideSelect');
+    const out = document.getElementById('tourSchedGuidePhonePreview');
+    if (!sel || !out) return;
+    const syncPhone = () => {
+        const val = sel.tomselect ? String(sel.tomselect.getValue() || '') : String(sel.value || '');
+        if (!val) {
+            out.value = '—';
+            return;
+        }
+        let ph = '';
+        if (sel.tomselect && sel.tomselect.options && sel.tomselect.options[val]) {
+            ph = sel.tomselect.options[val].phone || '';
+        }
+        if (!ph) {
+            const opt = sel.querySelector('option[value="' + val.replace(/"/g, '') + '"]');
+            if (opt) ph = opt.dataset.phone || '';
+        }
+        out.value = ph || 'Belum diisi di Master Karyawan';
+    };
+    sel.addEventListener('change', syncPhone);
+    syncPhone();
+});
+</script>
 <?php require __DIR__ . '/../../../includes/footer.php'; ?>

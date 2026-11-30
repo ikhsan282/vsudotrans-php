@@ -21,13 +21,15 @@ if ($statusF !== '' && isset(tour_schedule_statuses()[$statusF])) {
 }
 if ($q !== '') {
     $like     = '%' . $q . '%';
-    $where[]  = '(ts.code LIKE ? OR tp.name LIKE ? OR tp.destination LIKE ? OR COALESCE(ts.guide_name, "") LIKE ?)';
+    $where[]  = '(ts.code LIKE ? OR tp.name LIKE ? OR tp.destination LIKE ? OR COALESCE(ge.name, ts.guide_name, "") LIKE ?)';
     $types   .= 'ssss';
     array_push($params, $like, $like, $like, $like);
 }
 
 $sql = "SELECT ts.*, tp.name AS package_name, tp.destination, tp.open_trip_price,
         v.vehicle_number, e.name AS driver_name, c.code AS company_code,
+        COALESCE(NULLIF(ge.name, ''), ts.guide_name, '') AS guide_name_eff,
+        COALESCE(NULLIF(ge.phone_number, ''), ts.guide_phone, '') AS guide_phone_eff,
         COALESCE((SELECT SUM(tb.pax_count) FROM tour_bookings tb
                    WHERE tb.schedule_id = ts.id
                      AND COALESCE((SELECT h.to_status FROM booking_status_history h
@@ -43,6 +45,7 @@ $sql = "SELECT ts.*, tp.name AS package_name, tp.destination, tp.open_trip_price
     JOIN companies c ON c.id = ts.company_id
     LEFT JOIN vehicles v ON v.id = ts.vehicle_id
     LEFT JOIN employees e ON e.id = ts.driver_id
+    LEFT JOIN employees ge ON ge.id = ts.guide_employee_id
     WHERE " . implode(' AND ', $where) . "
     ORDER BY ts.start_date DESC, ts.id DESC
     LIMIT 100";
@@ -148,8 +151,8 @@ require __DIR__ . '/../../../includes/header.php';
                             </td>
                             <td class="fw-semibold"><?= e(rupiah($price)) ?></td>
                             <td>
-                                <div class="fw-semibold"><?= e((string) ($s['guide_name'] ?: 'Belum diset')) ?></div>
-                                <?php if (!empty($s['guide_phone'])): ?><div class="text-muted"><?= e((string) $s['guide_phone']) ?></div><?php endif; ?>
+                                <div class="fw-semibold"><?= e((string) (($s['guide_name_eff'] ?? '') ?: 'Belum diset')) ?></div>
+                                <?php if (!empty($s['guide_phone_eff'])): ?><div class="text-muted"><?= e((string) $s['guide_phone_eff']) ?></div><?php endif; ?>
                             </td>
                             <td><?= tour_schedule_status_badge((string) $s['status']) ?></td>
                             <td class="text-end text-nowrap">

@@ -21,6 +21,7 @@ $allowedPerms = [
     'dispatch.view', 'dispatch.manage',
     'travel.view', 'travel.manage',
     'rental.view', 'rental.manage',
+    'tour.view', 'tour.manage',
     'masters.view', 'hr.view', 'hr.manage',
 ];
 $hasPerm = false;

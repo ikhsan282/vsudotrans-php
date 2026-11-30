@@ -184,7 +184,7 @@ check(
     'calendar events expose drag-drop editability and company_id'
 );
 check(
-    str_contains($events, "'model_name'          => \$modelName")
+    preg_match("/'model_name'\\s*=>\\s*\\\$modelName/", $events) === 1
     && str_contains($events, 'LEFT JOIN model_units mu ON mu.id=v.model_unit_id')
     && str_contains($assignEndpoint, "'model_name'")
     && str_contains($view, 'p.model_name')
@@ -197,5 +197,22 @@ check(
     && str_contains($view, 'calModalQuickAssignBox')
     && str_contains($view, 'calRescheduleModal'),
     'calendar view implements quick assign panel and drag-drop reschedule modal'
+);
+check(
+    str_contains($events, "'tour_package_name'")
+    && str_contains($events, "'tour_pax_count'")
+    && str_contains($events, "'tour_highlights'")
+    && str_contains($events, "'voucher_url'")
+    && str_contains($events, "'tour_schedule_code'"),
+    'calendar events expose tour package, pax count, facility highlights, schedule batch, and voucher URL'
+);
+check(
+    str_contains($view, 'calModalTourBox')
+    && str_contains($view, 'calModalVoucherBtn')
+    && str_contains($view, 'calDateCreateTourBtn')
+    && str_contains($view, 'Belum ada Guide')
+    && str_contains($assignEndpoint, "'tour'")
+    && str_contains($assignEndpoint, 'tour_bookings'),
+    'calendar UI and quick assign support rich Paket Wisata details, voucher print, date create, and Tour Guide assignment'
 );
 exit($failures ? 1 : 0);

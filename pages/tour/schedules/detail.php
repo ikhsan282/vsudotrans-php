@@ -7,13 +7,18 @@ tour_ensure_schema();
 $id = (int) ($_GET['id'] ?? 0);
 [$wSql, $wTypes, $wParams] = company_scope('ts.company_id');
 $st = db()->prepare("SELECT ts.*, tp.name AS package_name, tp.code AS package_code, tp.destination, tp.meeting_point AS pkg_meet,
-        tp.open_trip_price, v.vehicle_number, bv.name AS brand_name, mu.name AS model_name, e.name AS driver_name, e.phone_number AS driver_phone
+        tp.open_trip_price, v.vehicle_number, bv.name AS brand_name, mu.name AS model_name,
+        e.name AS driver_name, e.phone_number AS driver_phone,
+        COALESCE(NULLIF(ge.name, ''), ts.guide_name, '') AS guide_name_eff,
+        COALESCE(NULLIF(ge.phone_number, ''), ts.guide_phone, '') AS guide_phone_eff,
+        ge.employment_type AS guide_emp_type
     FROM tour_schedules ts
     JOIN tour_packages tp ON tp.id = ts.package_id
     LEFT JOIN vehicles v ON v.id = ts.vehicle_id
     LEFT JOIN brand_vehicles bv ON bv.id = v.brand_id
     LEFT JOIN model_units mu ON mu.id = v.model_unit_id
     LEFT JOIN employees e ON e.id = ts.driver_id
+    LEFT JOIN employees ge ON ge.id = ts.guide_employee_id
     WHERE ts.id = ? AND {$wSql} LIMIT 1");
 $st->bind_param('i' . $wTypes, $id, ...$wParams);
 $st->execute();
@@ -90,7 +95,14 @@ require __DIR__ . '/../../../includes/header.php';
                     </div>
                     <div class="row g-2 small mt-2">
                         <div class="col-6"><span class="text-muted d-block">Kuota Peserta</span><strong><?= $stats['booked_pax'] ?> / <?= $stats['quota_max'] ?> Pax</strong> (Sisa <?= $stats['remaining_pax'] ?>)</div>
-                        <div class="col-6"><span class="text-muted d-block">Tour Guide</span><strong><?= e((string) ($sch['guide_name'] ?: '-')) ?></strong><?= !empty($sch['guide_phone']) ? ' (' . e((string) $sch['guide_phone']) . ')' : '' ?></div>
+                        <div class="col-6">
+                            <span class="text-muted d-block">Tour Guide</span>
+                            <strong><?= e((string) (($sch['guide_name_eff'] ?? '') ?: '-')) ?></strong>
+                            <?php if (!empty($sch['guide_emp_type'])): ?>
+                                <span class="badge bg-body-secondary text-body border fw-normal ms-1"><?= e($sch['guide_emp_type'] === 'Eksternal' ? 'Mitra' : 'Internal') ?></span>
+                            <?php endif; ?>
+                            <?= !empty($sch['guide_phone_eff']) ? '<div class="text-muted">' . e((string) $sch['guide_phone_eff']) . '</div>' : '' ?>
+                        </div>
                     </div>
                 </div>
             </div>

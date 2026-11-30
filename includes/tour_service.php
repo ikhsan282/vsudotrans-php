@@ -122,7 +122,7 @@ function tour_ensure_schema(): void
 {
     static $done = false;
     $hasSess = session_status() === PHP_SESSION_ACTIVE;
-    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v6']))) {
+    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v7']))) {
         $done = true;
         return;
     }
@@ -246,6 +246,7 @@ function tour_ensure_schema(): void
               `price_per_pax_override` DECIMAL(15,2) DEFAULT NULL,
               `vehicle_id` INT(11) DEFAULT NULL,
               `driver_id` INT(11) DEFAULT NULL,
+              `guide_employee_id` INT(11) DEFAULT NULL,
               `guide_name` VARCHAR(120) DEFAULT NULL,
               `guide_phone` VARCHAR(40) DEFAULT NULL,
               `status` ENUM('open','full','confirmed','on_trip','done','cancelled') NOT NULL DEFAULT 'open',
@@ -402,6 +403,9 @@ function tour_ensure_schema(): void
     if (!tour_column_exists('tour_booking_items', 'variant_label')) {
         $db->query("ALTER TABLE `tour_booking_items` ADD COLUMN `variant_label` VARCHAR(120) DEFAULT NULL AFTER `name`");
     }
+    if (!tour_column_exists('tour_schedules', 'guide_employee_id')) {
+        $db->query("ALTER TABLE `tour_schedules` ADD COLUMN `guide_employee_id` INT(11) DEFAULT NULL AFTER `driver_id`");
+    }
 
     $boatVarJson = json_encode(tour_boat_default_variants(), JSON_UNESCAPED_UNICODE);
     $stBoatBf = $db->prepare("UPDATE `tour_package_items` SET `variant_options` = ? WHERE `name` IN ('Transportasi Kapal Berangkat', 'Transportasi Kapal Pulang') AND (`variant_options` IS NULL OR `variant_options` = '')");
@@ -429,7 +433,7 @@ function tour_ensure_schema(): void
     finance_ensure_global_cash_categories();
 
     if ($hasSess) {
-        $_SESSION['_vst_schema_tour_v6'] = 1;
+        $_SESSION['_vst_schema_tour_v7'] = 1;
     }
     $done = true;
 }
@@ -1253,7 +1257,10 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
     $guidePh = trim((string) ($data['guide_phone'] ?? ''));
 
     if ($scheduleId !== null) {
-        $stS = $db->prepare('SELECT * FROM tour_schedules WHERE id = ? AND company_id = ? LIMIT 1');
+        $stS = $db->prepare('SELECT ts.*, ge.name AS emp_guide_name, ge.phone_number AS emp_guide_phone
+            FROM tour_schedules ts
+            LEFT JOIN employees ge ON ge.id = ts.guide_employee_id
+            WHERE ts.id = ? AND ts.company_id = ? LIMIT 1');
         $stS->bind_param('ii', $scheduleId, $companyId);
         $stS->execute();
         $sch = $stS->get_result()->fetch_assoc();
@@ -1282,11 +1289,13 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
         if ($drvId === null && !empty($sch['driver_id'])) {
             $drvId = (int) $sch['driver_id'];
         }
-        if ($guideNm === '' && !empty($sch['guide_name'])) {
-            $guideNm = (string) $sch['guide_name'];
+        $effGuideName  = trim((string) ($sch['emp_guide_name'] ?? '')) ?: trim((string) ($sch['guide_name'] ?? ''));
+        $effGuidePhone = trim((string) ($sch['emp_guide_phone'] ?? '')) ?: trim((string) ($sch['guide_phone'] ?? ''));
+        if ($guideNm === '' && $effGuideName !== '') {
+            $guideNm = $effGuideName;
         }
-        if ($guidePh === '' && !empty($sch['guide_phone'])) {
-            $guidePh = (string) $sch['guide_phone'];
+        if ($guidePh === '' && $effGuidePhone !== '') {
+            $guidePh = $effGuidePhone;
         }
         if ($sch['price_per_pax_override'] !== null && (float) $sch['price_per_pax_override'] > 0) {
             $schedPriceOverride = (float) $sch['price_per_pax_override'];

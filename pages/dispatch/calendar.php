@@ -10,7 +10,7 @@ $companyIds = $activeCid !== null ? [$cidInt] : accessible_company_ids(0);
 $canCreateTravel = $activeCid !== null && can('travel.manage');
 $canCreateRental = $activeCid !== null && can('rental.manage');
 $canCreateTour   = $activeCid !== null && can('tour.manage');
-$canCreateAny = $canCreateTravel || $canCreateRental;
+$canCreateAny = $canCreateTravel || $canCreateRental || $canCreateTour;
 $canTravelView = can('travel.view');
 $canRentalView = can('rental.view');
 $canTourView   = can('tour.view');
@@ -352,8 +352,26 @@ $csrfToken = csrf_token();
                     </div>
                 </div>
 
+                <div class="ops-cal-detail-card rounded-3 p-3 d-none" id="calModalTourBox">
+                    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                        <div class="min-w-0">
+                            <div class="ops-cal-section-label mb-1">
+                                <i class="bi bi-compass text-primary me-1" aria-hidden="true"></i>Detail Paket Wisata
+                            </div>
+                            <div class="fw-bold text-break" id="calModalTourPkgName">-</div>
+                            <div class="small text-body-secondary font-monospace" id="calModalTourPkgCode"></div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 align-items-center">
+                            <span class="badge bg-primary-subtle text-primary-emphasis border" id="calModalTourPaxBadge">1 Pax</span>
+                            <span class="badge bg-body-secondary text-body border d-none" id="calModalTourManifestBadge"></span>
+                            <a href="#" id="calModalTourScheduleLink" class="badge bg-info-subtle text-info-emphasis border text-decoration-none d-none"></a>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1 mt-2 pt-2 border-top d-none" id="calModalTourHighlights"></div>
+                </div>
+
                 <div class="ops-cal-detail-card rounded-3 p-3">
-                    <div class="ops-cal-section-label mb-1">
+                    <div class="ops-cal-section-label mb-1" id="calModalRouteSectionLabel">
                         <i class="bi bi-signpost-split text-primary me-1" aria-hidden="true"></i>Rute Perjalanan
                     </div>
                     <div class="fw-semibold mb-0" id="calModalRoute">-</div>
@@ -391,12 +409,12 @@ $csrfToken = csrf_token();
                     <div class="col-sm-6">
                         <div class="ops-cal-detail-card rounded-3 p-3 h-100 d-flex flex-column">
                             <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                                <div class="ops-cal-section-label mb-0">
+                                <div class="ops-cal-section-label mb-0" id="calModalCrewSectionLabel">
                                     <i class="bi bi-truck text-primary me-1" aria-hidden="true"></i>Armada &amp; Sopir
                                 </div>
                                 <button type="button" id="calModalToggleAssignBtn"
                                         class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold d-none">
-                                    <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Atur Unit
+                                    <i class="bi bi-pencil-square me-1" aria-hidden="true"></i><span id="calModalToggleAssignBtnLabel">Atur Unit</span>
                                 </button>
                             </div>
                             <div class="fw-semibold ops-cal-tabular" id="calModalVehicle">-</div>
@@ -408,7 +426,7 @@ $csrfToken = csrf_token();
 
                 <div class="ops-cal-quick-assign rounded-3 p-3 d-none" id="calModalQuickAssignBox">
                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                        <span class="ops-cal-section-label mb-0">
+                        <span class="ops-cal-section-label mb-0" id="calModalQuickAssignHeading">
                             <i class="bi bi-truck-front text-primary me-1" aria-hidden="true"></i>Penugasan Cepat Armada &amp; Sopir
                         </span>
                         <button type="button" id="calModalAssignCancelBtn" class="btn-close btn-sm" aria-label="Tutup penugasan cepat"></button>
@@ -416,12 +434,12 @@ $csrfToken = csrf_token();
                     <div id="calModalAssignFeedback" class="alert py-1 px-2 mb-2 small d-none" role="status" data-no-autodismiss></div>
                     <div id="calModalAssignAvailWarn" class="alert alert-warning py-1 px-2 mb-2 small d-none" role="alert" data-no-autodismiss></div>
                     <div class="row g-2 align-items-end">
-                        <div class="col-12 col-sm-6">
+                        <div class="col-12 col-sm-6" id="calModalAssignVehicleCol">
                             <label for="calModalAssignVehicle" class="form-label small fw-semibold mb-1">Armada</label>
                             <select id="calModalAssignVehicle" class="form-select form-select-sm"></select>
                         </div>
-                        <div class="col-12 col-sm-6">
-                            <label for="calModalAssignDriver" class="form-label small fw-semibold mb-1">Sopir</label>
+                        <div class="col-12 col-sm-6" id="calModalAssignDriverCol">
+                            <label for="calModalAssignDriver" class="form-label small fw-semibold mb-1" id="calModalAssignDriverLabel">Sopir</label>
                             <select id="calModalAssignDriver" class="form-select form-select-sm"></select>
                         </div>
                     </div>
@@ -461,6 +479,9 @@ $csrfToken = csrf_token();
                     <a href="#" id="calModalManifestBtn" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary d-none">
                         <i class="bi bi-printer me-1" aria-hidden="true"></i>Cetak Surat Jalan
                     </a>
+                    <a href="#" id="calModalVoucherBtn" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary d-none">
+                        <i class="bi bi-ticket-detailed me-1" aria-hidden="true"></i>Cetak Voucher Wisata
+                    </a>
                 </div>
                 <div class="d-flex gap-2 ms-auto">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Tutup</button>
@@ -495,6 +516,11 @@ $csrfToken = csrf_token();
                     <?php if ($canCreateRental): ?>
                         <a href="#" id="calDateCreateRentalBtn" class="btn btn-success btn-sm">
                             <i class="bi bi-car-front me-1" aria-hidden="true"></i>Pemesanan Sewa Kendaraan
+                        </a>
+                    <?php endif; ?>
+                    <?php if ($canCreateTour): ?>
+                        <a href="#" id="calDateCreateTourBtn" class="btn btn-sm ops-btn-tour">
+                            <i class="bi bi-compass me-1" aria-hidden="true"></i>Pemesanan Paket Wisata
                         </a>
                     <?php endif; ?>
                 </div>
@@ -554,6 +580,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const csrfToken = <?= json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const travelFormBase = <?= json_encode(APP_URL . '/pages/travel/bookings/form.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const rentalFormBase = <?= json_encode(APP_URL . '/pages/rental/bookings/form.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const tourFormBase = <?= json_encode(APP_URL . '/pages/tour/bookings/form.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const canCreateAny = <?= $canCreateAny ? 'true' : 'false' ?>;
     const assignVehiclesData = <?= json_encode(array_map(static fn($v) => [
         'id' => (int) $v['id'],
@@ -870,8 +897,16 @@ document.addEventListener('DOMContentLoaded', function () {
             ? (formatVehicleSummary(p, true) || p.vehicle_number)
             : 'Armada belum ditentukan';
         const drvText = p.driver || 'Sopir belum ditugaskan';
+        const tourPax = Number(p.tour_pax_count || (Number(p.extra_pax || 0) + 1));
+        const tourPkgTitle = p.tour_package_name || 'Paket Wisata';
+        const tourBatchStr = p.tour_schedule_code ? (' · Batch ' + p.tour_schedule_code + ' (' + (p.tour_schedule_booked || 0) + '/' + (p.tour_schedule_quota || 0) + ')') : '';
+        const tourHlStr = (Array.isArray(p.tour_highlights) && p.tour_highlights.length > 0)
+            ? '<div class="text-truncate text-body-secondary mt-1"><i class="bi bi-stars me-1 text-warning"></i>' + escHtml(p.tour_highlights.slice(0, 2).join(' · ')) + '</div>'
+            : '';
         const fleetRow = isTour
-            ? '<div class="text-truncate text-body-secondary mt-1"><i class="bi bi-compass me-1"></i>Mitra Lokal' + (p.driver ? (' · Guide: ' + escHtml(p.driver)) : '') + '</div>'
+            ? '<div class="text-truncate mt-1"><i class="bi bi-compass me-1 text-primary"></i><strong>' + escHtml(tourPkgTitle) + '</strong> · ' + tourPax + ' pax' + escHtml(tourBatchStr) + '</div>'
+              + tourHlStr
+              + '<div class="text-truncate text-body-secondary mt-1"><i class="bi bi-person-badge me-1"></i>' + (p.driver ? ('Guide: ' + escHtml(p.driver)) : '<span class="text-warning-emphasis">Belum ada Tour Guide</span>') + '</div>'
             : '<div class="text-truncate text-body-secondary mt-1"><i class="bi bi-truck me-1"></i>' + escHtml(vehText) + ' · ' + escHtml(drvText) + '</div>';
         const warnRow = (!isTour && (!p.has_vehicle || !p.has_driver))
             ? '<div class="text-warning-emphasis fw-semibold mt-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>'
@@ -1029,6 +1064,57 @@ document.addEventListener('DOMContentLoaded', function () {
         pmBadge.className = payBadgeClass[p.payment_status] || 'badge rounded-pill bg-secondary';
 
         document.getElementById('calModalPeriod').textContent = p.period_label || '-';
+
+        const tourBox = document.getElementById('calModalTourBox');
+        const routeSecLbl = document.getElementById('calModalRouteSectionLabel');
+        if (tourBox) {
+            if (p.kind === 'tour') {
+                const tPax = Number(p.tour_pax_count || (Number(p.extra_pax || 0) + 1));
+                document.getElementById('calModalTourPkgName').textContent = p.tour_package_name || 'Paket Wisata';
+                document.getElementById('calModalTourPkgCode').textContent = p.tour_package_code || '';
+                document.getElementById('calModalTourPaxBadge').textContent = tPax + ' Pax';
+                const manBadge = document.getElementById('calModalTourManifestBadge');
+                if (manBadge) {
+                    const manCnt = Number(p.tour_manifest_count || 0);
+                    manBadge.textContent = 'Manifest: ' + manCnt + '/' + tPax;
+                    manBadge.classList.remove('d-none');
+                }
+                const schLink = document.getElementById('calModalTourScheduleLink');
+                if (schLink) {
+                    if (p.tour_schedule_code) {
+                        schLink.textContent = 'Batch ' + p.tour_schedule_code + ' (' + (p.tour_schedule_booked || 0) + '/' + (p.tour_schedule_quota || 0) + ' pax)';
+                        schLink.href = p.tour_schedule_url || '#';
+                        schLink.classList.remove('d-none');
+                    } else {
+                        schLink.classList.add('d-none');
+                    }
+                }
+                const hlWrap = document.getElementById('calModalTourHighlights');
+                if (hlWrap) {
+                    hlWrap.replaceChildren();
+                    const hls = Array.isArray(p.tour_highlights) ? p.tour_highlights : [];
+                    if (hls.length > 0) {
+                        hls.forEach(txt => {
+                            const chip = document.createElement('span');
+                            chip.className = 'badge bg-body-secondary text-body border fw-normal';
+                            chip.textContent = txt;
+                            hlWrap.appendChild(chip);
+                        });
+                        hlWrap.classList.remove('d-none');
+                    } else {
+                        hlWrap.classList.add('d-none');
+                    }
+                }
+                tourBox.classList.remove('d-none');
+            } else {
+                tourBox.classList.add('d-none');
+            }
+        }
+        if (routeSecLbl) {
+            routeSecLbl.innerHTML = p.kind === 'tour'
+                ? '<i class="bi bi-geo-alt text-primary me-1" aria-hidden="true"></i>Meeting Point &amp; Destinasi'
+                : '<i class="bi bi-signpost-split text-primary me-1" aria-hidden="true"></i>Rute Perjalanan';
+        }
         document.getElementById('calModalRoute').textContent = p.route_label || '—';
 
         const addrWrap = document.getElementById('calModalAddresses');
@@ -1043,7 +1129,11 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('calModalPassenger').textContent = p.passenger || '-';
         const extraWrap = document.getElementById('calModalPassengerExtraWrap');
         const extraBadge = document.getElementById('calModalPassengerExtra');
-        if (p.extra_pax > 0) {
+        if (p.kind === 'tour') {
+            const tPax = Number(p.tour_pax_count || (Number(p.extra_pax || 0) + 1));
+            extraBadge.textContent = tPax > 1 ? (tPax + ' Peserta (1 Pemesan + ' + (tPax - 1) + ' anggota)') : '1 Peserta';
+            extraWrap.classList.remove('d-none');
+        } else if (p.extra_pax > 0) {
             extraBadge.textContent = '+' + p.extra_pax + ' penumpang lain';
             extraWrap.classList.remove('d-none');
         } else {
@@ -1055,9 +1145,27 @@ document.addEventListener('DOMContentLoaded', function () {
         const paxChip = buildWaChip(p.passenger_phone, p.passenger_phone_62);
         if (paxChip) paxPhoneWrap.appendChild(paxChip);
 
+        const crewSecLbl = document.getElementById('calModalCrewSectionLabel');
+        const assignBtnLbl = document.getElementById('calModalToggleAssignBtnLabel');
+        if (crewSecLbl) {
+            crewSecLbl.innerHTML = p.kind === 'tour'
+                ? '<i class="bi bi-person-badge text-primary me-1" aria-hidden="true"></i>Tour Guide &amp; Paket'
+                : '<i class="bi bi-truck text-primary me-1" aria-hidden="true"></i>Armada &amp; Sopir';
+        }
+        if (assignBtnLbl) {
+            assignBtnLbl.textContent = p.kind === 'tour' ? 'Atur Guide' : 'Atur Unit';
+        }
+
         const vehEl = document.getElementById('calModalVehicle');
         if (p.kind === 'tour') {
-            vehEl.textContent = 'Paket Wisata (Mitra Lokal)';
+            const tModeMap = {
+                partner_only: 'Mitra Lokal / Kapal / Hotel',
+                own_fleet: 'Armada Sendiri',
+                hybrid: 'Hybrid Armada + Mitra'
+            };
+            const vehSum = p.vehicle_number ? formatVehicleSummary(p, true) : '';
+            const tModeLbl = tModeMap[p.tour_transport_mode] || 'Mitra Lokal / Kapal / Hotel';
+            vehEl.textContent = vehSum ? (vehSum + ' · ' + tModeLbl) : tModeLbl;
             vehEl.className = 'fw-semibold';
             document.getElementById('calModalDriver').textContent = p.driver ? ('Tour Guide: ' + p.driver) : 'Tour Guide belum ditentukan';
         } else {
@@ -1110,6 +1218,16 @@ document.addEventListener('DOMContentLoaded', function () {
             manifestBtn.classList.remove('d-none');
         } else {
             manifestBtn.classList.add('d-none');
+        }
+
+        const voucherBtn = document.getElementById('calModalVoucherBtn');
+        if (voucherBtn) {
+            if (p.kind === 'tour' && p.voucher_url && p.status !== 'cancelled') {
+                voucherBtn.href = p.voucher_url;
+                voucherBtn.classList.remove('d-none');
+            } else {
+                voucherBtn.classList.add('d-none');
+            }
         }
 
         setupModalQuickAssign(p);
@@ -1221,7 +1339,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const selD = document.getElementById('calModalAssignDriver');
         lastAssignAvailData = null;
         refreshAssignConflictBanner();
-        if (!p.company_id || !p.starts_on || !selV || !selD) return;
+        if (p.kind === 'tour' || !p.company_id || !p.starts_on || !selV || !selD) return;
         const qs = new URLSearchParams({
             company_id: String(p.company_id),
             booking_type: String(p.kind || 'travel'),
@@ -1295,7 +1413,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         syncAssignSelect(selV, vehItems, String(curVid), 'Cari armada / plat nomor...');
 
-        const drvItems = [{ value: '0', text: '— Belum Ada Sopir —', baseLabel: '— Belum Ada Sopir —', phone: '' }];
+        const drvEmptyLbl = p.kind === 'tour' ? '— Belum Ada Tour Guide —' : '— Belum Ada Sopir —';
+        const drvItems = [{ value: '0', text: drvEmptyLbl, baseLabel: drvEmptyLbl, phone: '' }];
         const curDid = Number(p.driver_id || 0);
         let foundCurD = curDid === 0;
         assignDriversData.forEach(d => {
@@ -1305,17 +1424,30 @@ document.addEventListener('DOMContentLoaded', function () {
             drvItems.push({ value: String(d.id), text: label, baseLabel: label, phone: String(d.phone || '') });
         });
         if (!foundCurD && curDid > 0) {
-            const extraDLbl = p.driver || ('Sopir #' + curDid);
+            const extraDLbl = p.driver || ((p.kind === 'tour' ? 'Guide #' : 'Sopir #') + curDid);
             drvItems.push({ value: String(curDid), text: extraDLbl, baseLabel: extraDLbl, phone: String(p.driver_phone || '') });
         }
-        syncAssignSelect(selD, drvItems, String(curDid), 'Cari sopir / no. HP...');
+        syncAssignSelect(selD, drvItems, String(curDid), p.kind === 'tour' ? 'Cari Tour Guide / TL...' : 'Cari sopir / no. HP...');
     };
 
     function setupModalQuickAssign(props) {
         const p = props || {};
         const toggleBtn = document.getElementById('calModalToggleAssignBtn');
         const box = document.getElementById('calModalQuickAssignBox');
-        const editableAssign = !!(p.kind !== 'tour' && p.can_manage && p.booking_id && p.status !== 'cancelled');
+        const vehCol = document.getElementById('calModalAssignVehicleCol');
+        const drvCol = document.getElementById('calModalAssignDriverCol');
+        const drvLbl = document.getElementById('calModalAssignDriverLabel');
+        const assignHeading = document.getElementById('calModalQuickAssignHeading');
+        const isTour = p.kind === 'tour';
+        const editableAssign = !!(p.can_manage && p.booking_id && p.status !== 'cancelled');
+        if (vehCol) vehCol.classList.toggle('d-none', isTour);
+        if (drvCol) drvCol.className = isTour ? 'col-12' : 'col-12 col-sm-6';
+        if (drvLbl) drvLbl.textContent = isTour ? 'Tour Guide / TL (Master Karyawan)' : 'Sopir';
+        if (assignHeading) {
+            assignHeading.innerHTML = isTour
+                ? '<i class="bi bi-person-badge text-primary me-1" aria-hidden="true"></i>Tetapkan Tour Guide / TL'
+                : '<i class="bi bi-truck-front text-primary me-1" aria-hidden="true"></i>Penugasan Cepat Armada &amp; Sopir';
+        }
         setAssignFeedback('', '');
         lastAssignAvailData = null;
         refreshAssignConflictBanner();
@@ -1361,9 +1493,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const btnTrv = document.getElementById('calDateCreateTravelBtn');
         const btnRnt = document.getElementById('calDateCreateRentalBtn');
+        const btnTour = document.getElementById('calDateCreateTourBtn');
         if (btnTrv) btnTrv.href = travelFormBase + '?date=' + encodeURIComponent(startYmd);
         if (btnRnt) {
             btnRnt.href = rentalFormBase + '?date=' + encodeURIComponent(startYmd)
+                + (finalEnd > startYmd ? '&end_date=' + encodeURIComponent(finalEnd) : '');
+        }
+        if (btnTour) {
+            btnTour.href = tourFormBase + '?date=' + encodeURIComponent(startYmd)
                 + (finalEnd > startYmd ? '&end_date=' + encodeURIComponent(finalEnd) : '');
         }
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -1501,17 +1638,24 @@ document.addEventListener('DOMContentLoaded', function () {
                 const pmCls = payBadgeClass[p.payment_status] || 'badge bg-secondary';
                 const kindCls = 'badge ' + kindBadgeClass(p);
                 const listVeh = formatVehicleSummary(p, true);
-                const subBits = [
-                    p.route_label && p.route_label !== '—' ? '<i class="bi bi-geo-alt me-1"></i>' + escHtml(p.route_label) : null,
-                    p.category_name ? '<i class="bi bi-tag me-1"></i>' + escHtml(p.category_name) : null,
-                    p.kind === 'tour'
-                        ? '<i class="bi bi-compass me-1"></i>Mitra Lokal'
-                        : ((p.vehicle_number || listVeh) ? '<i class="bi bi-truck me-1"></i>' + escHtml(listVeh) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Mobil</span>'),
-                    p.kind === 'tour'
-                        ? (p.driver ? '<i class="bi bi-person-badge me-1"></i>Guide: ' + escHtml(p.driver) : null)
-                        : (p.driver ? '<i class="bi bi-person-badge me-1"></i>' + escHtml(p.driver) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Sopir</span>'),
-                    p.period_label ? '<i class="bi bi-calendar-range me-1"></i>' + escHtml(p.period_label) : null
-                ].filter(Boolean);
+                const listTourPax = Number(p.tour_pax_count || (Number(p.extra_pax || 0) + 1));
+                const listTourHl = (Array.isArray(p.tour_highlights) && p.tour_highlights.length > 0) ? p.tour_highlights[0] : '';
+                const subBits = p.kind === 'tour'
+                    ? [
+                        p.tour_package_name ? '<i class="bi bi-compass me-1"></i>' + escHtml(p.tour_package_name) + ' · ' + listTourPax + ' pax' : null,
+                        p.tour_schedule_code ? '<i class="bi bi-collection me-1"></i>Batch ' + escHtml(p.tour_schedule_code) + ' (' + (p.tour_schedule_booked || 0) + '/' + (p.tour_schedule_quota || 0) + ')' : null,
+                        listTourHl ? '<i class="bi bi-stars me-1"></i>' + escHtml(listTourHl) : null,
+                        p.route_label && p.route_label !== '—' ? '<i class="bi bi-geo-alt me-1"></i>' + escHtml(p.route_label) : null,
+                        p.driver ? '<i class="bi bi-person-badge me-1"></i>Guide: ' + escHtml(p.driver) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Belum ada Guide</span>',
+                        p.period_label ? '<i class="bi bi-calendar-range me-1"></i>' + escHtml(p.period_label) : null
+                    ].filter(Boolean)
+                    : [
+                        p.route_label && p.route_label !== '—' ? '<i class="bi bi-geo-alt me-1"></i>' + escHtml(p.route_label) : null,
+                        p.category_name ? '<i class="bi bi-tag me-1"></i>' + escHtml(p.category_name) : null,
+                        (p.vehicle_number || listVeh) ? '<i class="bi bi-truck me-1"></i>' + escHtml(listVeh) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Mobil</span>',
+                        p.driver ? '<i class="bi bi-person-badge me-1"></i>' + escHtml(p.driver) : '<span class="text-warning-emphasis"><i class="bi bi-exclamation-circle me-1"></i>Tanpa Sopir</span>',
+                        p.period_label ? '<i class="bi bi-calendar-range me-1"></i>' + escHtml(p.period_label) : null
+                    ].filter(Boolean);
 
                 const listPrimaryText = p.passenger || '';
 
@@ -1532,6 +1676,24 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             if (viewType.startsWith('timeGrid') && !arg.event.allDay) {
+                if (p.kind === 'tour') {
+                    const tgPax = Number(p.tour_pax_count || (Number(p.extra_pax || 0) + 1));
+                    const tgGuide = p.driver ? ('Guide: ' + escHtml(p.driver)) : '<span class="fc-vst-missing-chip">Belum ada Guide</span>';
+                    return {
+                        html: '<div class="px-1 py-0 overflow-hidden">'
+                            + '<div class="fc-vst-pill-inner">'
+                            + statusIconHtml(p.status)
+                            + (p.starts_at ? '<span class="fc-vst-time">' + escHtml(p.starts_at) + '</span>' : '')
+                            + compTag
+                            + '<span class="fc-vst-cat-tag">' + tgPax + ' pax</span>'
+                            + '<strong class="text-truncate flex-grow-1">' + escHtml(p.passenger || '') + '</strong>'
+                            + alertIcons
+                            + '</div>'
+                            + '<div class="fc-vst-sub text-truncate">' + escHtml(p.tour_package_name || 'Paket Wisata') + ' · ' + tgGuide + '</div>'
+                            + (p.route_label && p.route_label !== '—' ? '<div class="fc-vst-sub text-truncate">' + escHtml(p.route_label) + '</div>' : '')
+                            + '</div>'
+                    };
+                }
                 const vehText = p.vehicle_number
                     ? escHtml(formatVehicleSummary(p, false))
                     : '<span class="fc-vst-missing-chip">Tanpa Mobil</span>';
@@ -1558,6 +1720,27 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? '<span class="fc-vst-time">' + escHtml(p.starts_at) + '</span>'
                 : '';
             const primaryText = p.passenger || '-';
+            if (p.kind === 'tour') {
+                const pillPax = Number(p.tour_pax_count || (Number(p.extra_pax || 0) + 1));
+                const tourRow2Bits = [
+                    escHtml(p.tour_package_name || compactRouteLabel(p) || 'Paket Wisata'),
+                    p.tour_schedule_code ? escHtml(p.tour_schedule_code) : '',
+                    p.driver ? ('Guide: ' + escHtml(p.driver)) : '<span class="fc-vst-missing-chip">Belum ada Guide</span>'
+                ].filter(Boolean);
+                return {
+                    html: '<div class="fc-vst-pill-stack">'
+                        + '<div class="fc-vst-pill-inner">'
+                        + statusIconHtml(p.status)
+                        + timeChunk
+                        + compTag
+                        + '<span class="fc-vst-cat-tag">' + pillPax + ' pax</span>'
+                        + '<strong class="text-truncate flex-grow-1">' + escHtml(primaryText) + '</strong>'
+                        + alertIcons
+                        + '</div>'
+                        + '<div class="fc-vst-pill-route text-truncate">' + tourRow2Bits.join(' · ') + '</div>'
+                        + '</div>'
+                };
+            }
             const routeShort = compactRouteLabel(p);
             const row2Bits = [];
             if (routeShort) {
@@ -1904,13 +2087,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 p.status_label = data.status_label || p.status_label;
 
                 const vehEl = document.getElementById('calModalVehicle');
-                if (vehEl) {
+                if (vehEl && p.kind !== 'tour') {
                     const vLbl = formatVehicleSummary(p, true);
                     vehEl.textContent = vLbl || 'Armada belum ditentukan';
                     vehEl.className = vLbl ? 'fw-semibold ops-cal-tabular' : 'small text-body-secondary fst-italic';
                 }
                 const drvEl = document.getElementById('calModalDriver');
-                if (drvEl) drvEl.textContent = p.driver ? ('Sopir: ' + p.driver) : 'Sopir belum ditugaskan';
+                if (drvEl) {
+                    drvEl.textContent = p.kind === 'tour'
+                        ? (p.driver ? ('Tour Guide: ' + p.driver) : 'Tour Guide belum ditentukan')
+                        : (p.driver ? ('Sopir: ' + p.driver) : 'Sopir belum ditugaskan');
+                }
                 const drvPhoneWrap = document.getElementById('calModalDriverPhoneWrap');
                 if (drvPhoneWrap) {
                     drvPhoneWrap.replaceChildren();
@@ -1992,6 +2179,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const manifestBtn = document.getElementById('calModalManifestBtn');
             if (manifestBtn && p.manifest_url) {
                 manifestBtn.classList.toggle('d-none', nextStatus === 'cancelled');
+            }
+            const voucherBtn = document.getElementById('calModalVoucherBtn');
+            if (voucherBtn && p.voucher_url) {
+                voucherBtn.classList.toggle('d-none', nextStatus === 'cancelled');
             }
             renderModalQuickStatusButtons(p);
             setModalFeedback('success', data.message || 'Status pemesanan berhasil diperbarui.');

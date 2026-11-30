@@ -37,7 +37,10 @@ if (!$loaded) {
 $schedOverride = null;
 $schedInfo     = null;
 if ($schedId > 0) {
-    $st = db()->prepare('SELECT * FROM tour_schedules WHERE id = ? AND company_id = ? AND package_id = ? LIMIT 1');
+    $st = db()->prepare('SELECT ts.*, ge.name AS emp_guide_name, ge.phone_number AS emp_guide_phone
+        FROM tour_schedules ts
+        LEFT JOIN employees ge ON ge.id = ts.guide_employee_id
+        WHERE ts.id = ? AND ts.company_id = ? AND ts.package_id = ? LIMIT 1');
     $st->bind_param('iii', $schedId, $cid, $pkgId);
     $st->execute();
     $sch = $st->get_result()->fetch_assoc();
@@ -47,19 +50,22 @@ if ($schedId > 0) {
             $schedOverride = (float) $sch['price_per_pax_override'];
         }
         $stats = tour_schedule_quota_stats($schedId);
+        $effGName  = trim((string) ($sch['emp_guide_name'] ?? '')) ?: trim((string) ($sch['guide_name'] ?? ''));
+        $effGPhone = trim((string) ($sch['emp_guide_phone'] ?? '')) ?: trim((string) ($sch['guide_phone'] ?? ''));
         $schedInfo = [
-            'id'             => (int) $sch['id'],
-            'code'           => (string) $sch['code'],
-            'start_date'     => (string) $sch['start_date'],
-            'end_date'       => (string) $sch['end_date'],
-            'departure_time' => substr((string) ($sch['departure_time'] ?? '07:00'), 0, 5),
-            'meeting_point'  => (string) ($sch['meeting_point'] ?? ''),
-            'vehicle_id'     => $sch['vehicle_id'] ? (int) $sch['vehicle_id'] : null,
-            'driver_id'      => $sch['driver_id'] ? (int) $sch['driver_id'] : null,
-            'guide_name'     => (string) ($sch['guide_name'] ?? ''),
-            'guide_phone'    => (string) ($sch['guide_phone'] ?? ''),
-            'remaining_pax'  => $stats['remaining_pax'],
-            'quota_max'      => $stats['quota_max'],
+            'id'                => (int) $sch['id'],
+            'code'              => (string) $sch['code'],
+            'start_date'        => (string) $sch['start_date'],
+            'end_date'          => (string) $sch['end_date'],
+            'departure_time'    => substr((string) ($sch['departure_time'] ?? '07:00'), 0, 5),
+            'meeting_point'     => (string) ($sch['meeting_point'] ?? ''),
+            'vehicle_id'        => $sch['vehicle_id'] ? (int) $sch['vehicle_id'] : null,
+            'driver_id'         => $sch['driver_id'] ? (int) $sch['driver_id'] : null,
+            'guide_employee_id' => !empty($sch['guide_employee_id']) ? (int) $sch['guide_employee_id'] : null,
+            'guide_name'        => $effGName,
+            'guide_phone'       => $effGPhone,
+            'remaining_pax'     => $stats['remaining_pax'],
+            'quota_max'         => $stats['quota_max'],
         ];
     }
 }
