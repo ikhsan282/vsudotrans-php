@@ -343,9 +343,10 @@ try {
 
     echo "=== 9. Tab Tour Guide (booking_crew_sync) & Pembayaran Trip (booking_payments_sync) Check ===\n";
     tour_ok(tour_column_exists('tour_bookings', 'total_operational_cost'), 'Kolom tour_bookings.total_operational_cost tersedia');
+    tour_ok(tour_column_exists('tour_schedules', 'guide_employee_id'), 'Kolom tour_schedules.guide_employee_id tersedia');
 
-    $db->query("INSERT INTO employees (id, company_id, code, name, phone_number, job_title, job_position, status)
-        VALUES (993001, {$CID}, 'TG-993', 'Budi Tour Guide', '081233344455', 'Tour Wisata', 'Tour Guide', 'aktif')");
+    $db->query("INSERT INTO employees (id, company_id, code, name, join_date, phone_number, job_title, job_position, status)
+        VALUES (993001, {$CID}, 'TG-993', 'Budi Tour Guide', CURDATE(), '081233344455', 'Tour Wisata', 'Tour Guide', 'aktif')");
     booking_crew_sync('tour', (int) $bkPriv['id'], $CID, 0.0, [
         ['type' => 'Tour Guide', 'employee_id' => 993001, 'amount' => 350000],
         ['type' => 'Dokumentasi', 'employee_id' => 0, 'amount' => 150000],
