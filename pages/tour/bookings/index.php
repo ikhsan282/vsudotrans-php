@@ -34,6 +34,7 @@ $params = $wParams;
 
 $q        = trim((string) ($_GET['q'] ?? ''));
 $tripMode = trim((string) ($_GET['trip_mode'] ?? ''));
+$statuses = parse_booking_statuses_filter($_GET['status'] ?? null);
 $payStat  = trim((string) ($_GET['pay_status'] ?? ''));
 
 if (in_array($tripMode, ['private', 'open_trip'], true)) {
@@ -48,6 +49,12 @@ if ($q !== '') {
     array_push($params, $like, $like, $like, $like);
 }
 $statExpr = "COALESCE((SELECT h.to_status FROM booking_status_history h WHERE h.booking_type='tour' AND h.booking_id=tb.id ORDER BY h.id DESC LIMIT 1), 'draft')";
+if ($statuses) {
+    $inPh     = implode(',', array_fill(0, count($statuses), '?'));
+    $where[]  = "{$statExpr} IN ({$inPh})";
+    $types   .= str_repeat('s', count($statuses));
+    array_push($params, ...$statuses);
+}
 if ($payStat === 'paid') {
     $where[] = "{$statExpr} <> 'cancelled' AND tb.total_payment + 0.01 >= tb.total_price";
 } elseif ($payStat === 'partial') {
@@ -95,21 +102,24 @@ require __DIR__ . '/../../../includes/header.php';
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
-            <form method="get" class="row g-2 align-items-center erp-filter-bar">
-                <div class="col-12 col-md-4">
+            <form method="get" class="row g-2 align-items-center erp-filter-bar erp-filter-bar-wide">
+                <div class="col-12 col-md-4 col-xl-3">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
                         <input type="search" name="q" value="<?= e($q) ?>" class="form-control" placeholder="Cari resi, pemesan, no. HP, nama paket...">
                     </div>
                 </div>
-                <div class="col-6 col-md-3">
+                <div class="col-6 col-md-2 col-xl-auto">
                     <select name="trip_mode" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">Semua Jenis Trip</option>
                         <option value="private" <?= $tripMode === 'private' ? 'selected' : '' ?>>Private Trip</option>
                         <option value="open_trip" <?= $tripMode === 'open_trip' ? 'selected' : '' ?>>Open Trip</option>
                     </select>
                 </div>
-                <div class="col-6 col-md-3">
+                <div class="col-6 col-md-2 col-xl-auto">
+                    <?= ui_status_multiselect($statuses) ?>
+                </div>
+                <div class="col-6 col-md-2 col-xl-auto">
                     <select name="pay_status" class="form-select form-select-sm" onchange="this.form.submit()">
                         <option value="">Semua Pembayaran</option>
                         <option value="unpaid" <?= $payStat === 'unpaid' ? 'selected' : '' ?>>Belum Bayar</option>
@@ -117,10 +127,7 @@ require __DIR__ . '/../../../includes/header.php';
                         <option value="paid" <?= $payStat === 'paid' ? 'selected' : '' ?>>Lunas</option>
                     </select>
                 </div>
-                <div class="col-12 col-md-2 d-flex gap-2 justify-content-md-end">
-                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
-                    <?php if ($q !== '' || $tripMode !== '' || $payStat !== ''): ?><a href="index.php" class="btn btn-sm btn-outline-secondary">Reset</a><?php endif; ?>
-                </div>
+                <?= ui_filter_actions(APP_URL . '/pages/tour/bookings/index.php', ($q !== '' || $tripMode !== '' || !empty($statuses) || $payStat !== '')) ?>
             </form>
         </div>
     </div>

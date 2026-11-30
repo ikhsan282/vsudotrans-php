@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['act'] ?? '') === 'delete')
 
 // Parameter Filter
 $q           = trim((string) ($_GET['q'] ?? ''));
-$status      = trim((string) ($_GET['status'] ?? ''));
+$statuses    = parse_booking_statuses_filter($_GET['status'] ?? null);
 $category_id = max(0, (int) ($_GET['category_id'] ?? 0));
 $pay_status  = strtolower(trim((string) ($_GET['pay_status'] ?? '')));
 if (!in_array($pay_status, ['unpaid', 'partial', 'paid'], true)) {
@@ -93,10 +93,11 @@ if ($q !== '') {
 }
 
 // Filter Status
-if ($status !== '') {
-    $where .= " AND COALESCE({$status_sql}, 'draft') = ?";
-    $types .= 's';
-    $params[] = $status;
+if ($statuses) {
+    $inPh = implode(',', array_fill(0, count($statuses), '?'));
+    $where .= " AND COALESCE({$status_sql}, 'draft') IN ({$inPh})";
+    $types .= str_repeat('s', count($statuses));
+    array_push($params, ...$statuses);
 }
 if ($category_id > 0) {
     $where .= ' AND b.category_vehicle_id = ?';
@@ -204,8 +205,8 @@ if (in_array($export_format, ['xlsx', 'pdf'], true)) {
         $d2 = $end_date ? date('d-M-Y', strtotime($end_date)) : '...';
         $sub_parts[] = "Periode: {$d1} s/d {$d2}";
     }
-    if ($status !== '') {
-        $sub_parts[] = 'Status: ' . booking_status_label($status);
+    if ($statuses) {
+        $sub_parts[] = 'Status: ' . implode(', ', array_map('booking_status_label', $statuses));
     }
     if ($category_id > 0) {
         $sub_parts[] = 'Kategori #' . $category_id;
@@ -264,7 +265,7 @@ if (can('rental.manage') && active_company_id() !== null) {
 
 $query_params = [];
 if ($q !== '') $query_params['q'] = $q;
-if ($status !== '') $query_params['status'] = $status;
+if ($statuses) $query_params['status'] = $statuses;
 if ($category_id > 0) $query_params['category_id'] = (string) $category_id;
 if ($pay_status !== '') $query_params['pay_status'] = $pay_status;
 if ($start_date !== '') $query_params['start_date'] = $start_date;
@@ -272,7 +273,7 @@ if ($end_date !== '') $query_params['end_date'] = $end_date;
 if (isset($_GET['company_id'])) $query_params['company_id'] = $_GET['company_id'];
 $query_base = http_build_query($query_params);
 
-$has_active_filter = ($q !== '' || $status !== '' || $category_id > 0 || $pay_status !== '' || $start_date !== '' || $end_date !== '' || (isset($_GET['company_id']) && (int) $_GET['company_id'] !== ($active_cid ?? 0)));
+$has_active_filter = ($q !== '' || !empty($statuses) || $category_id > 0 || $pay_status !== '' || $start_date !== '' || $end_date !== '' || (isset($_GET['company_id']) && (int) $_GET['company_id'] !== ($active_cid ?? 0)));
 
 $active = 'rental';
 $title  = 'Pemesanan Sewa Kendaraan';
@@ -328,12 +329,7 @@ require __DIR__ . '/../../../includes/header.php';
                     </select>
                 </div>
                 <div class="col-6 col-md-2 col-xl-auto">
-                    <select name="status" class="form-select form-select-sm" onchange="this.form.submit()" title="Pilih Status">
-                        <option value="">Semua Status</option>
-                        <?php foreach (booking_status_options() as $sk => $sl): ?>
-                            <option value="<?= e($sk) ?>" <?= $status === $sk ? 'selected' : '' ?>><?= e($sl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= ui_status_multiselect($statuses) ?>
                 </div>
                 <div class="col-6 col-md-2 col-xl-auto">
                     <select name="pay_status" class="form-select form-select-sm" onchange="this.form.submit()" title="Filter Status Pembayaran">

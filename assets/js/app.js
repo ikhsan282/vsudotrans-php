@@ -1351,3 +1351,73 @@ document.addEventListener('DOMContentLoaded', function () {
     buildListSkeleton: buildListSkeleton
   };
 })();
+
+// ── Multi-Select Status Operasional Filter (.vst-status-ms) ──
+(function initStatusMultiselect() {
+  function syncStatusMs(wrap) {
+    if (!wrap) return;
+    const btn = wrap.querySelector('.vst-status-ms-btn');
+    const lblEl = wrap.querySelector('.vst-status-ms-label');
+    const placeholder = wrap.dataset.placeholder || 'Semua Status';
+    const checked = Array.from(wrap.querySelectorAll('.vst-status-ms-cb:checked'));
+    const labels = checked.map(cb => cb.dataset.label || cb.value);
+
+    let text = placeholder;
+    if (labels.length === 1) {
+      text = labels[0];
+    } else if (labels.length === 2) {
+      text = labels[0] + ', ' + labels[1];
+    } else if (labels.length >= 3) {
+      text = labels.length + ' Status';
+    }
+    if (lblEl) lblEl.textContent = text;
+    if (btn) {
+      btn.title = labels.length > 0 ? labels.join(', ') : placeholder;
+      btn.classList.toggle('border-primary', labels.length > 0);
+      btn.classList.toggle('text-primary-emphasis', labels.length > 0);
+      btn.classList.toggle('fw-medium', labels.length > 0);
+    }
+  }
+
+  document.addEventListener('change', function (e) {
+    const cb = e.target && e.target.closest ? e.target.closest('.vst-status-ms-cb') : null;
+    if (!cb) return;
+    syncStatusMs(cb.closest('.vst-status-ms'));
+  });
+
+  document.addEventListener('click', function (e) {
+    const presetBtn = e.target && e.target.closest ? e.target.closest('.vst-status-ms [data-ms-preset]') : null;
+    if (presetBtn) {
+      const wrap = presetBtn.closest('.vst-status-ms');
+      if (!wrap) return;
+      const preset = presetBtn.dataset.msPreset || '';
+      wrap.querySelectorAll('.vst-status-ms-cb').forEach(cb => {
+        cb.checked = preset === 'active' ? (cb.value !== 'cancelled') : true;
+      });
+      syncStatusMs(wrap);
+      return;
+    }
+
+    const clearBtn = e.target && e.target.closest ? e.target.closest('.vst-status-ms [data-ms-clear]') : null;
+    if (clearBtn) {
+      const wrap = clearBtn.closest('.vst-status-ms');
+      if (!wrap) return;
+      wrap.querySelectorAll('.vst-status-ms-cb').forEach(cb => { cb.checked = false; });
+      syncStatusMs(wrap);
+      return;
+    }
+
+    const applyBtn = e.target && e.target.closest ? e.target.closest('.vst-status-ms [data-ms-apply]') : null;
+    if (applyBtn) {
+      const wrap = applyBtn.closest('.vst-status-ms');
+      const form = wrap ? wrap.closest('form') : null;
+      if (form) {
+        if (typeof form.requestSubmit === 'function') {
+          form.requestSubmit();
+        } else {
+          form.submit();
+        }
+      }
+    }
+  });
+})();

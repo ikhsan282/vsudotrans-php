@@ -4594,3 +4594,53 @@ html.vst-nav-arriving .content-main-row > main {
     display: none !important;
   }
 }
+
+/* Multi-select Status Operasional dropdown pada filter transaksi */
+.vst-status-ms {
+  position: relative;
+}
+
+.vst-status-ms-btn {
+  height: 31px;
+  min-width: 138px;
+  padding-right: 1.9rem;
+  line-height: 1.4;
+}
+
+.vst-status-ms-menu {
+  min-width: 224px;
+  z-index: 1055;
+}
+
+.vst-status-ms-menu .btn-sm {
+  height: auto !important;
+  font-size: 0.75rem;
+}
+
+.vst-status-ms-item {
+  cursor: pointer;
+  user-select: none;
+}
+
+.vst-status-ms-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background-color: #6c757d;
+}
+
+.vst-status-dot-draft { background-color: #6c757d; }
+.vst-status-dot-scheduled { background-color: #2563eb; }
+.vst-status-dot-on_trip { background-color: #f59e0b; }
+.vst-status-dot-done { background-color: #198754; }
+.vst-status-dot-cancelled { background-color: #dc3545; }
+
+html[data-bs-theme="dark"] .vst-status-ms-menu {
+  background-color: var(--surface, #1e293b);
+  border-color: var(--border-strong, #334155);
+}
+
+html[data-bs-theme="dark"] .vst-status-ms-item:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}

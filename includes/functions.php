@@ -744,6 +744,103 @@ function ui_filter_actions(
 }
 
 /**
+ * Parse filter multi-status (`status[]=draft&status[]=scheduled` atau `status=draft,scheduled` atau `status=draft`).
+ *
+ * @param mixed $raw Nilai `$_GET['status']`
+ * @param string[]|null $allowedKeys Daftar key status valid; default `array_keys(booking_status_options())`
+ * @return string[]
+ */
+function parse_booking_statuses_filter(mixed $raw, ?array $allowedKeys = null): array
+{
+    $allowed = $allowedKeys !== null ? $allowedKeys : array_keys(booking_status_options());
+    $items   = [];
+    if (is_array($raw)) {
+        foreach ($raw as $v) {
+            if (is_string($v) || is_int($v)) {
+                foreach (explode(',', (string) $v) as $part) {
+                    $items[] = strtolower(trim($part));
+                }
+            }
+        }
+    } elseif (is_string($raw) || is_int($raw)) {
+        foreach (explode(',', (string) $raw) as $part) {
+            $items[] = strtolower(trim($part));
+        }
+    }
+    $out = [];
+    foreach ($items as $it) {
+        if ($it !== '' && in_array($it, $allowed, true) && !in_array($it, $out, true)) {
+            $out[] = $it;
+        }
+    }
+    return $out;
+}
+
+/**
+ * Render dropdown multi-pilih status operasional (`status[]`) kompatibel dengan filter bar ERP.
+ *
+ * @param string[] $selected
+ * @param array<string,string>|null $options
+ */
+function ui_status_multiselect(
+    array $selected,
+    ?array $options = null,
+    string $fieldName = 'status[]',
+    string $placeholder = 'Semua Status'
+): string {
+    $opts     = $options !== null ? $options : booking_status_options();
+    $selected = parse_booking_statuses_filter($selected, array_keys($opts));
+    $selMap   = array_flip($selected);
+
+    $selLabels = [];
+    foreach ($opts as $k => $lbl) {
+        if (isset($selMap[$k])) {
+            $selLabels[] = $lbl;
+        }
+    }
+    $cnt = count($selLabels);
+    if ($cnt === 0) {
+        $btnText = $placeholder;
+    } elseif ($cnt === 1) {
+        $btnText = $selLabels[0];
+    } elseif ($cnt === 2) {
+        $btnText = $selLabels[0] . ', ' . $selLabels[1];
+    } else {
+        $btnText = $cnt . ' Status';
+    }
+    $btnTitle  = $cnt > 0 ? implode(', ', $selLabels) : $placeholder;
+    $activeCls = $cnt > 0 ? ' border-primary text-primary-emphasis fw-medium' : '';
+
+    $html  = '<div class="dropdown vst-status-ms" data-placeholder="' . e($placeholder) . '">';
+    $html .= '<button type="button" class="form-select form-select-sm text-start text-truncate vst-status-ms-btn' . $activeCls . '" '
+           . 'data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" '
+           . 'title="' . e($btnTitle) . '">';
+    $html .= '<span class="vst-status-ms-label">' . e($btnText) . '</span></button>';
+    $html .= '<div class="dropdown-menu p-2 shadow-sm vst-status-ms-menu">';
+
+    foreach ($opts as $k => $lbl) {
+        $checked = isset($selMap[$k]) ? ' checked' : '';
+        $safeKey = preg_replace('/[^a-z0-9_-]/i', '', (string) $k);
+        $html   .= '<label class="dropdown-item rounded px-2 py-1 d-flex align-items-center gap-2 vst-status-ms-item" role="menuitemcheckbox">';
+        $html   .= '<input type="checkbox" class="form-check-input m-0 flex-shrink-0 vst-status-ms-cb" '
+                 . 'name="' . e($fieldName) . '" value="' . e((string) $k) . '" data-label="' . e((string) $lbl) . '"' . $checked . '>';
+        $html   .= '<span class="vst-status-ms-dot vst-status-dot-' . e($safeKey) . '" aria-hidden="true"></span>';
+        $html   .= '<span class="small">' . e((string) $lbl) . '</span>';
+        $html   .= '</label>';
+    }
+
+    $html .= '<div class="d-flex align-items-center justify-content-between gap-1 border-top pt-2 mt-2">';
+    $html .= '<div class="d-flex gap-1">';
+    $html .= '<button type="button" class="btn btn-sm btn-light border py-0 px-2" data-ms-preset="active" title="Pilih semua status aktif (kecuali Dibatalkan)">Aktif</button>';
+    $html .= '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-ms-clear>Reset</button>';
+    $html .= '</div>';
+    $html .= '<button type="button" class="btn btn-sm btn-primary py-0 px-2" data-ms-apply>Terapkan</button>';
+    $html .= '</div></div></div>';
+
+    return $html;
+}
+
+/**
  * Gabungkan merek dan model unit kendaraan tanpa menduplikasi merek jika nama model sudah diawali merek.
  */
 function format_vehicle_brand_model(?string $brand, ?string $model, string $sep = ' '): string
