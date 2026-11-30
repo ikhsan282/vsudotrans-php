@@ -18,6 +18,7 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../includes/bot_auth.php';
 require_once __DIR__ . '/../includes/payment_gateway.php';
+require_once __DIR__ . '/../includes/tour_service.php';
 
 $pass = 0;
 $fail = 0;
@@ -317,6 +318,10 @@ check_bot(
 );
 
 // 11. Test Paket Wisata (Tour): tours.php, booking_create (tour), bookings.php, staff_summary, staff_rekap
+$pariPkgId    = (int) ($db->query("SELECT id FROM tour_packages WHERE company_id = 1 AND code = 'PARI-2H1M-PRV' AND is_active = 1 LIMIT 1")->fetch_column() ?: 0);
+$pariLoaded   = $pariPkgId > 0 ? tour_package_load($pariPkgId, 1) : null;
+$pariExpected = $pariLoaded ? (int) round((float) tour_calculate_quote($pariLoaded['package'], $pariLoaded['items'], $pariLoaded['tiers'], 4)['total_price']) : 0;
+
 $toursRes = call_bot_endpoint('tours.php', 'GET', [
     'secret'           => $secret,
     'phone'            => $testPhone,
@@ -335,11 +340,12 @@ check_bot(
     json_encode($toursRes['error'] ?? null)
 );
 check_bot(
-    ($toursQuote['package_code'] ?? '') === 'PARI-2H1M-PRV'
-    && (int) ($toursQuote['total']['raw'] ?? 0) === 2600000
+    $pariExpected > 0
+    && ($toursQuote['package_code'] ?? '') === 'PARI-2H1M-PRV'
+    && (int) ($toursQuote['total']['raw'] ?? 0) === $pariExpected
     && !array_key_exists('total_cost_hpp', $toursQuote)
     && !array_key_exists('estimated_profit', $toursQuote),
-    'GET /api/bot/tours.php?quote=1 returns public quote Rp 2.600.000 without HPP/profit',
+    "GET /api/bot/tours.php?quote=1 returns public quote Rp {$pariExpected} without HPP/profit",
     json_encode($toursQuote)
 );
 
@@ -364,7 +370,7 @@ check_bot(
     && $tourBkId > 0
     && $tourInvId > 0
     && $tourDocNo !== ''
-    && (int) ($tourCreateRes['data']['total']['raw'] ?? 0) === 2600000
+    && (int) ($tourCreateRes['data']['total']['raw'] ?? 0) === $pariExpected
     && $tourOrderId !== '',
     'POST /api/bot/booking_create.php creates tour booking + invoice + Dynamic QRIS',
     json_encode($tourCreateRes)
