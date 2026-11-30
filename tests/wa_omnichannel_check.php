@@ -474,6 +474,107 @@ try {
         && ($longReplyRow['quoted_body'] ?? '') !== ''
         && mb_strlen((string) $longReplyRow['quoted_body'], 'UTF-8') <= 240,
         'Membalas pesan panjang (> 240 karakter) memotong quoted_body <= 240 karakter tanpa error SQL');
+
+    echo "=== 10. History Sync & Chronological Cursor Pagination Check ===\n";
+    // Refresh schema index check outside session guard
+    $ixCheck = $c->query("SHOW INDEX FROM `wa_messages` WHERE Key_name = 'ix_wam_conv_ts'");
+    wa_ok($ixCheck && $ixCheck->num_rows > 0, 'Indeks kronologis ix_wam_conv_ts tersedia pada tabel wa_messages');
+    if ($ixCheck) {
+        $ixCheck->close();
+    }
+
+    $cidExisting = (int) $convRow['id'];
+    $beforeSnap = $c->query("SELECT unread_count, last_message_preview FROM wa_conversations WHERE id = {$cidExisting}")->fetch_assoc();
+    $oldTs = time() - 7 * 86400;
+    $histRes = wa_omni_ingest_webhook([
+        'event'       => 'history_batch',
+        'session_key' => 'test992_caba',
+        'items'       => [
+            [
+                'wa_message_id' => 'WAMID_HIST_OLD_1',
+                'remote_jid'    => '6281299988777@s.whatsapp.net',
+                'from_me'       => false,
+                'push_name'     => 'Budi WA',
+                'msg_type'      => 'text',
+                'body'          => 'Pesan minggu lalu sebelum scan QR',
+                'timestamp'     => $oldTs,
+            ],
+            [
+                'wa_message_id' => 'WAMID_HIST_OLD_2',
+                'remote_jid'    => '6281299988777@s.whatsapp.net',
+                'from_me'       => true,
+                'msg_type'      => 'text',
+                'body'          => 'Balasan minggu lalu via HP',
+                'timestamp'     => $oldTs + 120,
+            ],
+            [
+                'wa_message_id' => 'WAMID_HIST_LEGACY_1',
+                'remote_jid'    => '6281999000111@s.whatsapp.net',
+                'from_me'       => false,
+                'contact_name'  => 'Kontak Lama',
+                'msg_type'      => 'image',
+                'body'          => 'Foto lama tanpa download media',
+                'timestamp'     => time() - 5 * 86400,
+            ],
+        ],
+    ]);
+    $afterSnap = $c->query("SELECT unread_count, last_message_preview FROM wa_conversations WHERE id = {$cidExisting}")->fetch_assoc();
+    $histRow1 = $c->query("SELECT first_response_sec, wa_timestamp FROM wa_messages WHERE wa_message_id = 'WAMID_HIST_OLD_2' LIMIT 1")->fetch_assoc();
+    wa_ok(!empty($histRes['ok']) && (int) ($histRes['inserted'] ?? 0) === 3,
+        'history_batch mengimpor 3 pesan riwayat lama ke database');
+    wa_ok((int) ($afterSnap['unread_count'] ?? -1) === (int) ($beforeSnap['unread_count'] ?? -2)
+        && (string) ($afterSnap['last_message_preview'] ?? '') === (string) ($beforeSnap['last_message_preview'] ?? '')
+        && $histRow1 !== null && $histRow1['first_response_sec'] === null,
+        'history_batch pesan lama tidak menimpa preview terbaru, tidak menambah unread, dan first_response_sec=NULL');
+
+    // Kirim ulang batch yang sama -> harus dedup penuh
+    $histDup = wa_omni_ingest_webhook([
+        'event'       => 'history_batch',
+        'session_key' => 'test992_caba',
+        'items'       => [
+            [
+                'wa_message_id' => 'WAMID_HIST_OLD_1',
+                'remote_jid'    => '6281299988777@s.whatsapp.net',
+                'from_me'       => false,
+                'msg_type'      => 'text',
+                'body'          => 'Duplikat',
+                'timestamp'     => $oldTs,
+            ],
+        ],
+    ]);
+    wa_ok(!empty($histDup['ok']) && (int) ($histDup['inserted'] ?? -1) === 0 && (int) ($histDup['skipped'] ?? 0) === 1,
+        'history_batch melakukan deduplikasi bersih saat batch dikirim ulang');
+
+    // Percakapan lama (>24 jam) dibuat status=resolved & unread=0 agar tidak memicu SLA overdue palsu
+    $legacyConv = $c->query("SELECT status, unread_count, contact_name FROM wa_conversations WHERE session_id = {$sids['test992_caba']} AND phone = '6281999000111' LIMIT 1")->fetch_assoc();
+    wa_ok($legacyConv !== null && ($legacyConv['status'] ?? '') === 'resolved' && (int) ($legacyConv['unread_count'] ?? -1) === 0,
+        'Percakapan baru dari history > 24 jam diset status=resolved & unread=0 (bebas SLA palsu)');
+
+    // Urutan kronologis & cursor pagination (wa_timestamp, id) meski pesan lama punya id lebih besar
+    $chronoRows = $c->query("SELECT wa_message_id, wa_timestamp FROM wa_messages WHERE conversation_id = {$cidExisting} ORDER BY wa_timestamp ASC, id ASC")->fetch_all(MYSQLI_ASSOC);
+    $firstCh = $chronoRows[0]['wa_message_id'] ?? '';
+    $lastCh  = $chronoRows[count($chronoRows) - 1]['wa_message_id'] ?? '';
+    wa_ok($firstCh === 'WAMID_HIST_OLD_1' && $lastCh !== 'WAMID_HIST_OLD_1' && $lastCh !== 'WAMID_HIST_OLD_2',
+        'Urutan wa_timestamp ASC menempatkan pesan history ber-ID besar di paling awal kronologis');
+
+    $cursorRef = $c->query("SELECT id, wa_timestamp FROM wa_messages WHERE wa_message_id = 'WAMID_HIST_OLD_2' LIMIT 1")->fetch_assoc();
+    $curPrev = [];
+    if ($cursorRef) {
+        $stCurT = $c->prepare('SELECT wa_message_id FROM wa_messages WHERE conversation_id = ? AND (wa_timestamp < ? OR (wa_timestamp = ? AND id < ?)) ORDER BY wa_timestamp DESC, id DESC LIMIT 5');
+        $curTsParam = (string) $cursorRef['wa_timestamp'];
+        $curIdParam = (int) $cursorRef['id'];
+        $stCurT->bind_param('issi', $cidExisting, $curTsParam, $curTsParam, $curIdParam);
+        $stCurT->execute();
+        $curPrev = $stCurT->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stCurT->close();
+    }
+    wa_ok(count($curPrev) === 1 && ($curPrev[0]['wa_message_id'] ?? '') === 'WAMID_HIST_OLD_1',
+        'Cursor pagination (wa_timestamp, id) menarik WAMID_HIST_OLD_1 sebelum WAMID_HIST_OLD_2');
+
+    wa_ok(str_contains($gwSrc, 'syncFullHistory: SYNC_FULL_HISTORY')
+        && str_contains($gwSrc, "sock.ev.on('messaging-history.set'")
+        && str_contains($gwSrc, "event: 'history_batch'"),
+        'wa-gateway/server.js mendukung syncFullHistory & event messaging-history.set -> history_batch');
 } finally {
     $cleanup();
 }

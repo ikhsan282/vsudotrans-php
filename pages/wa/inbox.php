@@ -751,6 +751,16 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       } else {
         mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="bi bi-file-earmark-arrow-down me-1"></i>' + esc(m.media_name || 'Unduh Dokumen') + '</a></div>';
       }
+    } else if (['image', 'video', 'document', 'audio', 'sticker'].indexOf(m.msg_type) !== -1) {
+      var phMap = {
+        image: ['bi-image', '[Foto]'],
+        video: ['bi-camera-video', '[Video]'],
+        document: ['bi-file-earmark-text', m.media_name ? ('[Dokumen: ' + m.media_name + ']') : '[Dokumen]'],
+        audio: ['bi-mic', '[Pesan Suara]'],
+        sticker: ['bi-emoji-smile', '[Stiker]']
+      };
+      var ph = phMap[m.msg_type] || ['bi-paperclip', '[' + m.msg_type + ']'];
+      mediaHtml = '<div class="small text-muted fst-italic mb-1"><i class="bi ' + ph[0] + ' me-1"></i>' + esc(ph[1]) + '</div>';
     }
     var qPreviewTxt = (m.body || (m.media_name ? ('[' + m.msg_type + '] ' + m.media_name) : ('[' + m.msg_type + ']'))).slice(0, 80);
     var qAuthor = m.direction === 'out'
@@ -1274,8 +1284,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
               frag += renderBubbleHtml(m);
             }
             if (m.id > state.lastMsgId) state.lastMsgId = m.id;
-            if (state.firstMsgId === 0 || m.id < state.firstMsgId) state.firstMsgId = m.id;
           });
+          if (isInitial && msgs.length) {
+            state.firstMsgId = msgs[0].id;
+          }
           if (frag) {
             elMsgContainer.insertAdjacentHTML('beforeend', frag);
             syncDateDividers();
@@ -1315,8 +1327,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           if (!elMsgContainer.querySelector('[data-mid="' + m.id + '"]')) {
             frag += renderBubbleHtml(m);
           }
-          if (state.firstMsgId === 0 || m.id < state.firstMsgId) state.firstMsgId = m.id;
         });
+        if (msgs.length) {
+          state.firstMsgId = msgs[0].id;
+        }
         if (frag) {
           elMsgContainer.insertAdjacentHTML('afterbegin', frag);
           syncDateDividers();
@@ -1708,6 +1722,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           try {
             var dWs = JSON.parse(String(ev.data || '{}'));
             if (dWs && dWs.event === 'ws_ready') return;
+            if (dWs && dWs.event === 'history_sync' && state.convId > 0) {
+              state.lastMsgId = 0;
+              state.firstMsgId = 0;
+              elMsgContainer.innerHTML = '';
+            }
           } catch (e) {}
           clearTimeout(state.wsPollTimer);
           state.wsPollTimer = setTimeout(function () {

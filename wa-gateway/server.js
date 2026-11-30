@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
@@ -24,6 +25,11 @@ const WEBHOOK_URL = String(process.env.WA_WEBHOOK_URL || 'http://127.0.0.1:8080/
 const AUTH_DIR = path.resolve(process.env.AUTH_DIR || './auth');
 const MAX_MEDIA_BYTES = Math.max(1, Number(process.env.MAX_MEDIA_MB || 15)) * 1024 * 1024;
 const LOG_LEVEL = process.env.LOG_LEVEL || 'warn';
+const SYNC_FULL_HISTORY = String(process.env.WA_SYNC_FULL_HISTORY || 'true').trim().toLowerCase() !== 'false';
+const HISTORY_SYNC_DAYS = Math.max(0, Number(process.env.WA_HISTORY_SYNC_DAYS ?? 90));
+const HISTORY_MAX_PER_CHAT = Math.max(5, Number(process.env.WA_HISTORY_MAX_PER_CHAT ?? 80));
+const HISTORY_MAX_TOTAL = Math.max(50, Number(process.env.WA_HISTORY_MAX_TOTAL ?? 3000));
+const HISTORY_BATCH_SIZE = 80;
 
 fs.mkdirSync(AUTH_DIR, { recursive: true });
 
@@ -154,6 +160,23 @@ async function getWaVersion() {
   }
 }
 
+function parseMsgTimestamp(rawTs) {
+  if (rawTs === null || rawTs === undefined) return 0;
+  let n = 0;
+  if (typeof rawTs === 'number') {
+    n = rawTs;
+  } else if (typeof rawTs === 'bigint') {
+    n = Number(rawTs);
+  } else if (typeof rawTs === 'object') {
+    if (typeof rawTs.toNumber === 'function') n = Number(rawTs.toNumber());
+    else if (rawTs.low !== undefined) n = Number(rawTs.low);
+    else n = Number(rawTs);
+  } else {
+    n = Number(rawTs);
+  }
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 function getOrInitState(sessionKey) {
   const cleanKey = String(sessionKey || '').replace(/[^a-zA-Z0-9_-]/g, '');
   if (!cleanKey) throw new Error('session_key tidak valid');
@@ -174,6 +197,10 @@ function getOrInitState(sessionKey) {
       msgStore: new Map(),
       msgStoreLoaded: false,
       msgStoreSaveTimer: null,
+      historySyncedCount: 0,
+      lastHistorySyncAt: null,
+      contactNames: new Map(),
+      lidToPn: new Map(),
     });
   }
   return sessions.get(cleanKey);
@@ -457,8 +484,8 @@ async function startSession(sessionKey) {
       keys: makeCacheableSignalKeyStore(authState.keys, logger),
     },
     logger,
-    browser: ['VSudoTrans', 'Chrome', '1.0.0'],
-    syncFullHistory: false,
+    browser: SYNC_FULL_HISTORY ? Browsers.macOS('Desktop') : ['VSudoTrans', 'Chrome', '1.0.0'],
+    syncFullHistory: SYNC_FULL_HISTORY,
     markOnlineOnConnect: false,
     generateHighQualityLinkPreview: false,
     connectTimeoutMs: 30000,
@@ -575,6 +602,123 @@ async function startSession(sessionKey) {
           subject: u.subject,
         });
       }
+    }
+  });
+
+  sock.ev.on('messaging-history.set', async ({ chats, contacts, messages, isLatest, progress }) => {
+    if (!SYNC_FULL_HISTORY) return;
+    try {
+      const chatSubjectMap = new Map();
+      for (const c of contacts || []) {
+        const cId = String(c?.id || '').trim();
+        const cLid = String(c?.lid || '').trim();
+        const cName = String(c?.name || c?.notify || c?.verifiedName || '').trim();
+        if (cId && cName) state.contactNames.set(cId, cName);
+        if (cLid && cName && !state.contactNames.has(cLid)) state.contactNames.set(cLid, cName);
+        if (cLid && cId && cId.endsWith('@s.whatsapp.net')) state.lidToPn.set(cLid, cId);
+      }
+      for (const ch of chats || []) {
+        const chId = String(ch?.id || '').trim();
+        const chName = String(ch?.subject || ch?.name || '').trim();
+        if (chId && chName) {
+          chatSubjectMap.set(chId, chName);
+          if (chId.endsWith('@g.us')) {
+            groupCache.set(`${state.sessionKey}:${chId}`, { subject: chName, ts: Date.now() });
+          } else if (!state.contactNames.has(chId)) {
+            state.contactNames.set(chId, chName);
+          }
+        }
+        if (ch?.lidJid && ch?.pnJid) state.lidToPn.set(String(ch.lidJid).trim(), String(ch.pnJid).trim());
+      }
+
+      const nowUnix = Math.floor(Date.now() / 1000);
+      const cutoffUnix = HISTORY_SYNC_DAYS > 0 ? (nowUnix - HISTORY_SYNC_DAYS * 86400) : 0;
+      const byChat = new Map();
+
+      for (const m of messages || []) {
+        try {
+          const remoteJid = String(m?.key?.remoteJid || '').trim();
+          if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@broadcast') || remoteJid.endsWith('@newsletter')) {
+            continue;
+          }
+          const ts = parseMsgTimestamp(m.messageTimestamp);
+          if (cutoffUnix > 0 && ts > 0 && ts < cutoffUnix) {
+            continue;
+          }
+          const details = extractMessageDetails(m);
+          if (!details) continue;
+
+          const isGroup = remoteJid.endsWith('@g.us');
+          const fromMe = Boolean(m.key?.fromMe);
+          const wamid = String(m.key?.id || '').trim();
+          const remoteJidAlt = String(m.key?.remoteJidAlt || m.key?.senderPn || state.lidToPn.get(remoteJid) || '').trim();
+          const groupSubject = isGroup
+            ? (chatSubjectMap.get(remoteJid) || groupCache.get(`${state.sessionKey}:${remoteJid}`)?.subject || '')
+            : '';
+          const pushName = String(m.pushName || '').trim();
+          const contactName = isGroup
+            ? groupSubject
+            : (state.contactNames.get(remoteJid) || (remoteJidAlt ? state.contactNames.get(remoteJidAlt) : '') || (!fromMe ? pushName : '') || '');
+          const participantJid = isGroup ? String(m.key?.participant || m.participant || '').trim() : '';
+          const participantName = isGroup ? (pushName || (participantJid ? (state.contactNames.get(participantJid) || '') : '')) : '';
+
+          const item = {
+            wa_message_id: wamid,
+            remote_jid: remoteJid,
+            remote_jid_alt: remoteJidAlt,
+            from_me: fromMe,
+            push_name: pushName,
+            contact_name: contactName,
+            group_subject: groupSubject,
+            participant_jid: participantJid,
+            participant_name: participantName,
+            msg_type: details.msgType,
+            body: details.body,
+            media_name: details.mediaName || undefined,
+            quoted_wa_msg_id: details.quotedWaMsgId || undefined,
+            quoted_body: details.quotedBody || undefined,
+            timestamp: ts > 0 ? ts : nowUnix,
+          };
+
+          if (!byChat.has(remoteJid)) byChat.set(remoteJid, []);
+          byChat.get(remoteJid).push(item);
+        } catch {}
+      }
+
+      const selected = [];
+      for (const list of byChat.values()) {
+        list.sort((a, b) => a.timestamp - b.timestamp);
+        const sliced = list.length > HISTORY_MAX_PER_CHAT ? list.slice(-HISTORY_MAX_PER_CHAT) : list;
+        for (const it of sliced) selected.push(it);
+      }
+      selected.sort((a, b) => a.timestamp - b.timestamp);
+      const finalItems = selected.length > HISTORY_MAX_TOTAL ? selected.slice(-HISTORY_MAX_TOTAL) : selected;
+
+      let totalSent = 0;
+      for (let i = 0; i < finalItems.length; i += HISTORY_BATCH_SIZE) {
+        const chunk = finalItems.slice(i, i + HISTORY_BATCH_SIZE);
+        const ok = await postWebhook({
+          event: 'history_batch',
+          session_key: state.sessionKey,
+          is_latest: Boolean(isLatest) && (i + HISTORY_BATCH_SIZE >= finalItems.length),
+          progress: progress ?? null,
+          items: chunk,
+        });
+        if (ok) totalSent += chunk.length;
+      }
+
+      state.historySyncedCount += totalSent;
+      state.lastHistorySyncAt = new Date().toISOString();
+      console.log(`[wa-gateway] history_sync session=${state.sessionKey} chats=${(chats || []).length} raw=${(messages || []).length} sent=${totalSent} progress=${progress ?? ''}`);
+      if (totalSent > 0) {
+        broadcastWs(state.sessionKey, {
+          event: 'history_sync',
+          session_key: state.sessionKey,
+          imported: totalSent,
+        });
+      }
+    } catch (err) {
+      logger.error({ err: String(err), session: state.sessionKey }, 'Error processing messaging-history.set');
     }
   });
 
@@ -709,6 +853,8 @@ app.get('/health', (_req, res) => {
       status: st.status,
       phone_number: st.phoneNumber,
       last_error: st.lastError,
+      history_synced: st.historySyncedCount,
+      last_history_sync_at: st.lastHistorySyncAt,
     };
   }
   res.json({ ok: true, uptime_sec: Math.round(process.uptime()), sessions: list });
@@ -723,6 +869,8 @@ app.get('/sessions', verifyHmacReq, (_req, res) => {
       pairing_code: st.pairingCode,
       phone_number: st.phoneNumber,
       last_error: st.lastError,
+      history_synced: st.historySyncedCount,
+      last_history_sync_at: st.lastHistorySyncAt,
     };
   }
   res.json({ ok: true, data: list });

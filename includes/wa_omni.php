@@ -21,7 +21,7 @@ function wa_omni_ensure_schema(): void
     if ($done) {
         return;
     }
-    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v2'])) {
+    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v3'])) {
         $done = true;
         return;
     }
@@ -139,6 +139,7 @@ function wa_omni_ensure_schema(): void
               PRIMARY KEY (`id`),
               UNIQUE KEY `uq_wam_session_wamid` (`session_id`, `wa_message_id`),
               KEY `ix_wam_conv_id` (`conversation_id`, `id`),
+              KEY `ix_wam_conv_ts` (`conversation_id`, `wa_timestamp`, `id`),
               KEY `ix_wam_company_created` (`company_id`, `created_date`),
               KEY `ix_wam_agent_sla` (`company_id`, `sender_user_id`, `created_date`),
               CONSTRAINT `fk_wam_conv` FOREIGN KEY (`conversation_id`) REFERENCES `wa_conversations` (`id`) ON DELETE CASCADE
@@ -206,6 +207,14 @@ function wa_omni_ensure_schema(): void
         }
     }
 
+    $ixTs = $db->query("SHOW INDEX FROM `wa_messages` WHERE Key_name = 'ix_wam_conv_ts'");
+    if ($ixTs && $ixTs->num_rows === 0) {
+        $db->query("ALTER TABLE `wa_messages` ADD KEY `ix_wam_conv_ts` (`conversation_id`, `wa_timestamp`, `id`)");
+    }
+    if ($ixTs) {
+        $ixTs->close();
+    }
+
     if (!$hasPerms) {
         $db->query("INSERT IGNORE INTO permissions (name, description, module) VALUES
             ('wa.view',   'Lihat Inbox WhatsApp Omnichannel & SLA', 'wa'),
@@ -217,7 +226,7 @@ function wa_omni_ensure_schema(): void
     }
 
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['_vst_schema_wa_omni_v2'] = 1;
+        $_SESSION['_vst_schema_wa_omni_v3'] = 1;
         // Refresh permission array di session bila baru ditambahkan agar halaman langsung bisa diakses
         if (!empty($_SESSION['user_id']) && !empty($_SESSION['role_name']) && function_exists('load_permissions')) {
             $_SESSION['permissions'] = load_permissions((int) $_SESSION['user_id'], (string) $_SESSION['role_name']);
@@ -787,6 +796,263 @@ function wa_omni_ingest_webhook(array $event): array
         return ['ok' => true, 'event' => 'group_subject'];
     }
 
+    if ($type === 'history_batch') {
+        $rawItems = is_array($event['items'] ?? null) ? $event['items'] : [];
+        if (count($rawItems) > 250) {
+            $rawItems = array_slice($rawItems, 0, 250);
+        }
+        $inserted = 0;
+        $skipped  = 0;
+        $nowUnix  = time();
+
+        $stDup = $db->prepare('SELECT id FROM wa_messages WHERE session_id = ? AND wa_message_id = ? LIMIT 1');
+        $stCg  = $db->prepare('SELECT * FROM wa_conversations WHERE session_id = ? AND remote_jid = ? LIMIT 1');
+        $stCd  = $db->prepare("SELECT * FROM wa_conversations
+            WHERE session_id = ?
+              AND (remote_jid = ?
+                   OR (? <> '' AND lid_jid = ?)
+                   OR (? <> '' AND phone = ?))
+            ORDER BY id ASC LIMIT 1");
+        $stInsC = $db->prepare('INSERT INTO wa_conversations
+            (company_id, session_id, remote_jid, lid_jid, is_group, phone, contact_name, passenger_id, status, unread_count)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)');
+        $stChkDupJid = $db->prepare('SELECT id FROM wa_conversations WHERE session_id = ? AND remote_jid = ? AND id <> ? LIMIT 1');
+        $stUpMeta = $db->prepare('UPDATE wa_conversations
+            SET remote_jid = ?, lid_jid = ?, phone = ?, contact_name = ?, passenger_id = ?
+            WHERE id = ?');
+        $stInsM = $db->prepare('INSERT IGNORE INTO wa_messages
+            (company_id, session_id, conversation_id, wa_message_id, direction, sender_type, sender_user_id, sender_name,
+             participant_jid, participant_name, msg_type, body, media_driver, media_blob_path, media_mime, media_name, media_size,
+             quoted_wa_msg_id, quoted_body, ack_status, first_response_sec, wa_timestamp, created_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL, ?, ?, ?, NULL, ?, ?)');
+        $stUpConv = $db->prepare("UPDATE wa_conversations
+            SET last_inbound_at = IF(? = 0, GREATEST(COALESCE(last_inbound_at, '1970-01-01'), ?), last_inbound_at),
+                last_outbound_at = IF(? = 1, GREATEST(COALESCE(last_outbound_at, '1970-01-01'), ?), last_outbound_at),
+                last_message_preview = IF(last_message_at IS NULL OR ? >= last_message_at, ?, last_message_preview),
+                last_sender_type = IF(last_message_at IS NULL OR ? >= last_message_at, ?, last_sender_type),
+                last_message_at = GREATEST(COALESCE(last_message_at, '1970-01-01'), ?),
+                modified_date = NOW()
+            WHERE id = ?");
+
+        $db->begin_transaction();
+        try {
+            $convCache = [];
+            foreach ($rawItems as $it) {
+                if (!is_array($it)) {
+                    $skipped++;
+                    continue;
+                }
+                $rJid    = trim((string) ($it['remote_jid'] ?? ''));
+                $rJidAlt = trim((string) ($it['remote_jid_alt'] ?? ''));
+                if ($rJid === '' || $rJid === 'status@broadcast' || str_ends_with($rJid, '@broadcast') || str_ends_with($rJid, '@newsletter')) {
+                    $skipped++;
+                    continue;
+                }
+
+                $wamid = trim((string) ($it['wa_message_id'] ?? ''));
+                if ($wamid !== '') {
+                    $stDup->bind_param('is', $sid, $wamid);
+                    $stDup->execute();
+                    $hasDup = $stDup->get_result()->num_rows > 0;
+                    if ($hasDup) {
+                        $skipped++;
+                        continue;
+                    }
+                }
+
+                $isGroup = str_ends_with($rJid, '@g.us') ? 1 : 0;
+                $fromMe  = !empty($it['from_me']);
+                $dir     = $fromMe ? 'out' : 'in';
+
+                $phone = '';
+                $lidJid = null;
+                $canonicalJid = $rJid;
+                if ($isGroup === 0) {
+                    foreach (array_filter([$rJid, $rJidAlt]) as $cj) {
+                        if (str_ends_with($cj, '@lid')) {
+                            $lidJid = $cj;
+                        }
+                        if ($phone === '') {
+                            $p = wa_omni_jid_to_phone($cj);
+                            if ($p !== '') {
+                                $phone = $p;
+                            }
+                        }
+                    }
+                    if ($phone !== '') {
+                        $canonicalJid = $phone . '@s.whatsapp.net';
+                    }
+                }
+
+                if ($fromMe) {
+                    $senderType = ((string) ($sess['session_type'] ?? '') === 'bot_hermes') ? 'bot_hermes' : 'phone_device';
+                    $senderName = $senderType === 'bot_hermes' ? 'Bot Hermes' : 'Via HP';
+                } else {
+                    $senderType = 'customer';
+                    $senderName = mb_substr(trim((string) ($it['push_name'] ?? $it['contact_name'] ?? '')), 0, 120, 'UTF-8');
+                    if ($senderName === '') {
+                        $senderName = $phone !== '' ? $phone : $rJid;
+                    }
+                }
+
+                $partJid  = $isGroup ? trim((string) ($it['participant_jid'] ?? '')) : null;
+                $partName = $isGroup ? mb_substr(trim((string) ($it['participant_name'] ?? $it['push_name'] ?? '')), 0, 120, 'UTF-8') : null;
+                if ($isGroup && ($partName === '' || $partName === null) && $partJid) {
+                    $partName = wa_omni_jid_to_phone($partJid) ?: $partJid;
+                }
+
+                $candName = $isGroup
+                    ? mb_substr(trim((string) ($it['group_subject'] ?? '')), 0, 160, 'UTF-8')
+                    : mb_substr(trim((string) ($it['contact_name'] ?? (!$fromMe ? ($it['push_name'] ?? '') : ''))), 0, 160, 'UTF-8');
+                $contactName = $candName !== ''
+                    ? $candName
+                    : ($isGroup ? ('Grup ' . explode('@', $rJid)[0]) : ($phone !== '' ? $phone : $rJid));
+
+                $msgTsUnix = !empty($it['timestamp']) ? (int) $it['timestamp'] : $nowUnix;
+                if ($msgTsUnix < 1500000000) {
+                    $msgTsUnix = $nowUnix;
+                }
+                $msgTsStr = date('Y-m-d H:i:s', $msgTsUnix);
+
+                $cacheKey = $isGroup ? $canonicalJid : ($canonicalJid . '|' . ($lidJid ?? '') . '|' . $phone);
+                $conv = $convCache[$cacheKey] ?? null;
+                if ($conv === null) {
+                    if ($isGroup) {
+                        $stCg->bind_param('is', $sid, $canonicalJid);
+                        $stCg->execute();
+                        $conv = $stCg->get_result()->fetch_assoc() ?: null;
+                    } else {
+                        $lidSearch = $lidJid ?? '';
+                        $stCd->bind_param('isssss', $sid, $canonicalJid, $lidSearch, $lidSearch, $phone, $phone);
+                        $stCd->execute();
+                        $conv = $stCd->get_result()->fetch_assoc() ?: null;
+                    }
+                }
+
+                $paxId = $conv ? ($conv['passenger_id'] ? (int) $conv['passenger_id'] : null) : null;
+                if (!$isGroup && $paxId === null && $phone !== '') {
+                    $paxId = wa_omni_match_passenger($cid, $phone);
+                }
+
+                if (!$conv) {
+                    $initStatus = ($msgTsUnix < ($nowUnix - 86400)) ? 'resolved' : 'open';
+                    $stInsC->bind_param('iississis', $cid, $sid, $canonicalJid, $lidJid, $isGroup, $phone, $contactName, $paxId, $initStatus);
+                    $stInsC->execute();
+                    $convId = (int) $db->insert_id;
+                    $conv = [
+                        'id'           => $convId,
+                        'remote_jid'   => $canonicalJid,
+                        'lid_jid'      => $lidJid,
+                        'phone'        => $phone,
+                        'contact_name' => $contactName,
+                        'passenger_id' => $paxId,
+                    ];
+                } else {
+                    $convId = (int) $conv['id'];
+                    $newName = (string) ($conv['contact_name'] ?? '');
+                    if ($isGroup && $candName !== '') {
+                        $newName = $candName;
+                    } elseif (!$isGroup && $candName !== '' && ($newName === '' || $newName === $phone || str_ends_with($newName, '@lid') || ctype_digit(str_replace('+', '', $newName)))) {
+                        $newName = $candName;
+                    }
+                    $updJid = (string) $conv['remote_jid'];
+                    if (!$isGroup && $phone !== '' && str_ends_with($updJid, '@lid') && $canonicalJid !== $updJid) {
+                        $stChkDupJid->bind_param('isi', $sid, $canonicalJid, $convId);
+                        $stChkDupJid->execute();
+                        if ($stChkDupJid->get_result()->num_rows === 0) {
+                            $updJid = $canonicalJid;
+                        }
+                    }
+                    $updLid = $lidJid ?: ($conv['lid_jid'] ?: null);
+                    $updPh  = $phone !== '' ? $phone : (string) $conv['phone'];
+                    if ($updJid !== $conv['remote_jid'] || $updLid !== $conv['lid_jid'] || $updPh !== $conv['phone'] || $newName !== $conv['contact_name'] || $paxId !== ($conv['passenger_id'] ? (int) $conv['passenger_id'] : null)) {
+                        $stUpMeta->bind_param('ssssii', $updJid, $updLid, $updPh, $newName, $paxId, $convId);
+                        $stUpMeta->execute();
+                        $conv['remote_jid']   = $updJid;
+                        $conv['lid_jid']      = $updLid;
+                        $conv['phone']        = $updPh;
+                        $conv['contact_name'] = $newName;
+                        $conv['passenger_id'] = $paxId;
+                    }
+                }
+                $convCache[$cacheKey] = $conv;
+
+                $msgType = trim((string) ($it['msg_type'] ?? 'text'));
+                if (!in_array($msgType, ['text', 'image', 'document', 'audio', 'video', 'location', 'sticker', 'note'], true)) {
+                    $msgType = 'text';
+                }
+                $body       = isset($it['body']) ? (string) $it['body'] : '';
+                $mediaName  = !empty($it['media_name']) ? mb_substr((string) $it['media_name'], 0, 180, 'UTF-8') : null;
+                $quotedId   = !empty($it['quoted_wa_msg_id']) ? substr((string) $it['quoted_wa_msg_id'], 0, 128) : null;
+                $quotedBody = !empty($it['quoted_body']) ? mb_substr((string) $it['quoted_body'], 0, 240, 'UTF-8') : null;
+                $ack        = $fromMe ? 'read' : 'delivered';
+                $nullUserId = null;
+                $wamidDb    = $wamid !== '' ? $wamid : null;
+
+                $stInsM->bind_param(
+                    'iiisssisssssssssss',
+                    $cid,
+                    $sid,
+                    $convId,
+                    $wamidDb,
+                    $dir,
+                    $senderType,
+                    $nullUserId,
+                    $senderName,
+                    $partJid,
+                    $partName,
+                    $msgType,
+                    $body,
+                    $mediaName,
+                    $quotedId,
+                    $quotedBody,
+                    $ack,
+                    $msgTsStr,
+                    $msgTsStr
+                );
+                $stInsM->execute();
+                if ($stInsM->affected_rows === 0) {
+                    $skipped++;
+                    continue;
+                }
+                $inserted++;
+
+                $isOutInt = $fromMe ? 1 : 0;
+                $preview  = wa_omni_preview_text($msgType, $body, $mediaName);
+                $stUpConv->bind_param(
+                    'isissssssi',
+                    $isOutInt,
+                    $msgTsStr,
+                    $isOutInt,
+                    $msgTsStr,
+                    $msgTsStr,
+                    $preview,
+                    $msgTsStr,
+                    $senderType,
+                    $msgTsStr,
+                    $convId
+                );
+                $stUpConv->execute();
+            }
+            $db->commit();
+        } catch (Throwable $ex) {
+            $db->rollback();
+            throw $ex;
+        } finally {
+            $stDup->close();
+            $stCg->close();
+            $stCd->close();
+            $stInsC->close();
+            $stChkDupJid->close();
+            $stUpMeta->close();
+            $stInsM->close();
+            $stUpConv->close();
+        }
+
+        $db->query("UPDATE wa_sessions SET last_seen_at = NOW() WHERE id = {$sid}");
+        return ['ok' => true, 'event' => 'history_batch', 'inserted' => $inserted, 'skipped' => $skipped];
+    }
+
     if ($type !== 'message') {
         return ['ok' => false, 'error' => 'event tidak dikenal'];
     }
@@ -1032,19 +1298,23 @@ function wa_omni_ingest_webhook(array $event): array
     if ($fromMe) {
         $upC = $db->prepare("UPDATE wa_conversations
             SET last_outbound_at = GREATEST(COALESCE(last_outbound_at, '1970-01-01'), ?),
-                last_message_at  = GREATEST(COALESCE(last_message_at, '1970-01-01'), ?),
-                last_message_preview = ?, last_sender_type = ?, unread_count = 0, modified_date = NOW()
+                last_message_preview = IF(last_message_at IS NULL OR ? >= last_message_at, ?, last_message_preview),
+                last_sender_type = IF(last_message_at IS NULL OR ? >= last_message_at, ?, last_sender_type),
+                last_message_at = GREATEST(COALESCE(last_message_at, '1970-01-01'), ?),
+                unread_count = 0, modified_date = NOW()
             WHERE id = ?");
-        $upC->bind_param('ssssi', $msgTsStr, $msgTsStr, $preview, $senderType, $convId);
+        $upC->bind_param('ssssssi', $msgTsStr, $msgTsStr, $preview, $msgTsStr, $senderType, $msgTsStr, $convId);
     } else {
         $upC = $db->prepare("UPDATE wa_conversations
             SET status = 'open',
                 unread_count = unread_count + 1,
                 last_inbound_at = GREATEST(COALESCE(last_inbound_at, '1970-01-01'), ?),
+                last_message_preview = IF(last_message_at IS NULL OR ? >= last_message_at, ?, last_message_preview),
+                last_sender_type = IF(last_message_at IS NULL OR ? >= last_message_at, 'customer', last_sender_type),
                 last_message_at = GREATEST(COALESCE(last_message_at, '1970-01-01'), ?),
-                last_message_preview = ?, last_sender_type = 'customer', modified_date = NOW()
+                modified_date = NOW()
             WHERE id = ?");
-        $upC->bind_param('sssi', $msgTsStr, $msgTsStr, $preview, $convId);
+        $upC->bind_param('sssssi', $msgTsStr, $msgTsStr, $preview, $msgTsStr, $msgTsStr, $convId);
     }
     $upC->execute();
     $upC->close();

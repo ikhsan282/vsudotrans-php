@@ -176,7 +176,7 @@ $sqlConv = "SELECT wc.id, wc.company_id, wc.session_id, wc.remote_jid, wc.is_gro
     LEFT JOIN users uv ON uv.id = wc.viewing_user_id
     WHERE " . implode(' AND ', $cWhere) . "
     ORDER BY COALESCE(wc.last_message_at, wc.created_date) DESC, wc.id DESC
-    LIMIT 60";
+    LIMIT 120";
 $stC = $db->prepare($sqlConv);
 $stC->bind_param($cTypes, ...$cParams);
 $stC->execute();
@@ -218,7 +218,7 @@ $crm        = null;
 if ($activeConv !== null) {
         if ($sinceMsgId > 0) {
             // Delta polling: hanya pesan baru & update ack terbaru pesan keluar
-            $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? AND id > ? ORDER BY id ASC LIMIT 80');
+            $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? AND id > ? ORDER BY wa_timestamp ASC, id ASC LIMIT 80');
             $stM->bind_param('ii', $activeConvId, $sinceMsgId);
             $stM->execute();
             $messages = $stM->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -239,8 +239,22 @@ if ($activeConv !== null) {
             }
             $stAck->close();
         } elseif ($beforeMsgId > 0) {
-            $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? AND id < ? ORDER BY id DESC LIMIT 41');
-            $stM->bind_param('ii', $activeConvId, $beforeMsgId);
+            $stCur = $db->prepare('SELECT wa_timestamp FROM wa_messages WHERE id = ? AND conversation_id = ? LIMIT 1');
+            $stCur->bind_param('ii', $beforeMsgId, $activeConvId);
+            $stCur->execute();
+            $curTs = $stCur->get_result()->fetch_column();
+            $stCur->close();
+
+            if ($curTs !== false && $curTs !== null) {
+                $curTsStr = (string) $curTs;
+                $stM = $db->prepare('SELECT * FROM wa_messages
+                    WHERE conversation_id = ? AND (wa_timestamp < ? OR (wa_timestamp = ? AND id < ?))
+                    ORDER BY wa_timestamp DESC, id DESC LIMIT 41');
+                $stM->bind_param('issi', $activeConvId, $curTsStr, $curTsStr, $beforeMsgId);
+            } else {
+                $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? AND id < ? ORDER BY wa_timestamp DESC, id DESC LIMIT 41');
+                $stM->bind_param('ii', $activeConvId, $beforeMsgId);
+            }
             $stM->execute();
             $rawM = $stM->get_result()->fetch_all(MYSQLI_ASSOC);
             $stM->close();
@@ -250,7 +264,7 @@ if ($activeConv !== null) {
             }
             $messages = array_reverse($rawM);
         } else {
-            $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 41');
+            $stM = $db->prepare('SELECT * FROM wa_messages WHERE conversation_id = ? ORDER BY wa_timestamp DESC, id DESC LIMIT 41');
             $stM->bind_param('i', $activeConvId);
             $stM->execute();
             $rawM = $stM->get_result()->fetch_all(MYSQLI_ASSOC);
