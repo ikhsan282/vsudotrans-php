@@ -163,7 +163,7 @@ function wa_omni_ensure_schema(): void
               `company_id` INT(11) NOT NULL,
               `shortcut` VARCHAR(40) NOT NULL,
               `title` VARCHAR(100) NOT NULL,
-              `body` VARCHAR(2000) NOT NULL,
+              `body` TEXT NOT NULL,
               `is_active` TINYINT(1) NOT NULL DEFAULT 1,
               `created_user` VARCHAR(100) DEFAULT NULL,
               `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -204,6 +204,15 @@ function wa_omni_ensure_schema(): void
         }
         if ($colC) {
             $colC->close();
+        }
+    }
+
+    $colQrBody = $db->query("SHOW COLUMNS FROM `wa_quick_replies` LIKE 'body'");
+    if ($colQrBody) {
+        $qrMeta = $colQrBody->fetch_assoc();
+        $colQrBody->close();
+        if ($qrMeta && stripos((string) ($qrMeta['Type'] ?? ''), 'varchar') === 0) {
+            $db->query("ALTER TABLE `wa_quick_replies` MODIFY COLUMN `body` TEXT NOT NULL");
         }
     }
 
