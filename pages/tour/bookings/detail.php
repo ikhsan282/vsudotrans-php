@@ -761,16 +761,15 @@ require __DIR__ . '/../../../includes/header.php';
                                     </div>
                                     <div class="card-body p-2 p-md-3" id="tbPartWrap">
                                         <div class="row g-2 mb-1 d-none d-md-flex small text-muted fw-semibold px-1">
-                                            <div class="col-md-3">Nama Peserta</div>
+                                            <div class="col-md-4">Nama Peserta</div>
                                             <div class="col-md-2">Jenis Kelamin</div>
                                             <div class="col-md-2">Umur</div>
-                                            <div class="col-md-2">No. HP</div>
-                                            <div class="col-md-3">No. KTP / Identitas</div>
+                                            <div class="col-md-4">No. KTP / Identitas</div>
                                         </div>
                                         <?php foreach ($formParticipants as $fpi => $fpt):
                                             $ptG = strtoupper(trim((string) ($fpt['gender'] ?? ''))); ?>
                                         <div class="row g-2 mb-2 pt-row align-items-center">
-                                            <div class="col-12 col-md-3"><input type="text" name="pt_name[]" class="form-control form-control-sm" value="<?= e((string) ($fpt['name'] ?? '')) ?>" placeholder="Nama Ketua Rombongan" <?= $canManage ? '' : 'readonly' ?>></div>
+                                            <div class="col-12 col-md-4"><input type="text" name="pt_name[]" class="form-control form-control-sm" value="<?= e((string) ($fpt['name'] ?? '')) ?>" placeholder="Nama Ketua Rombongan" <?= $canManage ? '' : 'readonly' ?>></div>
                                             <div class="col-6 col-md-2">
                                                 <select name="pt_gender[]" class="form-select form-select-sm" <?= $canManage ? '' : 'disabled' ?>>
                                                     <option value="">— L/P —</option>
@@ -779,8 +778,7 @@ require __DIR__ . '/../../../includes/header.php';
                                                 </select>
                                             </div>
                                             <div class="col-6 col-md-2"><input type="number" min="0" max="120" name="pt_age[]" class="form-control form-control-sm text-center" value="<?= ($fpt['age'] ?? null) !== null && $fpt['age'] !== '' ? (int) $fpt['age'] : '' ?>" placeholder="Umur (thn)" <?= $canManage ? '' : 'readonly' ?>></div>
-                                            <div class="col-6 col-md-2"><input type="text" name="pt_phone[]" class="form-control form-control-sm" value="<?= e((string) ($fpt['phone'] ?? '')) ?>" placeholder="No. HP" <?= $canManage ? '' : 'readonly' ?>></div>
-                                            <div class="col-6 col-md-3<?= ($canManage && $fpi > 0) ? ' d-flex gap-1' : '' ?>">
+                                            <div class="col-12 col-md-4<?= ($canManage && $fpi > 0) ? ' d-flex gap-1' : '' ?>">
                                                 <input type="text" name="pt_idnum[]" class="form-control form-control-sm" value="<?= e((string) ($fpt['id_number'] ?? '')) ?>" placeholder="No. KTP (opsional)" <?= $canManage ? '' : 'readonly' ?>>
                                                 <?php if ($canManage && $fpi > 0): ?><button type="button" class="btn btn-sm btn-outline-danger js-del-pt" title="Hapus baris"><i class="bi bi-x"></i></button><?php endif; ?>
                                             </div>
@@ -1366,11 +1364,10 @@ require __DIR__ . '/../../../includes/header.php';
     btnAddPart.addEventListener('click', function () {
       var row = document.createElement('div');
       row.className = 'row g-2 mb-2 pt-row align-items-center';
-      row.innerHTML = '<div class="col-12 col-md-3"><input type="text" name="pt_name[]" class="form-control form-control-sm" placeholder="Nama Peserta"></div>'
+      row.innerHTML = '<div class="col-12 col-md-4"><input type="text" name="pt_name[]" class="form-control form-control-sm" placeholder="Nama Peserta"></div>'
         + '<div class="col-6 col-md-2"><select name="pt_gender[]" class="form-select form-select-sm"><option value="">— L/P —</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></div>'
         + '<div class="col-6 col-md-2"><input type="number" min="0" max="120" name="pt_age[]" class="form-control form-control-sm text-center" placeholder="Umur (thn)"></div>'
-        + '<div class="col-6 col-md-2"><input type="text" name="pt_phone[]" class="form-control form-control-sm" placeholder="No. HP"></div>'
-        + '<div class="col-6 col-md-3 d-flex gap-1"><input type="text" name="pt_idnum[]" class="form-control form-control-sm" placeholder="No. KTP"><button type="button" class="btn btn-sm btn-outline-danger js-del-pt" title="Hapus baris"><i class="bi bi-x"></i></button></div>';
+        + '<div class="col-12 col-md-4 d-flex gap-1"><input type="text" name="pt_idnum[]" class="form-control form-control-sm" placeholder="No. KTP (opsional)"><button type="button" class="btn btn-sm btn-outline-danger js-del-pt" title="Hapus baris"><i class="bi bi-x"></i></button></div>';
       document.getElementById('tbPartWrap').appendChild(row);
     });
   }
