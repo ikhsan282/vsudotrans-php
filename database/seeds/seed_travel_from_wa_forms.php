@@ -22,7 +22,7 @@ require_once __DIR__ . '/../../includes/booking_service.php';
 require_once __DIR__ . '/../../includes/invoice_service.php';
 require_once __DIR__ . '/../../includes/finance_sync.php';
 
-$zipPath              = '';
+$zipPaths             = [];
 $apply                = false;
 $cleanAllTransactions = false;
 
@@ -32,18 +32,23 @@ foreach (array_slice($argv, 1) as $arg) {
     } elseif ($arg === '--clean-all-transactions') {
         $cleanAllTransactions = true;
     } elseif (str_starts_with($arg, '--zip=')) {
-        $zipPath = trim(substr($arg, 6), " \t\n\r\0\x0B\"'");
+        $zp = trim(substr($arg, 6), " \t\n\r\0\x0B\"'");
+        if ($zp !== '') {
+            $zipPaths[] = $zp;
+        }
     }
 }
 
-if ($zipPath === '') {
-    fwrite(STDERR, "Wajib menyertakan --zip=\"path/to/archive.zip\"\n");
+if (!$zipPaths) {
+    fwrite(STDERR, "Wajib menyertakan minimal satu --zip=\"path/to/archive.zip\"\n");
     exit(1);
 }
 
-if (!is_file($zipPath)) {
-    fwrite(STDERR, "File ZIP tidak ditemukan: {$zipPath}\n");
-    exit(1);
+foreach ($zipPaths as $zp) {
+    if (!is_file($zp)) {
+        fwrite(STDERR, "File ZIP tidak ditemukan: {$zp}\n");
+        exit(1);
+    }
 }
 
 /** Ekstrak chat.txt & chat.md dari ZIP (pakai ZipArchive atau fallback PowerShell Windows). */
@@ -402,13 +407,8 @@ function wa_seed_upsert_passenger(mysqli $db, int $cid, ?string $phone, string $
     return (int) $pax['id'];
 }
 
-$db      = db();
-$cid     = 1; // Maura Trans Mandiri
-$zips    = wa_seed_read_zip_texts($zipPath);
-$mdIndex = wa_seed_parse_md_replies($zips['chat.md']);
-
-$msgs = preg_split('/(?m)(?=^\[\d{1,2}\/\d{1,2}\/\d{2,4},\s+\d{1,2}:\d{2}:\d{2}\s+[AP]M\])/', $zips['chat.txt']) ?: [];
-$msgCount = count($msgs);
+$db = db();
+$cid = 1; // Maura Trans Mandiri
 
 // Muat master kategori, cabang, armada kecil Travel, dan driver MTM
 $branchId = (int) $db->query("SELECT id FROM branches WHERE company_id = {$cid} AND is_active = 1 ORDER BY id ASC LIMIT 1")->fetch_column();
@@ -460,261 +460,270 @@ $dupSkipped  = 0;
 $formSeq     = 0;
 $valErrors   = [];
 
-for ($mi = 0; $mi < $msgCount; $mi++) {
-    $rawMsg = trim($msgs[$mi]);
-    if ($rawMsg === '' || !preg_match('/form\s+pemesanan/i', $rawMsg)) {
-        continue;
-    }
-    $formSeq++;
-    $msgDt   = wa_seed_parse_msg_datetime($rawMsg);
-    $msgDate = substr($msgDt, 0, 10);
+foreach ($zipPaths as $zipIdx => $zipPath) {
+    $zipLabel = basename($zipPath);
+    $zips     = wa_seed_read_zip_texts($zipPath);
+    $mdIndex  = wa_seed_parse_md_replies($zips['chat.md']);
+    $msgs     = preg_split('/(?m)(?=^\[\d{1,2}\/\d{1,2}\/\d{2,4},\s+\d{1,2}:\d{2}:\d{2}\s+[AP]M\])/', $zips['chat.txt']) ?: [];
+    $msgCount = count($msgs);
 
-    $body = (string) preg_replace('/^\[[^\]]+\]\s*[^:]+:\s*/', '', $rawMsg);
-    $body = (string) preg_replace('/^\[Diteruskan\]\s*/i', '', $body);
-    $cleaned = bot_staff_strip_boilerplate($body);
+    for ($mi = 0; $mi < $msgCount; $mi++) {
+        $rawMsg = trim($msgs[$mi]);
+        if ($rawMsg === '' || !preg_match('/form\s+pemesanan/i', $rawMsg)) {
+            continue;
+        }
+        $formSeq++;
+        $msgDt   = wa_seed_parse_msg_datetime($rawMsg);
+        $msgDate = substr($msgDt, 0, 10);
 
-    $p = bot_staff_parse_form_text($db, $cid, $body, 'travel', false, $msgDate);
+        $body = (string) preg_replace('/^\[[^\]]+\]\s*[^:]+:\s*/', '', $rawMsg);
+        $body = (string) preg_replace('/^\[Diteruskan\]\s*/i', '', $body);
+        $cleaned = bot_staff_strip_boilerplate($body);
 
-    // Kumpulkan semua nama/telepon/alamat, utamakan blok Titik 1/2/3 bila ada
-    $extraPassengers = [];
-    $titikInfo       = wa_seed_extract_titik_blocks($cleaned);
-    if ($titikInfo['has_titik']) {
-        $t1 = $titikInfo['titiks'][0];
-        if ($t1['name'] !== '') {
-            $p['passenger_name'] = $t1['name'];
-        }
-        if ($t1['phone'] !== '') {
-            $p['passenger_phone'] = $t1['phone'];
-        }
-        $pkParts = [];
-        $dlParts = [];
-        foreach ($titikInfo['titiks'] as $ti => $tRow) {
-            if ($ti > 0 && ($tRow['name'] !== '' || $tRow['phone'] !== '')) {
-                $extraPassengers[] = ['name' => $tRow['name'] ?: ('Penumpang Titik ' . ($ti + 1)), 'phone' => $tRow['phone'] ?: null];
+        $p = bot_staff_parse_form_text($db, $cid, $body, 'travel', false, $msgDate);
+
+        // Kumpulkan semua nama/telepon/alamat, utamakan blok Titik 1/2/3 bila ada
+        $extraPassengers = [];
+        $titikInfo       = wa_seed_extract_titik_blocks($cleaned);
+        if ($titikInfo['has_titik']) {
+            $t1 = $titikInfo['titiks'][0];
+            if ($t1['name'] !== '') {
+                $p['passenger_name'] = $t1['name'];
             }
-            $lbl = 'Titik ' . ($ti + 1) . ($tRow['name'] !== '' ? ' (' . $tRow['name'] . ')' : '');
-            if ($tRow['pickup'] !== '') {
-                $pkParts[] = $lbl . ': ' . $tRow['pickup'];
+            if ($t1['phone'] !== '') {
+                $p['passenger_phone'] = $t1['phone'];
             }
-            if ($tRow['delivery'] !== '') {
-                $dlParts[] = $lbl . ': ' . $tRow['delivery'];
+            $pkParts = [];
+            $dlParts = [];
+            foreach ($titikInfo['titiks'] as $ti => $tRow) {
+                if ($ti > 0 && ($tRow['name'] !== '' || $tRow['phone'] !== '')) {
+                    $extraPassengers[] = ['name' => $tRow['name'] ?: ('Penumpang Titik ' . ($ti + 1)), 'phone' => $tRow['phone'] ?: null];
+                }
+                $lbl = 'Titik ' . ($ti + 1) . ($tRow['name'] !== '' ? ' (' . $tRow['name'] . ')' : '');
+                if ($tRow['pickup'] !== '') {
+                    $pkParts[] = $lbl . ': ' . $tRow['pickup'];
+                }
+                if ($tRow['delivery'] !== '') {
+                    $dlParts[] = $lbl . ': ' . $tRow['delivery'];
+                }
             }
-        }
-        if ($pkParts) {
-            $p['pickup_address'] = implode(' | ', $pkParts);
-            $p['pickup_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['titiks'][0]['pickup'] ?: $p['pickup_address'], $cid);
-        } elseif ($titikInfo['shared_pickup'] !== '') {
-            $p['pickup_address'] = $titikInfo['shared_pickup'];
-            $p['pickup_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['shared_pickup'], $cid);
-        }
-        if ($dlParts) {
-            $p['delivery_address'] = implode(' | ', $dlParts);
-            $p['delivery_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['titiks'][0]['delivery'] ?: $p['delivery_address'], $cid);
-        } elseif ($titikInfo['shared_delivery'] !== '') {
-            $p['delivery_address'] = $titikInfo['shared_delivery'];
-            $p['delivery_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['shared_delivery'], $cid);
-        }
-    } else {
-        // Tangani form non-Titik dengan banyak nomor HP (mis. Pengirim / Penerima / #110 2 Lokasi)
-        $hpRaw = '';
-        if (preg_match('/no\.?\s*hp\s*[:\-]?\s*([^\n]+(?:\n(?![\p{So}\s]*(?:alamat|jumlah|hari|tgl|tanggal|jam|barang|tarif))[^\n]+)*)/iu', $cleaned, $hpm)) {
-            $hpRaw = $hpm[1];
-        }
-        $phones = wa_seed_all_phones($hpRaw !== '' ? $hpRaw : $p['passenger_phone']);
-        if ($phones) {
-            $p['passenger_phone'] = $phones[0];
-            if (count($phones) > 1 && preg_match('/nama\s*:\s*([^\n]+)\n([^\n:]+)\n/iu', $cleaned, $nmMulti)) {
-                $secondName = trim((string) preg_replace('/^[\p{So}\s]+/u', '', $nmMulti[2]), " ,");
-                if ($secondName !== '') {
-                    $extraPassengers[] = ['name' => $secondName, 'phone' => $phones[1]];
+            if ($pkParts) {
+                $p['pickup_address'] = implode(' | ', $pkParts);
+                $p['pickup_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['titiks'][0]['pickup'] ?: $p['pickup_address'], $cid);
+            } elseif ($titikInfo['shared_pickup'] !== '') {
+                $p['pickup_address'] = $titikInfo['shared_pickup'];
+                $p['pickup_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['shared_pickup'], $cid);
+            }
+            if ($dlParts) {
+                $p['delivery_address'] = implode(' | ', $dlParts);
+                $p['delivery_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['titiks'][0]['delivery'] ?: $p['delivery_address'], $cid);
+            } elseif ($titikInfo['shared_delivery'] !== '') {
+                $p['delivery_address'] = $titikInfo['shared_delivery'];
+                $p['delivery_geo']     = bot_staff_resolve_address_geo($db, $titikInfo['shared_delivery'], $cid);
+            }
+        } else {
+            // Tangani form non-Titik dengan banyak nomor HP (mis. Pengirim / Penerima / #110 2 Lokasi)
+            $hpRaw = '';
+            if (preg_match('/no\.?\s*hp\s*[:\-]?\s*([^\n]+(?:\n(?![\p{So}\s]*(?:alamat|jumlah|hari|tgl|tanggal|jam|barang|tarif))[^\n]+)*)/iu', $cleaned, $hpm)) {
+                $hpRaw = $hpm[1];
+            }
+            $phones = wa_seed_all_phones($hpRaw !== '' ? $hpRaw : $p['passenger_phone']);
+            if ($phones) {
+                $p['passenger_phone'] = $phones[0];
+                if (count($phones) > 1 && preg_match('/nama\s*:\s*([^\n]+)\n([^\n:]+)\n/iu', $cleaned, $nmMulti)) {
+                    $secondName = trim((string) preg_replace('/^[\p{So}\s]+/u', '', $nmMulti[2]), " ,");
+                    if ($secondName !== '') {
+                        $extraPassengers[] = ['name' => $secondName, 'phone' => $phones[1]];
+                    }
                 }
             }
         }
-    }
-    $p['passenger_name'] = trim(rtrim($p['passenger_name'], " ,"));
+        $p['passenger_name'] = trim(rtrim($p['passenger_name'], " ,"));
 
-    // Form #21 tanpa nama -> pakai label berdasarkan 4 digit akhir HP
-    if ($p['passenger_name'] === '') {
-        $tail = $p['passenger_phone'] !== '' ? substr($p['passenger_phone'], -4) : (string) $formSeq;
-        $p['passenger_name'] = 'Penumpang WA ' . $tail;
-    }
-
-    // Khusus Form #129 Warteg Langgeng Jaya: konteks pesan tepat sebelumnya menyebut Pamulang, Tangerang Selatan
-    if ((int) ($p['pickup_geo']['district_id'] ?? 0) <= 0 && stripos($p['pickup_address'], 'Warteg Langgeng Jaya') !== false) {
-        $prevContext = '';
-        for ($bk = max(0, $mi - 3); $bk < $mi; $bk++) {
-            $prevContext .= ' ' . $msgs[$bk];
+        // Form #21 tanpa nama -> pakai label berdasarkan 4 digit akhir HP
+        if ($p['passenger_name'] === '') {
+            $tail = $p['passenger_phone'] !== '' ? substr($p['passenger_phone'], -4) : (string) $formSeq;
+            $p['passenger_name'] = 'Penumpang WA ' . $tail;
         }
-        if (preg_match('/pamulang|tangerang\s+selatan/i', $prevContext)) {
-            $p['pickup_address'] = trim($p['pickup_address'] . ' (Pamulang, Kota Tangerang Selatan)');
-            $p['pickup_geo']     = bot_staff_resolve_address_geo($db, 'Pamulang, Kota Tangerang Selatan', $cid);
+
+        // Khusus Form #129 Warteg Langgeng Jaya: konteks pesan tepat sebelumnya menyebut Pamulang, Tangerang Selatan
+        if ((int) ($p['pickup_geo']['district_id'] ?? 0) <= 0 && stripos($p['pickup_address'], 'Warteg Langgeng Jaya') !== false) {
+            $prevContext = '';
+            for ($bk = max(0, $mi - 3); $bk < $mi; $bk++) {
+                $prevContext .= ' ' . $msgs[$bk];
+            }
+            if (preg_match('/pamulang|tangerang\s+selatan/i', $prevContext)) {
+                $p['pickup_address'] = trim($p['pickup_address'] . ' (Pamulang, Kota Tangerang Selatan)');
+                $p['pickup_geo']     = bot_staff_resolve_address_geo($db, 'Pamulang, Kota Tangerang Selatan', $cid);
+            }
         }
-    }
 
-    // Bersihkan URL Maps panjang dari alamat di tampilan ringkas, tapi simpan referensi di catatan bila ada
-    $noteParts = [];
-    if (preg_match_all('/https?:\/\/\S+/i', $p['pickup_address'] . ' ' . $p['delivery_address'], $urlM)) {
-        $noteParts[] = 'Maps: ' . implode(', ', array_unique($urlM[0]));
-    }
-    $cleanPkAddr = trim((string) preg_replace('/\s*\(?https?:\/\/\S+\)?/i', '', $p['pickup_address']));
-    $cleanDlAddr = trim((string) preg_replace('/\s*\(?https?:\/\/\S+\)?/i', '', $p['delivery_address']));
-    $cleanPkAddr = trim((string) preg_replace('/\s{2,}/', ' ', $cleanPkAddr));
-    $cleanDlAddr = trim((string) preg_replace('/\s{2,}/', ' ', $cleanDlAddr));
+        // Bersihkan URL Maps panjang dari alamat di tampilan ringkas, tapi simpan referensi di catatan bila ada
+        $noteParts = [];
+        if (preg_match_all('/https?:\/\/\S+/i', $p['pickup_address'] . ' ' . $p['delivery_address'], $urlM)) {
+            $noteParts[] = 'Maps: ' . implode(', ', array_unique($urlM[0]));
+        }
+        $cleanPkAddr = trim((string) preg_replace('/\s*\(?https?:\/\/\S+\)?/i', '', $p['pickup_address']));
+        $cleanDlAddr = trim((string) preg_replace('/\s*\(?https?:\/\/\S+\)?/i', '', $p['delivery_address']));
+        $cleanPkAddr = trim((string) preg_replace('/\s{2,}/', ' ', $cleanPkAddr));
+        $cleanDlAddr = trim((string) preg_replace('/\s{2,}/', ' ', $cleanDlAddr));
 
-    // Koreksi tanggal salah ketik bulan (mis. Salma Minggu 25 September 2026 dikirim Minggu 2026-10-25)
-    $resolvedDate = $p['date'];
-    if ($resolvedDate !== '' && abs(strtotime($resolvedDate) - strtotime($msgDate)) > 20 * 86400) {
-        if (abs((int) date('d', strtotime($resolvedDate)) - (int) date('d', strtotime($msgDate))) <= 1) {
-            $noteParts[]  = "Tgl form '{$resolvedDate}' dikoreksi sesuai tgl chat {$msgDate}";
+        // Koreksi tanggal salah ketik bulan (mis. Salma Minggu 25 September 2026 dikirim Minggu 2026-10-25)
+        $resolvedDate = $p['date'];
+        if ($resolvedDate !== '' && abs(strtotime($resolvedDate) - strtotime($msgDate)) > 20 * 86400) {
+            if (abs((int) date('d', strtotime($resolvedDate)) - (int) date('d', strtotime($msgDate))) <= 1) {
+                $noteParts[]  = "Tgl form '{$resolvedDate}' dikoreksi sesuai tgl chat {$msgDate}";
+                $resolvedDate = $msgDate;
+            }
+        }
+        if ($resolvedDate === '') {
             $resolvedDate = $msgDate;
         }
-    }
-    if ($resolvedDate === '') {
-        $resolvedDate = $msgDate;
-    }
 
-    $resolvedTime = $p['time'] !== '' ? ($p['time'] . ':00') : '09:00:00';
+        $resolvedTime = $p['time'] !== '' ? ($p['time'] . ':00') : '09:00:00';
 
-    // Pencocokan balasan dari chat.md (keyed by phone|date & name|date) & pesan instan sesudahnya (#4 Endah, #21)
-    $replies = [];
-    if ($p['passenger_phone'] !== '') {
-        $replies = array_merge($replies, $mdIndex['by_phone_date'][$p['passenger_phone'] . '|' . $resolvedDate] ?? []);
-        if ($p['date'] !== '' && $p['date'] !== $resolvedDate) {
-            $replies = array_merge($replies, $mdIndex['by_phone_date'][$p['passenger_phone'] . '|' . $p['date']] ?? []);
-        }
-    }
-    $nmKey = mb_strtolower($p['passenger_name'], 'UTF-8') . '|' . $resolvedDate;
-    foreach (($mdIndex['by_name_date'][$nmKey] ?? []) as $nr) {
-        $replies[] = $nr;
-    }
-    // Cek 1-2 pesan tepat sesudah form pada hari yang sama yang menyatakan Cancel/Cansel singkat (#4 Endah, #21)
-    for ($nx = 1; $nx <= 2 && ($mi + $nx) < $msgCount; $nx++) {
-        $nxtRaw = trim($msgs[$mi + $nx]);
-        if ($nxtRaw === '' || preg_match('/form\s+pemesanan/i', $nxtRaw)) {
-            break;
-        }
-        $nxtDate = substr(wa_seed_parse_msg_datetime($nxtRaw), 0, 10);
-        if ($nxtDate !== $msgDate) {
-            break;
-        }
-        $nxtTxt = trim((string) preg_replace('/^\[[^\]]+\]\s*[^:]+:\s*/', '', $nxtRaw));
-        if (preg_match('/^(?:can[sc]el|batal)\b/i', $nxtTxt)) {
-            $replies[] = ['reply_date' => $nxtDate, 'reply_time' => '', 'sender' => 'WA', 'text' => $nxtTxt];
-        }
-    }
-
-    $isCancelled  = false;
-    $cancelReason = null;
-    $hasTfProof   = false;
-    $tfToDriver   = false;
-    foreach ($replies as $rep) {
-        $rt = (string) $rep['text'];
-        if (preg_match('/\b(?:ga|gak|ngga|nggak|tidak|tdk|bukan)\s+j(?:a)?di\s+(?:can[sc]el|batal)\b/i', $rt)) {
-            $isCancelled  = false;
-            $cancelReason = null;
-        } elseif (preg_match('/\b(can[sc]el|batal|ga jadi|gak jadi|tidak jadi|tdk jadi|cancelan)\b/i', $rt)) {
-            $isCancelled  = true;
-            $cancelReason = mb_substr('WA: ' . $rt, 0, 250);
-        }
-        if (preg_match('/\b(sudah\s*tf|udh\s*tf|sdh\s*tf|sudahh\s*tf|bayar\s*tf|sudah\s+bayar)\b/i', $rt)) {
-            $hasTfProof = true;
-            if (preg_match('/\b(?:ke\s+drv|ke\s+driver)\b/i', $rt)) {
-                $tfToDriver = true;
+        // Pencocokan balasan dari chat.md (keyed by phone|date & name|date) & pesan instan sesudahnya (#4 Endah, #21)
+        $replies = [];
+        if ($p['passenger_phone'] !== '') {
+            $replies = array_merge($replies, $mdIndex['by_phone_date'][$p['passenger_phone'] . '|' . $resolvedDate] ?? []);
+            if ($p['date'] !== '' && $p['date'] !== $resolvedDate) {
+                $replies = array_merge($replies, $mdIndex['by_phone_date'][$p['passenger_phone'] . '|' . $p['date']] ?? []);
             }
         }
-        if (preg_match('/\b(reskejul|reschedule)\b/i', $rt)) {
-            if (preg_match('/\bbesok\b/i', $rt)) {
-                $origD        = $resolvedDate;
-                $resolvedDate = date('Y-m-d', strtotime($resolvedDate . ' +1 day'));
-                // #5 Yudha lanjut jam 10 pagi di pesan chat besoknya
-                if (stripos($p['passenger_name'], 'Yudha') !== false && $origD === '2026-07-14') {
-                    $resolvedTime = '10:00:00';
+        $nmKey = mb_strtolower($p['passenger_name'], 'UTF-8') . '|' . $resolvedDate;
+        foreach (($mdIndex['by_name_date'][$nmKey] ?? []) as $nr) {
+            $replies[] = $nr;
+        }
+        // Cek 1-2 pesan tepat sesudah form pada hari yang sama yang menyatakan Cancel/Cansel singkat (#4 Endah, #21)
+        for ($nx = 1; $nx <= 2 && ($mi + $nx) < $msgCount; $nx++) {
+            $nxtRaw = trim($msgs[$mi + $nx]);
+            if ($nxtRaw === '' || preg_match('/form\s+pemesanan/i', $nxtRaw)) {
+                break;
+            }
+            $nxtDate = substr(wa_seed_parse_msg_datetime($nxtRaw), 0, 10);
+            if ($nxtDate !== $msgDate) {
+                break;
+            }
+            $nxtTxt = trim((string) preg_replace('/^\[[^\]]+\]\s*[^:]+:\s*/', '', $nxtRaw));
+            if (preg_match('/^(?:can[sc]el|batal)\b/i', $nxtTxt)) {
+                $replies[] = ['reply_date' => $nxtDate, 'reply_time' => '', 'sender' => 'WA', 'text' => $nxtTxt];
+            }
+        }
+
+        $isCancelled  = false;
+        $cancelReason = null;
+        $hasTfProof   = false;
+        $tfToDriver   = false;
+        foreach ($replies as $rep) {
+            $rt = (string) $rep['text'];
+            if (preg_match('/\b(?:ga|gak|ngga|nggak|tidak|tdk|bukan)\s+j(?:a)?di\s+(?:can[sc]el|batal)\b/i', $rt)) {
+                $isCancelled  = false;
+                $cancelReason = null;
+            } elseif (!preg_match('/\b(?:bisa|kalau|kalo)\s+can[sc]el\b/i', $rt) && preg_match('/\b(can[sc]el|batal|ga jadi|gak jadi|tidak jadi|tdk jadi|cancelan)\b/i', $rt)) {
+                $isCancelled  = true;
+                $cancelReason = mb_substr('WA: ' . $rt, 0, 250);
+            }
+            if (preg_match('/\b(sudah\s*tf|udh\s*tf|sdh\s*tf|sudahh\s*tf|bayar\s*tf|sudah\s+bayar)\b/i', $rt)) {
+                $hasTfProof = true;
+                if (preg_match('/\b(?:ke\s+drv|ke\s+driver)\b/i', $rt)) {
+                    $tfToDriver = true;
                 }
-                $noteParts[] = "Reschedule via WA dari {$origD} ke {$resolvedDate}";
-            } else {
-                $noteParts[] = 'Reschedule via WA: ' . $rt;
+            }
+            if (preg_match('/\b(reskejul|reschedule)\b/i', $rt)) {
+                if (preg_match('/\bbesok\b/i', $rt)) {
+                    $origD        = $resolvedDate;
+                    $resolvedDate = date('Y-m-d', strtotime($resolvedDate . ' +1 day'));
+                    // #5 Yudha lanjut jam 10 pagi di pesan chat besoknya
+                    if (stripos($p['passenger_name'], 'Yudha') !== false && $origD === '2026-07-14') {
+                        $resolvedTime = '10:00:00';
+                    }
+                    $noteParts[] = "Reschedule via WA dari {$origD} ke {$resolvedDate}";
+                } else {
+                    $noteParts[] = 'Reschedule via WA: ' . $rt;
+                }
             }
         }
-    }
 
-    // Kategori Layanan: PKT / CMB / CHC / REG
-    $catCode = $p['service_category_hint'] ?: 'REG';
-    // Form #143 (Dadan Sutisna + Aria kepulangan carter Bandara -> Bandung 1,2 jt) juga Carter
-    if ($catCode === 'REG' && $titikInfo['has_titik'] && (float) $p['total_price'] >= 900000) {
-        $catCode = 'CMB';
-    }
-    if ($catCode === 'CMB' && ((int) $p['seats'] >= 4 || stripos($p['baggage'], '5 Koper') !== false)) {
-        $catCode = 'CHC';
-    }
-    $catId = $catMap[$catCode];
+        // Kategori Layanan: PKT / CMB / CHC / REG
+        $catCode = $p['service_category_hint'] ?: 'REG';
+        // Form #143 (Dadan Sutisna + Aria kepulangan carter Bandara -> Bandung 1,2 jt) juga Carter
+        if ($catCode === 'REG' && $titikInfo['has_titik'] && (float) $p['total_price'] >= 900000) {
+            $catCode = 'CMB';
+        }
+        if ($catCode === 'CMB' && ((int) $p['seats'] >= 4 || stripos($p['baggage'], '5 Koper') !== false)) {
+            $catCode = 'CHC';
+        }
+        $catId = $catMap[$catCode];
 
-    if ($p['seats'] > 1) {
-        $noteParts[] = "{$p['seats']} kursi/orang";
-    }
-    if ($p['baggage'] !== '') {
-        $noteParts[] = 'Bagasi: ' . $p['baggage'];
-    }
-    if (preg_match('/^\d+\s*\([^)]+\)/', trim((string) (preg_match('/jumlah\s+tiket\/kursi\s*[:\-]?\s*([^\n]+)/i', $cleaned, $km) ? $km[1] : '')))) {
-        $noteParts[] = 'Seat: ' . trim($km[1]);
-    }
+        if ($p['seats'] > 1) {
+            $noteParts[] = "{$p['seats']} kursi/orang";
+        }
+        if ($p['baggage'] !== '') {
+            $noteParts[] = 'Bagasi: ' . $p['baggage'];
+        }
+        if (preg_match('/^\d+\s*\([^)]+\)/', trim((string) (preg_match('/jumlah\s+tiket\/kursi\s*[:\-]?\s*([^\n]+)/i', $cleaned, $km) ? $km[1] : '')))) {
+            $noteParts[] = 'Seat: ' . trim($km[1]);
+        }
 
-    $dedupKey = ($p['passenger_phone'] !== '' ? $p['passenger_phone'] : mb_strtolower($p['passenger_name'], 'UTF-8')) . '|' . $resolvedDate;
-    if (isset($seenKeys[$dedupKey])) {
-        $dupSkipped++;
-        continue;
-    }
-    $seenKeys[$dedupKey] = true;
+        $dedupKey = ($p['passenger_phone'] !== '' ? $p['passenger_phone'] : mb_strtolower($p['passenger_name'], 'UTF-8')) . '|' . $resolvedDate;
+        if (isset($seenKeys[$dedupKey])) {
+            $dupSkipped++;
+            continue;
+        }
+        $seenKeys[$dedupKey] = true;
 
-    $pkGeo = $p['pickup_geo'];
-    $dlGeo = $p['delivery_geo'];
-    $err   = [];
-    if ($p['passenger_name'] === '') {
-        $err[] = 'nama kosong';
-    }
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $resolvedDate)) {
-        $err[] = 'tanggal invalid (' . $resolvedDate . ')';
-    }
-    if ((float) $p['total_price'] < 100000) {
-        $err[] = 'tarif < 100rb (' . $p['total_price'] . ')';
-    }
-    if ((int) ($pkGeo['district_id'] ?? 0) <= 0) {
-        $err[] = 'pickup geo kosong (' . mb_substr($cleanPkAddr, 0, 50) . ')';
-    }
-    if ((int) ($dlGeo['district_id'] ?? 0) <= 0) {
-        $err[] = 'delivery geo kosong (' . mb_substr($cleanDlAddr, 0, 50) . ')';
-    }
-    if ($err) {
-        $valErrors[] = "Form #{$formSeq} ({$p['passenger_name']}): " . implode('; ', $err);
-        continue;
-    }
+        $pkGeo = $p['pickup_geo'];
+        $dlGeo = $p['delivery_geo'];
+        $err   = [];
+        if ($p['passenger_name'] === '') {
+            $err[] = 'nama kosong';
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $resolvedDate)) {
+            $err[] = 'tanggal invalid (' . $resolvedDate . ')';
+        }
+        if ((float) $p['total_price'] < 100000) {
+            $err[] = 'tarif < 100rb (' . $p['total_price'] . ')';
+        }
+        if ((int) ($pkGeo['district_id'] ?? 0) <= 0) {
+            $err[] = 'pickup geo kosong (' . mb_substr($cleanPkAddr, 0, 50) . ')';
+        }
+        if ((int) ($dlGeo['district_id'] ?? 0) <= 0) {
+            $err[] = 'delivery geo kosong (' . mb_substr($cleanDlAddr, 0, 50) . ')';
+        }
+        if ($err) {
+            $valErrors[] = "Form #{$formSeq} ({$zipLabel} / {$p['passenger_name']}): " . implode('; ', $err);
+            continue;
+        }
 
-    $records[] = [
-        'form_seq'        => $formSeq,
-        'msg_dt'          => $msgDt,
-        'msg_date'        => $msgDate,
-        'date'            => $resolvedDate,
-        'time'            => $resolvedTime,
-        'passenger_name'  => mb_substr(trim($p['passenger_name']), 0, 255),
-        'passenger_phone' => $p['passenger_phone'],
-        'extra_pax'       => $extraPassengers,
-        'pickup_address'  => mb_substr($cleanPkAddr ?: ($pkGeo['district_name'] . ', ' . $pkGeo['city_name']), 0, 1900),
-        'pickup_prov_id'  => (int) $pkGeo['province_id'] ?: null,
-        'pickup_city_id'  => (int) $pkGeo['city_id'],
-        'pickup_dist_id'  => (int) $pkGeo['district_id'],
-        'delivery_address'=> mb_substr($cleanDlAddr ?: ($dlGeo['district_name'] . ', ' . $dlGeo['city_name']), 0, 1900),
-        'delivery_prov_id'=> (int) $dlGeo['province_id'] ?: null,
-        'delivery_city_id'=> (int) $dlGeo['city_id'],
-        'delivery_dist_id'=> (int) $dlGeo['district_id'],
-        'seats'           => (int) $p['seats'],
-        'total_price'     => round((float) $p['total_price'], 2),
-        'cat_code'        => $catCode,
-        'category_id'     => $catId,
-        'note'            => mb_substr(implode(' | ', $noteParts), 0, 1900),
-        'is_cancelled'    => $isCancelled,
-        'cancel_reason'   => $cancelReason,
-        'has_tf_proof'    => $hasTfProof,
-        'tf_to_driver'    => $tfToDriver,
-    ];
+        $records[] = [
+            'form_seq'        => $formSeq,
+            'zip_source'      => $zipLabel,
+            'msg_dt'          => $msgDt,
+            'msg_date'        => $msgDate,
+            'date'            => $resolvedDate,
+            'time'            => $resolvedTime,
+            'passenger_name'  => mb_substr(trim($p['passenger_name']), 0, 255),
+            'passenger_phone' => $p['passenger_phone'],
+            'extra_pax'       => $extraPassengers,
+            'pickup_address'  => mb_substr($cleanPkAddr ?: ($pkGeo['district_name'] . ', ' . $pkGeo['city_name']), 0, 1900),
+            'pickup_prov_id'  => (int) $pkGeo['province_id'] ?: null,
+            'pickup_city_id'  => (int) $pkGeo['city_id'],
+            'pickup_dist_id'  => (int) $pkGeo['district_id'],
+            'delivery_address'=> mb_substr($cleanDlAddr ?: ($dlGeo['district_name'] . ', ' . $dlGeo['city_name']), 0, 1900),
+            'delivery_prov_id'=> (int) $dlGeo['province_id'] ?: null,
+            'delivery_city_id'=> (int) $dlGeo['city_id'],
+            'delivery_dist_id'=> (int) $dlGeo['district_id'],
+            'seats'           => (int) $p['seats'],
+            'total_price'     => round((float) $p['total_price'], 2),
+            'cat_code'        => $catCode,
+            'category_id'     => $catId,
+            'note'            => mb_substr(implode(' | ', $noteParts), 0, 1900),
+            'is_cancelled'    => $isCancelled,
+            'cancel_reason'   => $cancelReason,
+            'has_tf_proof'    => $hasTfProof,
+            'tf_to_driver'    => $tfToDriver,
+        ];
+    }
 }
 
 echo "=== Analisa Form Pemesanan WA (MTM) ===\n";
@@ -750,8 +759,8 @@ if (!$apply) {
         }
     }
     foreach ($records as $r) {
-        if ($r['cat_code'] !== 'REG' || $r['form_seq'] <= 10 || $r['form_seq'] >= 135) {
-            echo "  [{$r['cat_code']}] #{$r['form_seq']} {$r['date']} {$r['time']} | {$r['passenger_name']} | kursi={$r['seats']} | extra=" . count($r['extra_pax']) . " | pkCity={$r['pickup_city_id']}/{$r['pickup_dist_id']} -> dlCity={$r['delivery_city_id']}/{$r['delivery_dist_id']} | Rp " . number_format($r['total_price'], 0, ',', '.') . ($r['has_tf_proof'] ? ' [TF]' : '') . "\n";
+        if ($r['cat_code'] !== 'REG' || $r['form_seq'] <= 5 || $r['date'] >= '2026-11-27') {
+            echo "  [{$r['cat_code']}] #{$r['form_seq']} ({$r['zip_source']}) {$r['date']} {$r['time']} | {$r['passenger_name']} | kursi={$r['seats']} | extra=" . count($r['extra_pax']) . " | pkCity={$r['pickup_city_id']}/{$r['pickup_dist_id']} -> dlCity={$r['delivery_city_id']}/{$r['delivery_dist_id']} | Rp " . number_format($r['total_price'], 0, ',', '.') . ($r['has_tf_proof'] ? ' [TF]' : '') . ($r['is_cancelled'] ? ' [CANCEL]' : '') . "\n";
         }
     }
     echo "\n[DRY-RUN] Tidak ada perubahan database. Jalankan dengan --apply untuk menerapkan.\n";
@@ -765,7 +774,16 @@ if ($cleanAllTransactions) {
     echo "\n[APPLY] Menghapus seluruh data transaksi dummy lama (master data tetap utuh)...\n";
     $db->begin_transaction();
     try {
+        $chkWaConv = $db->query("SHOW TABLES LIKE 'wa_conversations'");
+        if ($chkWaConv && $chkWaConv->num_rows > 0) {
+            $db->query("UPDATE wa_conversations SET passenger_id = NULL");
+        }
         $txTables = [
+            'tour_partner_settlements',
+            'tour_booking_participants',
+            'tour_booking_items',
+            'tour_bookings',
+            'tour_schedules',
             'cash_transactions',
             'payment_gateway_orders',
             'invoice_revisions',
@@ -797,8 +815,14 @@ if ($cleanAllTransactions) {
     }
 
     $resetAiTables = [
+        'tour_partner_settlements',
+        'tour_booking_participants',
+        'tour_booking_items',
+        'tour_bookings',
+        'tour_schedules',
         'travel_ticket_bookings',
         'rental_car_bookings',
+        'invoice_revisions',
         'invoices',
         'passengers',
         'booking_cost_lines',
@@ -838,6 +862,7 @@ if ($cleanAllTransactions) {
 $inserted      = 0;
 $statusCounts  = [];
 $invoiceCounts = [];
+$refDate       = date('Y-m-d');
 
 foreach ($records as $idx => $rec) {
     $primaryPaxId = wa_seed_upsert_passenger($db, $cid, $rec['passenger_phone'], $rec['passenger_name']);
@@ -913,16 +938,12 @@ foreach ($records as $idx => $rec) {
             ['type' => 'Sopir', 'employee_id' => $drv['id'], 'amount' => $drvFee],
         ], $vehId, 'seed_wa_forms');
 
-        // Tentukan progres status berdasarkan tanggal keberangkatan (acuan chat s/d 2026-11-22)
-        if ($rec['date'] <= '2026-11-16' || ($rec['date'] === '2026-11-17' && stripos($rec['passenger_name'], 'Indra') !== false)) {
+        // Tentukan progres status berdasarkan tanggal referensi hari ini
+        if ($rec['date'] < $refDate) {
             $targetStatus = 'done';
             booking_change_status('travel', $bkId, $cid, 'scheduled', 'Armada & driver ditugaskan', 'seed_wa_forms');
             booking_change_status('travel', $bkId, $cid, 'on_trip', 'Dalam perjalanan', 'seed_wa_forms');
             booking_change_status('travel', $bkId, $cid, 'done', 'Perjalanan selesai', 'seed_wa_forms');
-        } elseif ($rec['date'] === '2026-11-17') {
-            $targetStatus = 'on_trip';
-            booking_change_status('travel', $bkId, $cid, 'scheduled', 'Armada & driver ditugaskan', 'seed_wa_forms');
-            booking_change_status('travel', $bkId, $cid, 'on_trip', 'Dalam perjalanan', 'seed_wa_forms');
         } else {
             $targetStatus = 'scheduled';
             booking_change_status('travel', $bkId, $cid, 'scheduled', 'Armada & driver ditugaskan', 'seed_wa_forms');
@@ -949,22 +970,7 @@ foreach ($records as $idx => $rec) {
                 'amount'     => $rec['total_price'],
             ];
             $invoiceCounts['paid'] = ($invoiceCounts['paid'] ?? 0) + 1;
-        } elseif ($targetStatus === 'on_trip') {
-            // Rizky Febriano (17 Nov): DP 50% (partial) agar KPI Piutang/Sebagian terwakili
-            $dp = round($rec['total_price'] * 0.5, -3);
-            if ($dp > 0 && $dp < $rec['total_price']) {
-                $payRows[] = [
-                    'pay_type'   => 'Down Payment (DP)',
-                    'pay_method' => 'Transfer',
-                    'pay_date'   => $payDate,
-                    'amount'     => $dp,
-                ];
-                $invoiceCounts['partial'] = ($invoiceCounts['partial'] ?? 0) + 1;
-            } else {
-                $invoiceCounts['issued'] = ($invoiceCounts['issued'] ?? 0) + 1;
-            }
         } else {
-            // Bryan M. W (20 Nov, non-TF): tetap Belum Bayar (issued)
             $invoiceCounts['issued'] = ($invoiceCounts['issued'] ?? 0) + 1;
         }
 
@@ -990,6 +996,29 @@ foreach ($records as $idx => $rec) {
     $stUpHist->close();
 
     $inserted++;
+}
+
+// Sinkronkan ulang wa_conversations.passenger_id bila ada nomor HP yang cocok setelah re-seed
+$chkWaConvAfter = $db->query("SHOW TABLES LIKE 'wa_conversations'");
+if ($chkWaConvAfter && $chkWaConvAfter->num_rows > 0) {
+    $convs = $db->query("SELECT id, company_id, phone FROM wa_conversations WHERE is_group = 0 AND phone <> ''")->fetch_all(MYSQLI_ASSOC);
+    foreach ($convs as $cv) {
+        $p62 = bot_normalize_phone((string) $cv['phone']) ?? '';
+        if ($p62 !== '') {
+            $stMp = $db->prepare('SELECT id FROM passengers WHERE company_id = ? AND phone_number = ? ORDER BY id DESC LIMIT 1');
+            $cId = (int) $cv['company_id'];
+            $stMp->bind_param('is', $cId, $p62);
+            $stMp->execute();
+            $mPid = $stMp->get_result()->fetch_column();
+            $stMp->close();
+            if ($mPid) {
+                $upCv = $db->prepare('UPDATE wa_conversations SET passenger_id = ? WHERE id = ?');
+                $upCv->bind_param('ii', $mPid, $cv['id']);
+                $upCv->execute();
+                $upCv->close();
+            }
+        }
+    }
 }
 
 echo "[DONE] Berhasil memasukkan {$inserted} data booking Travel dari Form Pemesanan WA!\n";

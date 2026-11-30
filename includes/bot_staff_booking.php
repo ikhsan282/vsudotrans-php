@@ -391,6 +391,7 @@ function bot_staff_resolve_address_geo(mysqli $db, string $address, int $company
         '/\b(?:jakpus|jkt\s+pusat)\b/iu',
         '/\b(?:jakut|jkt\s+utara)\b/iu',
         '/\b(?:kota\s+)?bks\b/iu',
+        '/\bsouth\s+jakarta(?:\s+city)?\b/iu',
     ], [
         'Kabupaten ',
         'Kabupaten ',
@@ -406,6 +407,7 @@ function bot_staff_resolve_address_geo(mysqli $db, string $address, int $company
         ', Kota Administrasi Jakarta Pusat',
         ', Kota Administrasi Jakarta Utara',
         ', Kota Bekasi',
+        ', Kota Administrasi Jakarta Selatan',
     ], $normAddr);
 
     $landmarkHints = [];
@@ -488,6 +490,18 @@ function bot_staff_resolve_address_geo(mysqli $db, string $address, int $company
     }
     if (preg_match('/\bpagerageung\b/iu', $normAddr)) {
         $landmarkHints[] = 'Pagerageung, Kabupaten Tasikmalaya';
+    }
+    if (preg_match('/\b(?:kuningan\s+city|karet\s+kuningan|setiabudi)\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Setiabudi, Kota Administrasi Jakarta Selatan';
+    }
+    if (preg_match('/\bjababeka\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Cikarang Utara, Kabupaten Bekasi';
+    }
+    if (preg_match('/\bcikarang\s+selatan\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Cikarang Selatan, Kabupaten Bekasi';
+    }
+    if (preg_match('/\b(?:jomin|cikampek)\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Cikampek, Kabupaten Karawang';
     }
     if ($landmarkHints) {
         $normAddr .= ', ' . implode(', ', array_unique($landmarkHints));
