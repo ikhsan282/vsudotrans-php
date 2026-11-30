@@ -69,15 +69,53 @@ $db        = db();
 $secretMtm = (string) $db->query("SELECT bot_secret FROM companies WHERE code = 'MTM' LIMIT 1")->fetch_column();
 $secretLiz = (string) $db->query("SELECT bot_secret FROM companies WHERE code = 'LIZ' LIMIT 1")->fetch_column();
 
-$adminPhone = '6281200000002'; // Admin Perusahaan MTM
-$staffPhone = '6281200000004'; // Staff MTM (hanya *.view)
-$guestPhone = '6281399887766'; // Nomor non-staff
+$adminRow = $db->query(
+    "SELECT u.id, u.username, u.phone_number
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+      WHERE u.company_id = 1 AND u.is_active = 1 AND u.phone_number <> '' AND r.name IN ('Admin Perusahaan', 'Super Admin')
+      ORDER BY u.role_id ASC, u.id ASC LIMIT 1"
+)->fetch_assoc();
+if (!$adminRow) {
+    throw new RuntimeException('Tidak ditemukan akun Admin MTM aktif bernomor WA.');
+}
+$adminUsername = (string) $adminRow['username'];
+$adminPhone    = (string) $adminRow['phone_number'];
 
-$createdBkIds = [];
-$createdPaxId = 0;
-$testPhones   = ['6285889699999', '6287712345678', $guestPhone, $adminPhone, $staffPhone];
+$viewOnlyRoleId = (int) ($db->query(
+    "SELECT r.id
+       FROM roles r
+       JOIN role_permissions rp ON rp.role_id = r.id
+       JOIN permissions p ON p.id = rp.permission_id
+      WHERE p.name = 'travel.view'
+        AND NOT EXISTS (
+            SELECT 1 FROM role_permissions rp2
+            JOIN permissions p2 ON p2.id = rp2.permission_id
+            WHERE rp2.role_id = r.id AND p2.name = 'travel.manage'
+        )
+      ORDER BY r.id ASC LIMIT 1"
+)->fetch_column() ?: 0);
+if ($viewOnlyRoleId <= 0) {
+    throw new RuntimeException('Tidak ditemukan role dengan travel.view tanpa travel.manage.');
+}
+$tempStaffUserId = 0;
+$staffPhone      = '6281200009994'; // Akun sementara view-only MTM
+$guestPhone      = '6281399887766'; // Nomor non-staff
+
+$createdBkIds   = [];
+$createdPaxId   = 0;
+$maxLogIdBefore = (int) ($db->query("SELECT COALESCE(MAX(id), 0) FROM bot_request_logs")->fetch_column() ?: 0);
 
 try {
+    $tmpPwd = password_hash('TmpTest#' . bin2hex(random_bytes(4)), PASSWORD_BCRYPT);
+    $stTmpU = $db->prepare(
+        "INSERT INTO users (username, email, password, full_name, phone_number, role_id, company_id, is_active)
+         VALUES ('__test_viewonly_bot', '__test_viewonly_bot@local.test', ?, 'Tes ViewOnly Bot', ?, ?, 1, 1)"
+    );
+    $stTmpU->bind_param('ssi', $tmpPwd, $staffPhone, $viewOnlyRoleId);
+    $stTmpU->execute();
+    $tempStaffUserId = (int) $db->insert_id;
+    $stTmpU->close();
     // -----------------------------------------------------------------
     // 1. Parser Form Nyata Admin (dengan emoji, 250rb, styled 𝙽𝙾𝚃𝙴)
     // -----------------------------------------------------------------
@@ -177,8 +215,9 @@ TXT;
     check_grp(($bkData['passenger']['phone_number'] ?? '') === '6285889699999', 'Passenger saved using form phone 6285889699999 (NOT admin WA)');
     check_grp(str_contains((string) ($bkData['wa_text'] ?? ''), $doc1) && str_contains((string) ($bkData['wa_text'] ?? ''), 'Tes Grup M. W'), 'wa_text confirmation summary includes resi & Tes Grup M. W');
 
-    $audCnt = (int) $db->query("SELECT COUNT(*) FROM audit_trails WHERE company_id = 1 AND username = 'wa:admin' AND action = 'bot.staff_booking_create' AND description LIKE '%" . $db->real_escape_string($doc1) . "%'")->fetch_row()[0];
-    check_grp($audCnt >= 1, 'audit_trails records wa:admin create event');
+    $waUser = 'wa:' . $adminUsername;
+    $audCnt = (int) $db->query("SELECT COUNT(*) FROM audit_trails WHERE company_id = 1 AND username = '" . $db->real_escape_string($waUser) . "' AND action = 'bot.staff_booking_create' AND description LIKE '%" . $db->real_escape_string($doc1) . "%'")->fetch_row()[0];
+    check_grp($audCnt >= 1, "audit_trails records {$waUser} create event");
 
     // Uji Duplikat -> 409 DUPLICATE_BOOKING
     $dupRes = call_staff_bot('staff_booking_ingest.php', 'POST', [], ['raw_text' => $ingestForm, 'use_ai' => false], [
@@ -350,9 +389,13 @@ TXT;
         $db->query("DELETE FROM travel_ticket_bookings WHERE id = {$bidClean}");
     }
     $db->query("DELETE FROM passengers WHERE company_id = 1 AND phone_number IN ('6285889699999', '6287712345678')");
-    $db->query("DELETE FROM audit_trails WHERE company_id = 1 AND username = 'wa:admin' AND action LIKE 'bot.staff_booking_%'");
-    $inPh = "'" . implode("','", array_map([$db, 'real_escape_string'], $testPhones)) . "'";
-    $db->query("DELETE FROM bot_request_logs WHERE phone IN ({$inPh})");
+    if ($tempStaffUserId > 0) {
+        $db->query("DELETE FROM users WHERE id = {$tempStaffUserId}");
+    }
+    if (isset($waUser)) {
+        $db->query("DELETE FROM audit_trails WHERE company_id = 1 AND username = '" . $db->real_escape_string($waUser) . "' AND action LIKE 'bot.staff_booking_%'");
+    }
+    $db->query("DELETE FROM bot_request_logs WHERE id > {$maxLogIdBefore}");
 }
 
 echo "\nSummary: {$pass} passed, {$fail} failed.\n";

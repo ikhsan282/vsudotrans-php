@@ -1026,7 +1026,12 @@ if ($canManage) {
 curl -s "<?= e($baseUrl) ?>/api/bot/routes.php?phone=6281234567890" \
   -H "Authorization: Bearer <?= e((string) ($row['bot_secret'] ?? '')) ?>"
 
-# 2. Tarik Antrean Outbox WA Khusus <?= e($row['code']) ?>
+# 2. Cek Katalog Paket Wisata &amp; Simulasi Harga
+
+curl -s "<?= e($baseUrl) ?>/api/bot/tours.php?phone=6281234567890" \
+  -H "Authorization: Bearer <?= e((string) ($row['bot_secret'] ?? '')) ?>"
+
+# 3. Tarik Antrean Outbox WA Khusus <?= e($row['code']) ?>
 
 curl -s "<?= e($baseUrl) ?>/api/bot/outbox.php?phone=6281234567890" \
   -H "Authorization: Bearer <?= e((string) ($row['bot_secret'] ?? '')) ?>"</code></pre>

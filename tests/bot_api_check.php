@@ -69,12 +69,17 @@ echo "=== Test Tahap 2: Hermes WhatsApp Chatbot API ===\n";
 check_bot(bot_normalize_phone('0812-3456-7890') === '6281234567890', 'bot_normalize_phone converts 0812-3456-7890 to 6281234567890');
 check_bot(bot_normalize_phone('6281234567890@s.whatsapp.net') === '6281234567890', 'bot_normalize_phone strips WhatsApp JID suffix');
 
-$secret = 'mtm_hermes_secret_key_9f8e7d6c5b4a321098765432'; // Dedicated secret key MTM dari database
+$db = db();
+$secret = (string) ($db->query("SELECT bot_secret FROM companies WHERE code = 'MTM' LIMIT 1")->fetch_column() ?: '');
+$lizKey = (string) ($db->query("SELECT bot_secret FROM companies WHERE code = 'LIZ' LIMIT 1")->fetch_column() ?: '');
+$adminPhone = (string) ($db->query("SELECT phone_number FROM users WHERE company_id = 1 AND is_active = 1 AND phone_number <> '' ORDER BY role_id ASC, id ASC LIMIT 1")->fetch_column() ?: '');
+if ($adminPhone === '') {
+    $adminPhone = '6281200000001'; // fallback Super Admin
+}
 $testPhone = '6281377778888';
 $otherPhone = '6281399990000';
-$adminPhone = '081200000002'; // seeded admin for company 1
+$maxLogIdBefore = (int) ($db->query("SELECT COALESCE(MAX(id), 0) FROM bot_request_logs")->fetch_column() ?: 0);
 
-$db = db();
 // Simpan konfigurasi payment_channels company 1 sebelum dimodifikasi test, agar selalu pulih setelah selesai
 $origCh1 = $db->query("SELECT merchant_id, api_key, is_active FROM payment_channels WHERE company_id = 1 AND provider = 'gopay' LIMIT 1")->fetch_assoc() ?: null;
 
@@ -99,6 +104,9 @@ $bkId = 0;
 $invId = 0;
 $partialBkId = 0;
 $partialInvId = 0;
+$tourBkId = 0;
+$tourInvId = 0;
+$tourOrderId = '';
 $orderId = '';
 $eventId = '';
 $tempCatId = 0;
@@ -145,16 +153,28 @@ $testRuteId     = (int) $rute1Row['id'];
 $rute1UnitPrice = (int) round((float) ($rute1Row['price'] ?? 175000));
 
 // 2. Test GET /api/bot/me.php
+$expectedPmCodes = array_column(bot_payment_methods(1), 'code');
 $meRes = call_bot_endpoint('me.php', 'GET', ['secret' => $secret, 'phone' => $testPhone, 'company' => 'MTM']);
 $mePmCodes = array_column($meRes['data']['payment_methods'] ?? [], 'code');
 check_bot(($meRes['ok'] ?? false) === true && ($meRes['data']['company']['code'] ?? '') === 'MTM', 'GET /api/bot/me.php returns MTM profile', json_encode($meRes));
-check_bot(isset($meRes['data']['company']['dynamic_qris_enabled']) && in_array('TUNAI', $mePmCodes, true) && in_array('TRANSFER', $mePmCodes, true), 'GET /api/bot/me.php exposes dynamic_qris_enabled & global payment_methods');
+check_bot(
+    isset($meRes['data']['company']['dynamic_qris_enabled'])
+    && count($mePmCodes) >= 1
+    && $mePmCodes === $expectedPmCodes
+    && (in_array('CASH', $mePmCodes, true) || in_array('QRIS-AUTO', $mePmCodes, true)),
+    'GET /api/bot/me.php exposes dynamic_qris_enabled & active payment_methods',
+    json_encode($mePmCodes)
+);
 
 // 3. Test GET /api/bot/routes.php (+ simulasi harga ?quote=1)
 $rtRes = call_bot_endpoint('routes.php', 'GET', ['secret' => $secret, 'phone' => $testPhone, 'company' => 'MTM', 'quote' => 1, 'rute_id' => $testRuteId, 'seats' => 2]);
 $rtPmCodes = array_column($rtRes['data']['payment_methods'] ?? [], 'code');
 check_bot(($rtRes['ok'] ?? false) === true && count($rtRes['data']['routes'] ?? []) >= 1, 'GET /api/bot/routes.php returns active routes for MTM');
-check_bot(isset($rtRes['data']['dynamic_qris_available']) && in_array('TRANSFER', $rtPmCodes, true), 'GET /api/bot/routes.php exposes dynamic_qris_available & payment_methods');
+check_bot(
+    isset($rtRes['data']['dynamic_qris_available']) && count($rtPmCodes) >= 1 && $rtPmCodes === $expectedPmCodes,
+    'GET /api/bot/routes.php exposes dynamic_qris_available & active payment_methods',
+    json_encode($rtPmCodes)
+);
 check_bot(($rtRes['data']['quote']['rute_id'] ?? 0) === $testRuteId && ($rtRes['data']['quote']['total']['raw'] ?? 0) >= ($rute1UnitPrice * 2), 'GET /api/bot/routes.php?quote=1 returns exact travel price quote');
 
 // 4. Test POST /api/bot/booking_create.php (Auto-Order + Auto Dynamic QRIS)
@@ -273,28 +293,113 @@ check_bot(
 );
 
 // 10. Test 1-Bot-Per-Company Dedicated Secret Key (auto-lock company & block cross-company)
-$mtmKey = 'mtm_hermes_secret_key_9f8e7d6c5b4a321098765432';
-$lizKey = 'liz_hermes_secret_key_4d5e6f7a8b9c012345678901';
-
-$mtmAuto = call_bot_endpoint('me.php', 'GET', ['secret' => $mtmKey, 'phone' => $testPhone]);
+$mtmAuto = call_bot_endpoint('me.php', 'GET', ['secret' => $secret, 'phone' => $testPhone]);
 check_bot(
     ($mtmAuto['ok'] ?? false) === true && ($mtmAuto['data']['company']['code'] ?? '') === 'MTM',
     'Dedicated MTM bot_secret auto-resolves to MTM without passing ?company=',
     json_encode($mtmAuto)
 );
 
-$lizAuto = call_bot_endpoint('me.php', 'GET', ['secret' => $lizKey, 'phone' => $testPhone]);
-check_bot(
-    ($lizAuto['ok'] ?? false) === true && ($lizAuto['data']['company']['code'] ?? '') === 'LIZ',
-    'Dedicated LIZ bot_secret auto-resolves to LIZ without passing ?company=',
-    json_encode($lizAuto)
-);
+if ($lizKey !== '') {
+    $lizAuto = call_bot_endpoint('me.php', 'GET', ['secret' => $lizKey, 'phone' => $testPhone]);
+    check_bot(
+        ($lizAuto['ok'] ?? false) === true && ($lizAuto['data']['company']['code'] ?? '') === 'LIZ',
+        'Dedicated LIZ bot_secret auto-resolves to LIZ without passing ?company=',
+        json_encode($lizAuto)
+    );
+}
 
-$crossMismatch = call_bot_endpoint('me.php', 'GET', ['secret' => $mtmKey, 'phone' => $testPhone, 'company' => 'LIZ']);
+$crossMismatch = call_bot_endpoint('me.php', 'GET', ['secret' => $secret, 'phone' => $testPhone, 'company' => 'LIZ']);
 check_bot(
     ($crossMismatch['ok'] ?? true) === false && ($crossMismatch['error']['code'] ?? '') === 'FORBIDDEN_COMPANY_MISMATCH',
     'Dedicated MTM bot_secret rejects ?company=LIZ with 403 FORBIDDEN_COMPANY_MISMATCH',
     json_encode($crossMismatch)
+);
+
+// 11. Test Paket Wisata (Tour): tours.php, booking_create (tour), bookings.php, staff_summary, staff_rekap
+$toursRes = call_bot_endpoint('tours.php', 'GET', [
+    'secret'           => $secret,
+    'phone'            => $testPhone,
+    'quote'            => 1,
+    'package_code'     => 'PARI-2H1M-PRV',
+    'pax'              => 4,
+    'include_brochure' => 1,
+]);
+$toursPkgs  = $toursRes['data']['packages'] ?? [];
+$toursQuote = $toursRes['data']['quote'] ?? [];
+$hasPari    = in_array('PARI-2H1M-PRV', array_column($toursPkgs, 'code'), true);
+$firstPkgItem = $toursPkgs[0]['items'][0] ?? [];
+check_bot(
+    ($toursRes['ok'] ?? false) === true && $hasPari && !array_key_exists('cost_price', $firstPkgItem),
+    'GET /api/bot/tours.php returns PARI-2H1M-PRV without exposing internal cost_price',
+    json_encode($toursRes['error'] ?? null)
+);
+check_bot(
+    ($toursQuote['package_code'] ?? '') === 'PARI-2H1M-PRV'
+    && (int) ($toursQuote['total']['raw'] ?? 0) === 2600000
+    && !array_key_exists('total_cost_hpp', $toursQuote)
+    && !array_key_exists('estimated_profit', $toursQuote),
+    'GET /api/bot/tours.php?quote=1 returns public quote Rp 2.600.000 without HPP/profit',
+    json_encode($toursQuote)
+);
+
+$tourCreateRes = call_bot_endpoint('booking_create.php', 'POST', [
+    'secret' => $secret,
+    'phone'  => $testPhone,
+], [
+    'booking_type'   => 'tour',
+    'passenger_name' => 'Ikhsan Tour Bot Test',
+    'package_code'   => 'PARI-2H1M-PRV',
+    'pax_count'      => 4,
+    'date'           => date('Y-m-d'),
+    'create_qris'    => true,
+]);
+$tourBkId    = (int) ($tourCreateRes['data']['booking_id'] ?? 0);
+$tourInvId   = (int) ($tourCreateRes['data']['invoice_id'] ?? 0);
+$tourDocNo   = (string) ($tourCreateRes['data']['document_number'] ?? '');
+$tourOrderId = (string) ($tourCreateRes['data']['qris']['order_id'] ?? '');
+check_bot(
+    ($tourCreateRes['ok'] ?? false) === true
+    && ($tourCreateRes['data']['booking_type'] ?? '') === 'tour'
+    && $tourBkId > 0
+    && $tourInvId > 0
+    && $tourDocNo !== ''
+    && (int) ($tourCreateRes['data']['total']['raw'] ?? 0) === 2600000
+    && $tourOrderId !== '',
+    'POST /api/bot/booking_create.php creates tour booking + invoice + Dynamic QRIS',
+    json_encode($tourCreateRes)
+);
+
+$tourListRes = call_bot_endpoint('bookings.php', 'GET', ['secret' => $secret, 'phone' => $testPhone]);
+$foundTourInBookings = false;
+foreach ($tourListRes['data']['active'] ?? [] as $ab) {
+    if (($ab['booking_type'] ?? '') === 'tour' && ($ab['document_number'] ?? '') === $tourDocNo && ($ab['package_code'] ?? '') === 'PARI-2H1M-PRV') {
+        $foundTourInBookings = true;
+        break;
+    }
+}
+check_bot($foundTourInBookings, 'GET /api/bot/bookings.php includes created tour booking with package_code');
+
+$staffTourSum = call_bot_endpoint('staff_summary.php', 'GET', ['secret' => $secret, 'phone' => $adminPhone]);
+check_bot(
+    ($staffTourSum['ok'] ?? false) === true && (int) ($staffTourSum['data']['today_tour_bookings'] ?? 0) >= 1,
+    'GET /api/bot/staff_summary.php counts today_tour_bookings >= 1',
+    json_encode($staffTourSum)
+);
+
+$staffTourRekap = call_bot_endpoint('staff_rekap.php', 'GET', [
+    'secret'       => $secret,
+    'phone'        => $adminPhone,
+    'booking_type' => 'tour',
+    'date'         => date('Y-m-d'),
+]);
+$rekapDocs = array_column($staffTourRekap['data']['items'] ?? [], 'document_number');
+check_bot(
+    ($staffTourRekap['ok'] ?? false) === true
+    && in_array($tourDocNo, $rekapDocs, true)
+    && str_contains((string) ($staffTourRekap['data']['wa_text'] ?? ''), '[WISATA]'),
+    'GET /api/bot/staff_rekap.php?booking_type=tour returns tour booking & [WISATA] wa_text',
+    json_encode($staffTourRekap['error'] ?? null)
 );
 } finally {
     // Cleanup test rows & restore live GoPay channel configuration
@@ -302,8 +407,8 @@ check_bot(
         $evEsc = $db->real_escape_string($eventId);
         $db->query("DELETE FROM wa_outbox WHERE event_id = '{$evEsc}'");
     }
-    if ($orderId !== '') {
-        $ordEsc = $db->real_escape_string($orderId);
+    foreach (array_filter([$orderId, $tourOrderId]) as $delOrd) {
+        $ordEsc = $db->real_escape_string($delOrd);
         $db->query("DELETE FROM payment_gateway_orders WHERE order_id = '{$ordEsc}'");
     }
     foreach (array_filter([$bkId, $partialBkId]) as $delBkId) {
@@ -312,14 +417,25 @@ check_bot(
         $db->query("DELETE FROM booking_status_history WHERE booking_type = 'travel' AND booking_id = {$delBkId}");
         $db->query("DELETE FROM booking_passengers WHERE booking_type = 'travel' AND booking_id = {$delBkId}");
     }
-    foreach (array_filter([$invId, $partialInvId]) as $delInvId) {
+    if ($tourBkId > 0) {
+        $db->query("DELETE ct FROM cash_transactions ct JOIN booking_cost_lines bcl ON ct.source_type = 'booking_payment' AND ct.source_id = bcl.id WHERE bcl.booking_type = 'tour' AND bcl.booking_id = {$tourBkId}");
+        $db->query("DELETE FROM booking_cost_lines WHERE booking_type = 'tour' AND booking_id = {$tourBkId}");
+        $db->query("DELETE FROM booking_status_history WHERE booking_type = 'tour' AND booking_id = {$tourBkId}");
+        $db->query("DELETE FROM booking_passengers WHERE booking_type = 'tour' AND booking_id = {$tourBkId}");
+        $db->query("DELETE FROM tour_booking_items WHERE booking_id = {$tourBkId}");
+        $db->query("DELETE FROM tour_booking_participants WHERE booking_id = {$tourBkId}");
+    }
+    foreach (array_filter([$invId, $partialInvId, $tourInvId]) as $delInvId) {
         $db->query("DELETE FROM invoices WHERE id = {$delInvId}");
     }
     foreach (array_filter([$bkId, $partialBkId]) as $delBkId) {
         $db->query("DELETE FROM travel_ticket_bookings WHERE id = {$delBkId}");
     }
+    if ($tourBkId > 0) {
+        $db->query("DELETE FROM tour_bookings WHERE id = {$tourBkId}");
+    }
     $db->query("DELETE FROM passengers WHERE phone_number IN ('6281377778888', '081377778888')");
-    $db->query("DELETE FROM bot_request_logs WHERE phone IN ('6281377778888', '6281399990000', '6281200000002')");
+    $db->query("DELETE FROM bot_request_logs WHERE id > {$maxLogIdBefore}");
     if ($tempRuteId > 0) {
         $db->query("DELETE FROM rutes WHERE id = {$tempRuteId}");
     }

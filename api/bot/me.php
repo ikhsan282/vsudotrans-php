@@ -8,6 +8,7 @@
  */
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../includes/payment_gateway.php';
+require_once __DIR__ . '/../../includes/tour_service.php';
 
 $ctx     = bot_boot(['GET']);
 $db      = $ctx['db'];
@@ -18,11 +19,16 @@ $cid     = (int) $company['id'];
 $paxIds = array_map('intval', array_column($actor['passengers'], 'id'));
 $activeBookingsCount = 0;
 $unpaidInvoicesCount = 0;
+$hasTourTable = tour_table_exists();
 
 if ($paxIds) {
     $in = implode(',', array_fill(0, count($paxIds), '?'));
     $types = 'i' . str_repeat('i', count($paxIds));
-    foreach (['travel_ticket_bookings' => 'travel', 'rental_car_bookings' => 'rental'] as $tbl => $bType) {
+    $bookingTables = ['travel_ticket_bookings' => 'travel', 'rental_car_bookings' => 'rental'];
+    if ($hasTourTable) {
+        $bookingTables['tour_bookings'] = 'tour';
+    }
+    foreach ($bookingTables as $tbl => $bType) {
         $st = $db->prepare(
             "SELECT b.id, i.id AS invoice_id, i.total, i.status AS inv_status, b.total_payment
                FROM {$tbl} b
@@ -43,6 +49,15 @@ if ($paxIds) {
     }
 }
 
+$tourPkgCount = 0;
+if ($hasTourTable) {
+    $stTp = $db->prepare('SELECT COUNT(*) FROM tour_packages WHERE company_id = ? AND is_active = 1');
+    $stTp->bind_param('i', $cid);
+    $stTp->execute();
+    $tourPkgCount = (int) ($stTp->get_result()->fetch_column() ?: 0);
+    $stTp->close();
+}
+
 $primaryName = $actor['passengers'][0]['name']
     ?? ($actor['staff']['name'] ?? null);
 
@@ -57,6 +72,8 @@ bot_reply(200, [
         'website'              => $company['website'],
         'city'                 => $company['city'],
         'dynamic_qris_enabled' => gateway_active_channel($cid) !== null,
+        'has_tour_packages'    => $tourPkgCount > 0,
+        'tour_packages_count'  => $tourPkgCount,
     ],
     'phone'                 => $ctx['phone'],
     'registered'            => $actor['registered'],

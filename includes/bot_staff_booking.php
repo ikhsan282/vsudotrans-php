@@ -1329,21 +1329,44 @@ function bot_staff_format_rekap_wa(array $items, array $meta, array $company, st
             $no     = $idx + 1;
             $seats  = (int) ($it['seats'] ?? 1);
             $totalSeats += $seats;
-            $route  = trim(($it['pickup_city_name'] ?: '-') . ' → ' . ($it['delivery_city_name'] ?: '-'));
             $hp     = !empty($it['passenger_phone']) ? ' (' . $it['passenger_phone'] . ')' : '';
             $unit   = !empty($it['vehicle_plate']) ? $it['vehicle_plate'] : '';
             $driver = !empty($it['driver_name']) ? $it['driver_name'] : '';
 
-            $lines[] = "{$no}. *{$it['passenger_name']}*{$hp} · {$seats} kursi · `#{$it['document_number']}`";
-            $lines[] = "   Rute: {$route}";
-            if (!empty($it['pickup_address'])) {
-                $lines[] = "   Jemput: " . $it['pickup_address'];
-            }
-            if (!empty($it['delivery_address'])) {
-                $lines[] = "   Tujuan: " . $it['delivery_address'];
-            }
-            if ($unit !== '' || $driver !== '') {
-                $lines[] = "   Armada/Sopir: " . trim(($unit ?: '-') . ' / ' . ($driver ?: '-'));
+            if (($it['booking_type'] ?? '') === 'tour') {
+                $lines[] = "{$no}. [WISATA] *{$it['passenger_name']}*{$hp} · {$seats} pax · `#{$it['document_number']}`";
+                if (!empty($it['package_name'])) {
+                    $lines[] = "   Paket: " . $it['package_name'];
+                }
+                $destLine = trim((string) ($it['destination'] ?? ($it['delivery_city_name'] ?? '-')));
+                $meetLine = trim((string) ($it['meeting_point'] ?? ($it['pickup_city_name'] ?? '-')));
+                $lines[] = "   Destinasi: {$destLine} · Meeting Point: {$meetLine}";
+                if (!empty($it['pickup_address'])) {
+                    $lines[] = "   Jemput: " . $it['pickup_address'];
+                }
+                if (!empty($it['guide_name']) || $unit !== '' || $driver !== '') {
+                    $parts = [];
+                    if (!empty($it['guide_name'])) {
+                        $parts[] = 'Guide: ' . $it['guide_name'];
+                    }
+                    if ($unit !== '' || $driver !== '') {
+                        $parts[] = 'Armada/Sopir: ' . trim(($unit ?: '-') . ' / ' . ($driver ?: '-'));
+                    }
+                    $lines[] = "   " . implode(' · ', $parts);
+                }
+            } else {
+                $route  = trim(($it['pickup_city_name'] ?: '-') . ' → ' . ($it['delivery_city_name'] ?: '-'));
+                $lines[] = "{$no}. *{$it['passenger_name']}*{$hp} · {$seats} kursi · `#{$it['document_number']}`";
+                $lines[] = "   Rute: {$route}";
+                if (!empty($it['pickup_address'])) {
+                    $lines[] = "   Jemput: " . $it['pickup_address'];
+                }
+                if (!empty($it['delivery_address'])) {
+                    $lines[] = "   Tujuan: " . $it['delivery_address'];
+                }
+                if ($unit !== '' || $driver !== '') {
+                    $lines[] = "   Armada/Sopir: " . trim(($unit ?: '-') . ' / ' . ($driver ?: '-'));
+                }
             }
             if (!empty($it['note'])) {
                 $lines[] = "   Catatan: " . $it['note'];

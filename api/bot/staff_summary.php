@@ -11,6 +11,7 @@
  */
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../includes/finance_sync.php';
+require_once __DIR__ . '/../../includes/tour_service.php';
 
 $ctx     = bot_boot(['GET']);
 $db      = $ctx['db'];
@@ -24,7 +25,7 @@ if (!$actor['is_staff']) {
 
 finance_ensure_company_defaults($cid, 'hermes-bot');
 
-// 1. Booking Travel & Rental Hari Ini (kecuali dibatalkan)
+// 1. Booking Travel, Rental & Paket Wisata Hari Ini (kecuali dibatalkan)
 $bookingToday = static function (mysqli $db, int $cid, string $type, string $table): array {
     $sql = "SELECT COUNT(*), COALESCE(SUM(b.total_price), 0)
               FROM {$table} b
@@ -41,6 +42,9 @@ $bookingToday = static function (mysqli $db, int $cid, string $type, string $tab
 };
 [$trvCnt, $trvSum] = $bookingToday($db, $cid, 'travel', 'travel_ticket_bookings');
 [$rntCnt, $rntSum] = $bookingToday($db, $cid, 'rental', 'rental_car_bookings');
+[$tourCnt, $tourSum] = tour_table_exists()
+    ? $bookingToday($db, $cid, 'tour', 'tour_bookings')
+    : [0, 0.0];
 
 // 2. Pembayaran Pelanggan Masuk Hari Ini (kecualikan invoice cancelled + rincian per metode bayar)
 $st = $db->prepare(
@@ -172,7 +176,8 @@ bot_reply(200, [
     'staff'                         => $actor['staff'],
     'today_travel_bookings'         => $trvCnt,
     'today_rental_bookings'         => $rntCnt,
-    'today_bookings_amount'         => bot_money($trvSum + $rntSum),
+    'today_tour_bookings'           => $tourCnt,
+    'today_bookings_amount'         => bot_money($trvSum + $rntSum + $tourSum),
     'today_payments_count'          => $payCnt,
     'today_payments_amount'         => bot_money($paySum),
     'today_payments_by_method'      => $paymentsByMethod,

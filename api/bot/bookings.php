@@ -9,6 +9,7 @@
  */
 require __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../includes/payment_gateway.php';
+require_once __DIR__ . '/../../includes/tour_service.php';
 
 $ctx     = bot_boot(['GET']);
 $db      = $ctx['db'];
@@ -65,6 +66,40 @@ foreach (['travel' => 'travel_ticket_bookings', 'rental' => 'rental_car_bookings
         $allRows[] = $r;
     }
     $st->close();
+}
+
+if (tour_table_exists()) {
+    $sqlTour = "SELECT 'tour' AS booking_type, b.id, b.document_number, b.date, COALESCE(b.time, '07:00:00') AS time,
+                       b.date AS start_date, b.end_date, 0 AS trip,
+                       b.pickup_address, '' AS delivery_address, b.total_price, b.total_payment, b.created_date,
+                       b.meeting_point AS origin_city, tp.destination AS destination_city,
+                       NULL AS origin_district, NULL AS destination_district,
+                       b.package_id, tp.code AS package_code, tp.name AS package_name,
+                       b.trip_mode, b.pax_count, b.meeting_point, tp.destination,
+                       p.name AS passenger_name, p.phone_number AS passenger_phone,
+                       i.id AS invoice_id, i.invoice_no, i.total AS invoice_total, i.status AS invoice_status,
+                       COALESCE((SELECT h.to_status FROM booking_status_history h
+                                  WHERE h.booking_type = 'tour' AND h.booking_id = b.id
+                                  ORDER BY h.id DESC LIMIT 1), 'draft') AS booking_status,
+                       COALESCE((SELECT SUM(bcl.amount) FROM booking_cost_lines bcl
+                                  WHERE bcl.cost_type = 'payment' AND bcl.description = CONCAT('INV#', i.id)), 0) AS invoice_paid
+                  FROM tour_bookings b
+                  JOIN tour_packages tp ON tp.id = b.package_id
+                  LEFT JOIN passengers p ON p.id = b.passenger_id
+                  LEFT JOIN invoices i ON i.document_number = b.document_number
+                 WHERE b.company_id = ?
+                   AND (b.passenger_id IN ({$in})
+                        OR EXISTS (SELECT 1 FROM booking_passengers bp
+                                    WHERE bp.booking_type = 'tour' AND bp.booking_id = b.id AND bp.passenger_id IN ({$in})))
+                 ORDER BY b.date DESC, b.id DESC
+                 LIMIT 50";
+    $stT = $db->prepare($sqlTour);
+    $stT->bind_param($types, ...$params);
+    $stT->execute();
+    foreach ($stT->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+        $allRows[] = $r;
+    }
+    $stT->close();
 }
 
 usort($allRows, static fn(array $a, array $b): int => strcmp((string) $b['date'] . $b['time'], (string) $a['date'] . $a['time']));
@@ -128,6 +163,15 @@ foreach ($allRows as $r) {
         'tiket_url'       => $baseUrl . '/tiket.php?no=' . rawurlencode($docNo) . '&company=' . rawurlencode($company['code']),
         'pay_web_url'     => $rem > 0 ? ($baseUrl . '/pages/finance/invoices/gateway_pay.php?no=' . rawurlencode($docNo)) : null,
     ];
+    if ($bType === 'tour') {
+        $item['package_id']    = !empty($r['package_id']) ? (int) $r['package_id'] : null;
+        $item['package_code']  = $r['package_code'] ?? null;
+        $item['package_name']  = $r['package_name'] ?? null;
+        $item['trip_mode']     = $r['trip_mode'] ?? null;
+        $item['pax_count']     = !empty($r['pax_count']) ? (int) $r['pax_count'] : 1;
+        $item['meeting_point'] = $r['meeting_point'] ?? null;
+        $item['destination']   = $r['destination'] ?? $item['destination'];
+    }
 
     $isActive = $payStatus !== 'cancelled' && ($rem > 0.01 || ($r['date'] >= $today && in_array($bStatus, ['draft', 'scheduled', 'on_trip', 'rescheduled'], true)));
     if ($isActive) {

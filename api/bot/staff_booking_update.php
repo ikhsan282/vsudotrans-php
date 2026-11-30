@@ -393,7 +393,22 @@ if (!empty($body['payment']) && is_array($body['payment'])) {
     $invId     = (int) $bk['invoice']['id'];
     $pObj      = $body['payment'];
     $payAmt    = isset($pObj['amount']) ? bot_staff_parse_rupiah($pObj['amount']) : 0.0;
-    $payMethod = trim((string) ($pObj['method'] ?? 'TRANSFER')) ?: 'TRANSFER';
+    $payMethod = trim((string) ($pObj['method'] ?? ''));
+    if ($payMethod === '') {
+        $activeMethods = bot_payment_methods($cid);
+        foreach ($activeMethods as $am) {
+            if (empty($am['is_cash'])) {
+                $payMethod = (string) $am['code'];
+                break;
+            }
+        }
+        if ($payMethod === '' && !empty($activeMethods[0]['code'])) {
+            $payMethod = (string) $activeMethods[0]['code'];
+        }
+        if ($payMethod === '') {
+            $payMethod = 'CASH';
+        }
+    }
     if ($payAmt <= 0 && strtolower((string) ($pObj['status'] ?? '')) === 'paid') {
         $curInv = invoice_find($invId);
         $payAmt = $curInv ? max(0.0, round((float) $curInv['total'] - (float) ($curInv['paid_total'] ?? 0), 2)) : 0.0;
