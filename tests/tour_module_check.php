@@ -385,6 +385,61 @@ try {
         && $overpayBlocked,
         'booking_payments_sync mencatat multi-baris Pembayaran Trip (DP + Pelunasan), status paid & menolak overpay'
     );
+
+    echo "=== 10. Boat Variant Selector (Traditional 75rb / Dishub 50rb / Premium SpeedBoat 200rb) Check ===\n";
+    $byName = [];
+    foreach ($loaded['items'] as $li) {
+        $byName[(string) $li['name']] = $li;
+    }
+    $boatDepId = (int) ($byName['Transportasi Kapal Berangkat']['id'] ?? 0);
+    $boatRetId = (int) ($byName['Transportasi Kapal Pulang']['id'] ?? 0);
+    $parsedDepVars = tour_parse_item_variants($byName['Transportasi Kapal Berangkat']['variant_options'] ?? null);
+    tour_ok(
+        count($parsedDepVars) === 3
+        && $parsedDepVars[0]['label'] === 'Traditional' && !empty($parsedDepVars[0]['is_default']) && (int) $parsedDepVars[0]['sell_price'] === 75000
+        && $parsedDepVars[1]['label'] === 'Dishub' && (int) $parsedDepVars[1]['sell_price'] === 50000
+        && $parsedDepVars[2]['label'] === 'Premium SpeedBoat' && (int) $parsedDepVars[2]['sell_price'] === 200000,
+        'Kapal Berangkat/Pulang memiliki 3 varian (Traditional 75rb default, Dishub 50rb, Premium SpeedBoat 200rb)'
+    );
+
+    $qDishub = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 4, [
+        'custom_variant' => [$boatDepId => 'Dishub', $boatRetId => 'Dishub'],
+    ]);
+    $qPrem = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 4, [
+        'custom_variant' => [$boatDepId => 'Premium SpeedBoat', $boatRetId => 'Premium SpeedBoat'],
+    ]);
+    $qMixed = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], 4, [
+        'custom_variant' => [$boatDepId => 'Premium SpeedBoat', $boatRetId => 'Dishub'],
+    ]);
+    tour_ok(
+        (int) $qDishub['total_price'] === 2400000 && (int) $qDishub['total_cost_hpp'] === 2118000
+        && (int) $qPrem['total_price'] === 3600000 && (int) $qPrem['total_cost_hpp'] === 3318000
+        && (int) $qMixed['total_price'] === 3000000 && (int) $qMixed['total_cost_hpp'] === 2718000,
+        'Kalkulator menghitung selisih Dishub (-200rb PP), Premium SpeedBoat (+1jt PP), dan campuran (+400rb)'
+    );
+
+    $bkVar = tour_booking_create([
+        'company_id'   => $CID,
+        'branch_id'    => 993001,
+        'package_id'   => $pkgId,
+        'passenger_id' => 993001,
+        'date'         => date('Y-m-d', strtotime('+8 days')),
+        'pax_count'    => 4,
+    ], ['custom_variant' => [$boatDepId => 'Premium SpeedBoat', $boatRetId => 'Dishub']], [], null, 'tour-test');
+    $bkVarLoaded = tour_booking_find((int) $bkVar['id'], $CID);
+    $varByItemName = [];
+    foreach (($bkVarLoaded['items'] ?? []) as $vi) {
+        $varByItemName[(string) $vi['name']] = (string) ($vi['variant_label'] ?? '');
+    }
+    $vCtxVar = ticket_fetch_by_id('tour', (int) $bkVar['id'], $CID);
+    $vHtmlVar = $vCtxVar ? tour_render_voucher_pdf_html($vCtxVar) : '';
+    tour_ok(
+        ($varByItemName['Transportasi Kapal Berangkat'] ?? '') === 'Premium SpeedBoat'
+        && ($varByItemName['Transportasi Kapal Pulang'] ?? '') === 'Dishub'
+        && str_contains($vHtmlVar, 'Premium SpeedBoat')
+        && str_contains($vHtmlVar, 'Dishub'),
+        'Varian kapal tersimpan di tour_booking_items.variant_label & tampil di Voucher PDF'
+    );
 } finally {
     $cleanup();
 }

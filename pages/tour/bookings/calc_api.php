@@ -74,6 +74,9 @@ if (isset($in['included_item_ids']) && is_array($in['included_item_ids'])) {
 if (isset($in['custom_qty']) && is_array($in['custom_qty'])) {
     $opts['custom_qty'] = $in['custom_qty'];
 }
+if (isset($in['custom_variant']) && is_array($in['custom_variant'])) {
+    $opts['custom_variant'] = $in['custom_variant'];
+}
 
 $quote = tour_calculate_quote($loaded['package'], $loaded['items'], $loaded['tiers'], $pax, $opts);
 echo json_encode([

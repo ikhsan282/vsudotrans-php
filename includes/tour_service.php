@@ -122,7 +122,7 @@ function tour_ensure_schema(): void
 {
     static $done = false;
     $hasSess = session_status() === PHP_SESSION_ACTIVE;
-    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v5']))) {
+    if ($done || ($hasSess && !empty($_SESSION['_vst_schema_tour_v6']))) {
         $done = true;
         return;
     }
@@ -210,6 +210,7 @@ function tour_ensure_schema(): void
               `sell_price` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
               `default_selected` TINYINT(1) NOT NULL DEFAULT 1,
               `note` VARCHAR(255) DEFAULT NULL,
+              `variant_options` TEXT DEFAULT NULL,
               PRIMARY KEY (`id`),
               KEY `ix_tpi_pkg_sort` (`package_id`, `sort_order`, `id`),
               KEY `ix_tpi_partner` (`partner_id`),
@@ -310,6 +311,7 @@ function tour_ensure_schema(): void
               `package_item_id` INT(11) DEFAULT NULL,
               `partner_id` INT(11) DEFAULT NULL,
               `name` VARCHAR(180) NOT NULL,
+              `variant_label` VARCHAR(120) DEFAULT NULL,
               `category` ENUM('wajib','optional','addon','exclude') NOT NULL DEFAULT 'wajib',
               `calc_type` ENUM('per_pax','per_group','per_unit') NOT NULL DEFAULT 'per_pax',
               `qty` INT(11) NOT NULL DEFAULT 1,
@@ -394,6 +396,18 @@ function tour_ensure_schema(): void
     if (!tour_column_exists('tour_bookings', 'total_operational_cost')) {
         $db->query("ALTER TABLE `tour_bookings` ADD COLUMN `total_operational_cost` DECIMAL(15,2) NOT NULL DEFAULT 0.00 AFTER `total_payment`");
     }
+    if (!tour_column_exists('tour_package_items', 'variant_options')) {
+        $db->query("ALTER TABLE `tour_package_items` ADD COLUMN `variant_options` TEXT DEFAULT NULL AFTER `note`");
+    }
+    if (!tour_column_exists('tour_booking_items', 'variant_label')) {
+        $db->query("ALTER TABLE `tour_booking_items` ADD COLUMN `variant_label` VARCHAR(120) DEFAULT NULL AFTER `name`");
+    }
+
+    $boatVarJson = json_encode(tour_boat_default_variants(), JSON_UNESCAPED_UNICODE);
+    $stBoatBf = $db->prepare("UPDATE `tour_package_items` SET `variant_options` = ? WHERE `name` IN ('Transportasi Kapal Berangkat', 'Transportasi Kapal Pulang') AND (`variant_options` IS NULL OR `variant_options` = '')");
+    $stBoatBf->bind_param('s', $boatVarJson);
+    $stBoatBf->execute();
+    $stBoatBf->close();
 
     $pRes = $db->query("SELECT COUNT(*) FROM permissions WHERE name IN ('tour.view','tour.manage','tour.finance')");
     $pCnt = $pRes ? (int) $pRes->fetch_row()[0] : 0;
@@ -415,9 +429,111 @@ function tour_ensure_schema(): void
     finance_ensure_global_cash_categories();
 
     if ($hasSess) {
-        $_SESSION['_vst_schema_tour_v5'] = 1;
+        $_SESSION['_vst_schema_tour_v6'] = 1;
     }
     $done = true;
+}
+
+/** Pilihan varian default Transportasi Kapal (Pulau Pari). */
+function tour_boat_default_variants(): array
+{
+    return [
+        ['label' => 'Traditional',       'cost_price' => 75000.0,  'sell_price' => 75000.0,  'is_default' => true],
+        ['label' => 'Dishub',            'cost_price' => 50000.0,  'sell_price' => 50000.0,  'is_default' => false],
+        ['label' => 'Premium SpeedBoat', 'cost_price' => 200000.0, 'sell_price' => 200000.0, 'is_default' => false],
+    ];
+}
+
+/**
+ * Parse daftar varian item komponen (dari JSON DB maupun teks input "Label:Harga, ...").
+ * Mendukung format: "Traditional:75000, Dishub:50000, Premium SpeedBoat:200000"
+ * atau "Label:Modal:Jual" serta penanda default "*".
+ *
+ * @return array<int, array{label:string, cost_price:float, sell_price:float, is_default:bool}>
+ */
+function tour_parse_item_variants(?string $raw): array
+{
+    $raw = trim((string) $raw);
+    if ($raw === '') {
+        return [];
+    }
+    $out = [];
+    if (str_starts_with($raw, '[')) {
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) {
+            foreach ($decoded as $v) {
+                if (!is_array($v)) continue;
+                $lbl = trim((string) ($v['label'] ?? $v['name'] ?? ''));
+                if ($lbl === '') continue;
+                $cost = round(max(0.0, (float) ($v['cost_price'] ?? $v['cost'] ?? 0)), 2);
+                $sell = round(max(0.0, (float) ($v['sell_price'] ?? $v['sell'] ?? $cost)), 2);
+                $out[] = [
+                    'label'      => $lbl,
+                    'cost_price' => $cost,
+                    'sell_price' => $sell,
+                    'is_default' => !empty($v['is_default']),
+                ];
+            }
+        }
+    } else {
+        $chunks = preg_split('/[\r\n,;]+/', $raw) ?: [];
+        foreach ($chunks as $chunk) {
+            $chunk = trim((string) $chunk);
+            if ($chunk === '') continue;
+            $parts = array_map('trim', explode(':', $chunk));
+            $lbl = (string) ($parts[0] ?? '');
+            $isDef = false;
+            if (str_ends_with($lbl, '*')) {
+                $isDef = true;
+                $lbl = trim(substr($lbl, 0, -1));
+            } elseif (stripos($lbl, '(default)') !== false) {
+                $isDef = true;
+                $lbl = trim((string) preg_replace('/\s*\(default\)/i', '', $lbl));
+            }
+            if ($lbl === '') continue;
+            $cost = isset($parts[1]) ? (float) preg_replace('/[^0-9.]/', '', $parts[1]) : 0.0;
+            $sell = isset($parts[2]) ? (float) preg_replace('/[^0-9.]/', '', $parts[2]) : $cost;
+            $out[] = [
+                'label'      => $lbl,
+                'cost_price' => round(max(0.0, $cost), 2),
+                'sell_price' => round(max(0.0, $sell), 2),
+                'is_default' => $isDef,
+            ];
+        }
+    }
+    if (!$out) {
+        return [];
+    }
+    $hasDef = false;
+    foreach ($out as &$v) {
+        if ($v['is_default'] && !$hasDef) {
+            $hasDef = true;
+        } else {
+            $v['is_default'] = false;
+        }
+    }
+    unset($v);
+    if (!$hasDef) {
+        $out[0]['is_default'] = true;
+    }
+    return $out;
+}
+
+/** Format array/JSON varian item menjadi string ringkas untuk form paket wisata. */
+function tour_format_item_variants_text(?string $json): string
+{
+    $vars = tour_parse_item_variants($json);
+    if (!$vars) {
+        return '';
+    }
+    $parts = [];
+    foreach ($vars as $idx => $v) {
+        $lbl = $v['label'] . ($v['is_default'] && $idx > 0 ? '*' : '');
+        $c   = (int) round($v['cost_price']);
+        $s   = (int) round($v['sell_price']);
+        $parts[] = ($c === $s) ? "{$lbl}:{$s}" : "{$lbl}:{$c}:{$s}";
+    }
+    return implode(', ', $parts);
 }
 
 /** Muat detail 1 paket wisata beserta item komponen & tier harga. */
@@ -514,6 +630,14 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
             $customQtyMap[$idInt] = max(0, (int) $v);
         }
     }
+    $customVariantMap = [];
+    foreach (($opts['custom_variant'] ?? []) as $k => $v) {
+        $idInt = (int) $k;
+        $lbl   = trim((string) $v);
+        if ($idInt > 0 && $lbl !== '') {
+            $customVariantMap[$idInt] = $lbl;
+        }
+    }
 
     $inRange = static function (array $it, int $pax): bool {
         $minP = isset($it['min_pax']) && $it['min_pax'] !== '' && $it['min_pax'] !== null ? (int) $it['min_pax'] : null;
@@ -606,6 +730,35 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
             : null;
         $unitCost = round((float) ($it['cost_price'] ?? 0), 2);
         $unitSell = round((float) ($it['sell_price'] ?? 0), 2);
+        $defUnitSell = $unitSell;
+        $variants = tour_parse_item_variants($it['variant_options'] ?? null);
+        $selectedVarLabel = null;
+        if ($variants) {
+            $defaultVar = $variants[0];
+            foreach ($variants as $vr) {
+                if (!empty($vr['is_default'])) {
+                    $defaultVar = $vr;
+                    break;
+                }
+            }
+            $activeVar = $defaultVar;
+            if (isset($customVariantMap[$itemId])) {
+                $wantVar = mb_strtolower($customVariantMap[$itemId], 'UTF-8');
+                foreach ($variants as $vr) {
+                    if (mb_strtolower((string) $vr['label'], 'UTF-8') === $wantVar) {
+                        $activeVar = $vr;
+                        break;
+                    }
+                }
+            }
+            $defUnitSell      = round((float) $defaultVar['sell_price'], 2);
+            $unitCost         = round((float) $activeVar['cost_price'], 2);
+            $unitSell         = round((float) $activeVar['sell_price'], 2);
+            $selectedVarLabel = (string) $activeVar['label'];
+            if (strcasecmp($selectedVarLabel, (string) $defaultVar['label']) !== 0) {
+                $hasChangedItems = true;
+            }
+        }
         $isInRng  = $rangeById[$itemId] ?? true;
 
         $defActive = !empty($defaultActiveById[$itemId]);
@@ -628,7 +781,7 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
             $hasChangedItems = true;
         }
 
-        $defaultSellSum += round($unitSell * $defQty, 2);
+        $defaultSellSum += round($defUnitSell * $defQty, 2);
         $subSell = $actActive ? round($unitSell * $actQty, 2) : 0.0;
         $subCost = $actActive ? round($unitCost * $actQty, 2) : 0.0;
         if ($actActive) {
@@ -642,6 +795,8 @@ function tour_calculate_quote(array $package, array $items, array $tiers, int $p
             'partner_name'       => (string) ($it['partner_name'] ?? ''),
             'name'               => (string) $it['name'],
             'name_en'            => (string) ($it['name_en'] ?? ''),
+            'selected_variant'   => $selectedVarLabel,
+            'variants'           => $variants,
             'category'           => $cat,
             'calc_type'          => $calcType,
             'pax_step'           => $paxStep,
@@ -900,9 +1055,10 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
     $insPkg->close();
 
     // 19 item komponen sesuai CSV user (Kapal Berangkat & Pulang dipisah + kapal snorkeling 13-20)
+    $boatVars = tour_boat_default_variants();
     $rawItems = [
-        ['sort' => 1,  'name' => 'Transportasi Kapal Berangkat',           'name_en' => 'Boat Ticket Depart (Kali Adem – Pari Island)', 'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 75000,  'sell' => 75000,  'def' => 1],
-        ['sort' => 2,  'name' => 'Transportasi Kapal Pulang',              'name_en' => 'Boat Ticket Return (Pari Island – Kali Adem)', 'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 75000,  'sell' => 75000,  'def' => 1],
+        ['sort' => 1,  'name' => 'Transportasi Kapal Berangkat',           'name_en' => 'Boat Ticket Depart (Kali Adem – Pari Island)', 'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 75000,  'sell' => 75000,  'def' => 1, 'variants' => $boatVars],
+        ['sort' => 2,  'name' => 'Transportasi Kapal Pulang',              'name_en' => 'Boat Ticket Return (Pari Island – Kali Adem)', 'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 75000,  'sell' => 75000,  'def' => 1, 'variants' => $boatVars],
         ['sort' => 3,  'name' => 'Makan 3x + BBQ (Prasmanan)',             'name_en' => '3x Meals + BBQ (Grilled Fish)',                    'cat' => 'wajib',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 80000,  'sell' => 80000,  'def' => 1],
         ['sort' => 4,  'name' => 'Peron Pelabuhan',                        'name_en' => 'Port Boarding Fee',                                'cat' => 'wajib',    'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 2000,   'sell' => 2000,   'def' => 1],
         ['sort' => 5,  'name' => 'Alat Snorkeling',                        'name_en' => 'Complete Snorkeling Gear',                         'cat' => 'optional', 'calc' => 'per_pax',   'min' => 1,  'max' => null, 'dep' => null,  'cost' => 15000,  'sell' => 20000,  'def' => 1],
@@ -923,15 +1079,16 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
     ];
 
     $insIt = $db->prepare('INSERT INTO tour_package_items
-        (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, pax_step, depends_on_item_id, partner_id, cost_price, sell_price, default_selected)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)');
+        (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, pax_step, depends_on_item_id, partner_id, cost_price, sell_price, default_selected, variant_options)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)');
     $boatSmallId = 0;
     $boatLargeId = 0;
     $depUpdates  = [];
     foreach ($rawItems as $ri) {
         $stepVal = isset($ri['step']) ? (int) $ri['step'] : null;
+        $varJson = !empty($ri['variants']) ? json_encode($ri['variants'], JSON_UNESCAPED_UNICODE) : null;
         $insIt->bind_param(
-            'iiissssiiiiddi',
+            'iiissssiiiiddis',
             $pkgId,
             $companyId,
             $ri['sort'],
@@ -945,7 +1102,8 @@ function tour_seed_pulau_pari_sample(int $companyId, string $user = 'system'): i
             $partnerId,
             $ri['cost'],
             $ri['sell'],
-            $ri['def']
+            $ri['def'],
+            $varJson
         );
         $insIt->execute();
         $newItemId = (int) $db->insert_id;
@@ -1151,6 +1309,7 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
     $quote = tour_calculate_quote($pkg, $loaded['items'], $loaded['tiers'], $paxCount, [
         'included_item_ids'       => $itemSelection['included_item_ids'] ?? null,
         'custom_qty'              => $itemSelection['custom_qty'] ?? [],
+        'custom_variant'          => $itemSelection['custom_variant'] ?? [],
         'discount'                => (float) ($data['discount_amount'] ?? 0),
         'schedule_price_override' => $schedPriceOverride,
     ]);
@@ -1265,23 +1424,27 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
 function _tour_booking_write_children(mysqli $db, int $bookingId, int $companyId, array $itemsResolved, array $participants, int $passengerId): void
 {
     $insBi = $db->prepare('INSERT INTO tour_booking_items
-        (booking_id, company_id, package_item_id, partner_id, name, category, calc_type, qty, unit_cost, unit_sell, subtotal_cost, subtotal_sell, is_included)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        (booking_id, company_id, package_item_id, partner_id, name, variant_label, category, calc_type, qty, unit_cost, unit_sell, subtotal_cost, subtotal_sell, is_included)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     foreach ($itemsResolved as $ri) {
         if (empty($ri['is_included'])) {
             continue;
         }
         $pkgItId = (int) $ri['package_item_id'];
         $prtId   = !empty($ri['partner_id']) ? (int) $ri['partner_id'] : null;
+        $varLbl  = isset($ri['selected_variant']) && trim((string) $ri['selected_variant']) !== ''
+            ? trim((string) $ri['selected_variant'])
+            : null;
         $qty     = (int) $ri['qty'];
         $incFlag = 1;
         $insBi->bind_param(
-            'iiiisssiddddi',
+            'iiiissssiddddi',
             $bookingId,
             $companyId,
             $pkgItId,
             $prtId,
             $ri['name'],
+            $varLbl,
             $ri['category'],
             $ri['calc_type'],
             $qty,
@@ -1434,6 +1597,7 @@ function tour_booking_update(int $bookingId, int $companyId, array $data, array 
     $quote = tour_calculate_quote($pkg, $loaded['items'], $loaded['tiers'], $paxCount, [
         'included_item_ids'       => $itemSelection['included_item_ids'] ?? null,
         'custom_qty'              => $itemSelection['custom_qty'] ?? [],
+        'custom_variant'          => $itemSelection['custom_variant'] ?? [],
         'discount'                => (float) ($data['discount_amount'] ?? 0),
         'schedule_price_override' => $schedPriceOverride,
     ]);

@@ -221,6 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $itemSelData = [
             'included_item_ids' => isset($_POST['inc_item']) ? array_map('intval', (array) $_POST['inc_item']) : null,
             'custom_qty'        => (array) ($_POST['item_qty'] ?? []),
+            'custom_variant'    => (array) ($_POST['item_variant'] ?? []),
         ];
 
         // Pra-validasi total tagihan & pembayaran sebelum modifikasi DB
@@ -245,6 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $qChk = tour_calculate_quote($loadedChk['package'], $loadedChk['items'], $loadedChk['tiers'], $bookingData['pax_count'], [
                 'included_item_ids'       => $itemSelData['included_item_ids'],
                 'custom_qty'              => $itemSelData['custom_qty'],
+                'custom_variant'          => $itemSelData['custom_variant'],
                 'discount'                => $bookingData['discount_amount'],
                 'schedule_price_override' => $schedOv,
             ]);
@@ -406,7 +408,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['schedule_id'])) {
         $preSched = (int) $_POST['schedule_id'];
     }
-    if (isset($_POST['inc_item']) || !empty($_POST['item_qty'])) {
+    if (isset($_POST['inc_item']) || !empty($_POST['item_qty']) || !empty($_POST['item_variant'])) {
         $postInc = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['inc_item'] ?? [])), static fn($v) => $v > 0)));
         $postQty = [];
         foreach ((array) ($_POST['item_qty'] ?? []) as $k => $v) {
@@ -415,7 +417,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $postQty[$ki] = max(0, (int) $v);
             }
         }
-        $initItemSelection = ['included_item_ids' => $postInc, 'custom_qty' => $postQty];
+        $postVar = [];
+        foreach ((array) ($_POST['item_variant'] ?? []) as $k => $v) {
+            $ki = (int) $k;
+            $vs = trim((string) $v);
+            if ($ki > 0 && $vs !== '') {
+                $postVar[$ki] = $vs;
+            }
+        }
+        $initItemSelection = ['included_item_ids' => $postInc, 'custom_qty' => $postQty, 'custom_variant' => $postVar];
     }
     if (!empty($_POST['pt_name']) && is_array($_POST['pt_name'])) {
         $rebuiltParts = [];
@@ -442,9 +452,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pkgById[(int) $pki['id']] = $pki;
             $pkgByName[mb_strtolower(trim((string) $pki['name']), 'UTF-8')] = (int) $pki['id'];
         }
-        $initInc   = [];
-        $initQty   = [];
-        $allMapped = true;
+        $initInc     = [];
+        $initQty     = [];
+        $initVariant = [];
+        $allMapped   = true;
         foreach ($existing['items'] as $eit) {
             if (empty($eit['is_included'])) {
                 continue;
@@ -457,6 +468,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($pidItem > 0) {
                 $initInc[] = $pidItem;
                 $initQty[$pidItem] = (int) $eit['qty'];
+                $vLbl = trim((string) ($eit['variant_label'] ?? ''));
+                if ($vLbl !== '') {
+                    $initVariant[$pidItem] = $vLbl;
+                }
             } else {
                 $allMapped = false;
                 break;
@@ -465,18 +480,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($allMapped && $initInc) {
             $defQuote = tour_calculate_quote($pkgLoadedForEdit['package'], $pkgItemsList, $pkgLoadedForEdit['tiers'] ?? [], max(1, (int) $existing['pax_count']), []);
             $defQtyMap = [];
+            $defVarMap = [];
             foreach (($defQuote['items_resolved'] ?? []) as $di) {
                 if (!empty($di['is_included'])) {
                     $defQtyMap[(int) $di['package_item_id']] = (int) $di['qty'];
+                    if (!empty($di['selected_variant'])) {
+                        $defVarMap[(int) $di['package_item_id']] = (string) $di['selected_variant'];
+                    }
                 }
             }
             ksort($defQtyMap);
             $curQtyMap = $initQty;
             ksort($curQtyMap);
-            if ($curQtyMap !== $defQtyMap || abs((float) ($existing['addon_total'] ?? 0)) > 0.01) {
+            ksort($defVarMap);
+            $curVarMap = $initVariant;
+            ksort($curVarMap);
+            if ($curQtyMap !== $defQtyMap || $curVarMap !== $defVarMap || abs((float) ($existing['addon_total'] ?? 0)) > 0.01) {
                 $initItemSelection = [
                     'included_item_ids' => array_values(array_unique($initInc)),
                     'custom_qty'        => $initQty,
+                    'custom_variant'    => $initVariant,
                 ];
             }
         }
@@ -960,6 +983,7 @@ require __DIR__ . '/../../../includes/header.php';
   var paidSoFar  = <?= json_encode((float) $formVal['paid_so_far']) ?>;
   var initItemSel = <?= json_encode($initItemSelection) ?>;
   var customQtyState = (initItemSel && initItemSel.custom_qty) ? Object.assign({}, initItemSel.custom_qty) : {};
+  var customVariantState = (initItemSel && initItemSel.custom_variant) ? Object.assign({}, initItemSel.custom_variant) : {};
   var userTouchedItems = !!initItemSel;
   var applyScheduleFields = !isEdit;
   var lastQuote = null;
@@ -1114,6 +1138,9 @@ require __DIR__ . '/../../../includes/header.php';
       }
       payload.custom_qty = Object.assign({}, customQtyState);
     }
+    if (Object.keys(customVariantState).length > 0) {
+      payload.custom_variant = Object.assign({}, customVariantState);
+    }
 
     fetch(apiUrl, {
       method: 'POST',
@@ -1187,6 +1214,13 @@ require __DIR__ . '/../../../includes/header.php';
               qIn.value = String(it.qty);
             }
           }
+          var vSel = tr.querySelector('.js-q-variant');
+          if (vSel) {
+            vSel.disabled = !canManage || (!it.is_included && it.category !== 'wajib');
+            if (document.activeElement !== vSel && it.selected_variant) {
+              vSel.value = String(it.selected_variant);
+            }
+          }
           var costCell = tr.querySelector('.js-q-cost-cell');
           var sellCell = tr.querySelector('.js-q-sell-cell');
           if (costCell) costCell.textContent = fmtRp(it.subtotal_cost);
@@ -1208,9 +1242,20 @@ require __DIR__ . '/../../../includes/header.php';
           }
           var minQty = isWajib ? 1 : 0;
           var qtyDis = (!canManage || (!it.is_included && !isWajib)) ? ' disabled' : '';
+          var varHtml = '';
+          if (Array.isArray(it.variants) && it.variants.length > 0) {
+            varHtml = '<select name="item_variant[' + it.package_item_id + ']" class="form-select form-select-sm js-q-variant mt-1" style="max-width:300px"' + qtyDis + '>';
+            it.variants.forEach(function (vr) {
+              var lbl = String(vr.label || '');
+              var sel = (String(it.selected_variant || '') === lbl) ? ' selected' : '';
+              var defTxt = vr.is_default ? ' (Default)' : '';
+              varHtml += '<option value="' + lbl.replace(/"/g, '&quot;') + '"' + sel + '>' + lbl.replace(/</g, '&lt;') + ' — ' + fmtRp(vr.sell_price) + defTxt + '</option>';
+            });
+            varHtml += '</select>';
+          }
           html += '<tr class="tb-qrow" data-iid="' + it.package_item_id + '" data-cat="' + String(it.category || '') + '">'
             + '<td>' + hid + '<input type="checkbox" class="form-check-input js-q-cb" name="inc_item[]" value="' + it.package_item_id + '"' + chk + dis + '></td>'
-            + '<td><strong>' + String(it.name) + '</strong>' + badge + stepBadge + '</td>'
+            + '<td><strong>' + String(it.name) + '</strong>' + badge + stepBadge + varHtml + '</td>'
             + '<td><input type="number" min="' + minQty + '" name="item_qty[' + it.package_item_id + ']" class="form-control form-control-sm js-q-qty text-center mx-auto" style="width:76px" value="' + it.qty + '"' + qtyDis + '></td>'
             + '<td class="text-end text-danger js-q-cost-cell">' + fmtRp(it.subtotal_cost) + '</td>'
             + '<td class="text-end fw-semibold js-q-sell-cell">' + fmtRp(it.subtotal_sell) + '</td>'
@@ -1226,6 +1271,7 @@ require __DIR__ . '/../../../includes/header.php';
     userTouchedItems = false;
     initItemSel = null;
     customQtyState = {};
+    customVariantState = {};
     applyScheduleFields = true;
     document.getElementById('tbMeetPt').value = '';
     refreshQuote();
@@ -1289,6 +1335,16 @@ require __DIR__ . '/../../../includes/header.php';
         refreshQuote();
       } else if (e.target.classList.contains('js-q-qty')) {
         handleQtyChange(e.target, true);
+      } else if (e.target.classList.contains('js-q-variant')) {
+        var trV = e.target.closest('tr.tb-qrow');
+        if (trV) {
+          var iidV = String(trV.getAttribute('data-iid') || '');
+          if (iidV) {
+            customVariantState[iidV] = String(e.target.value || '');
+          }
+        }
+        clearTimeout(qtyDebounceTimer);
+        refreshQuote();
       }
     });
   }

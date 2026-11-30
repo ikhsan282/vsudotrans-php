@@ -113,10 +113,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $iCosts = (array) ($_POST['item_cost'] ?? []);
             $iSells = (array) ($_POST['item_sell'] ?? []);
             $iDefs = (array) ($_POST['item_default'] ?? []);
+            $iVars = (array) ($_POST['item_variants'] ?? []);
 
             $insI = $db->prepare('INSERT INTO tour_package_items
-                (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, pax_step, partner_id, cost_price, sell_price, default_selected)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                (package_id, company_id, sort_order, name, name_en, category, calc_type, min_pax, max_pax, pax_step, partner_id, cost_price, sell_price, default_selected, variant_options)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $sortIdx = 0;
             foreach ($iNames as $k => $rawNm) {
                 $nm = trim((string) $rawNm);
@@ -134,7 +135,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $costV = parse_rupiah_input($iCosts[$k] ?? 0);
                 $sellV = parse_rupiah_input($iSells[$k] ?? 0);
                 $defV  = $cat === 'wajib' ? 1 : ($cat === 'exclude' ? 0 : (!empty($iDefs[$k]) ? 1 : 0));
-                $insI->bind_param('iiissssiiiiddi', $pkgId, $cid, $sortIdx, $nm, $nmEn, $cat, $calc, $minI, $maxI, $stepI, $prtI, $costV, $sellV, $defV);
+                $parsedVars = tour_parse_item_variants((string) ($iVars[$k] ?? ''));
+                $varJson = null;
+                if ($parsedVars) {
+                    $varJson = json_encode($parsedVars, JSON_UNESCAPED_UNICODE);
+                    foreach ($parsedVars as $pv) {
+                        if (!empty($pv['is_default'])) {
+                            if ((float) $pv['cost_price'] > 0) $costV = (float) $pv['cost_price'];
+                            if ((float) $pv['sell_price'] > 0) $sellV = (float) $pv['sell_price'];
+                            break;
+                        }
+                    }
+                }
+                $insI->bind_param('iiissssiiiiddis', $pkgId, $cid, $sortIdx, $nm, $nmEn, $cat, $calc, $minI, $maxI, $stepI, $prtI, $costV, $sellV, $defV, $varJson);
                 $insI->execute();
             }
             $insI->close();
@@ -312,7 +325,8 @@ require __DIR__ . '/../../../includes/header.php';
                             <tr class="pkg-item-row">
                                 <td>
                                     <input type="text" name="item_name[<?= $idx ?>]" class="form-control form-control-sm mb-1" value="<?= e((string) $it['name']) ?>" placeholder="Nama fasilitas">
-                                    <input type="text" name="item_name_en[<?= $idx ?>]" class="form-control form-control-sm text-muted" value="<?= e((string) ($it['name_en'] ?? '')) ?>" placeholder="English (opsional)">
+                                    <input type="text" name="item_name_en[<?= $idx ?>]" class="form-control form-control-sm text-muted mb-1" value="<?= e((string) ($it['name_en'] ?? '')) ?>" placeholder="English (opsional)">
+                                    <input type="text" name="item_variants[<?= $idx ?>]" class="form-control form-control-sm text-primary" value="<?= e(tour_format_item_variants_text($it['variant_options'] ?? null)) ?>" placeholder="Varian (opsional): Traditional:75000, Dishub:50000, Premium SpeedBoat:200000" title="Format: NamaVarian:Harga atau NamaVarian:Modal:Jual (pisahkan koma)">
                                 </td>
                                 <td>
                                     <select name="item_category[<?= $idx ?>]" class="form-select form-select-sm js-it-cat">
@@ -523,7 +537,7 @@ require __DIR__ . '/../../../includes/header.php';
     var k = itemSeq++;
     var tr = document.createElement('tr');
     tr.className = 'pkg-item-row';
-    tr.innerHTML = '<td><input type="text" name="item_name[' + k + ']" class="form-control form-control-sm mb-1" placeholder="Nama fasilitas"><input type="text" name="item_name_en[' + k + ']" class="form-control form-control-sm text-muted" placeholder="English (opsional)"></td>'
+    tr.innerHTML = '<td><input type="text" name="item_name[' + k + ']" class="form-control form-control-sm mb-1" placeholder="Nama fasilitas"><input type="text" name="item_name_en[' + k + ']" class="form-control form-control-sm text-muted mb-1" placeholder="English (opsional)"><input type="text" name="item_variants[' + k + ']" class="form-control form-control-sm text-primary" placeholder="Varian (opsional): Traditional:75000, Dishub:50000"></td>'
       + '<td><select name="item_category[' + k + ']" class="form-select form-select-sm js-it-cat"><option value="wajib">Wajib</option><option value="optional">Optional</option><option value="addon">Add-On</option><option value="exclude">Exclude</option></select></td>'
       + '<td><select name="item_calc[' + k + ']" class="form-select form-select-sm js-it-calc"><option value="per_pax">Per Pax</option><option value="per_group">Per Grup</option><option value="per_unit">Per Kapasitas</option></select></td>'
       + '<td><input type="number" min="1" name="item_min_pax[' + k + ']" class="form-control form-control-sm js-it-min text-center" placeholder="1"></td>'

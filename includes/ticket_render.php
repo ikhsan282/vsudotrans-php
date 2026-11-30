@@ -535,7 +535,8 @@ function tour_render_voucher_pdf_html(array $ctx): string
         if (empty($it['is_included'])) {
             continue;
         }
-        $incList[] = '<li>' . e((string) $it['name']) . ((int) $it['qty'] > 1 ? (' (' . (int) $it['qty'] . 'x)') : '') . '</li>';
+        $vTxt = !empty($it['variant_label']) ? (' — ' . (string) $it['variant_label']) : '';
+        $incList[] = '<li>' . e((string) $it['name'] . $vTxt) . ((int) $it['qty'] > 1 ? (' (' . (int) $it['qty'] . 'x)') : '') . '</li>';
     }
     $excList = [];
     foreach ($excluded as $ex) {
