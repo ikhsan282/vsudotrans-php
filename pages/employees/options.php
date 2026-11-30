@@ -5,6 +5,8 @@
  */
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../travel/_helpers.php';
+require_once __DIR__ . '/_helpers.php';
+employee_ensure_hr_schema();
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -92,7 +94,7 @@ $append = static function (array $batch) use (&$rows, &$seen, $limit): void {
 };
 
 $runQuery = static function (string $extraWhere, string $extraTypes, array $extraParams, string $orderCol, int $lim) use ($db, $baseWhereSql, $baseTypes, $baseParams, $append): void {
-    $sql = "SELECT id, code, name, phone_number, COALESCE(job_title, '') AS job_title, COALESCE(job_position, '') AS job_position
+    $sql = "SELECT id, code, name, phone_number, COALESCE(job_title, '') AS job_title, COALESCE(job_position, '') AS job_position, COALESCE(employment_type, 'Internal') AS employment_type
               FROM employees
              WHERE {$baseWhereSql}{$extraWhere}
              ORDER BY {$orderCol} ASC
@@ -158,9 +160,10 @@ foreach ($rows as $r) {
         'text'         => $code !== '' ? ($code . ' - ' . $rawName) : $rawName,
         'code'         => $code,
         'raw_name'     => $rawName,
-        'phone'        => trim((string) ($r['phone_number'] ?? '')),
-        'job_title'    => (string) ($r['job_title'] ?? ''),
-        'job_position' => (string) ($r['job_position'] ?? ''),
+        'phone'           => trim((string) ($r['phone_number'] ?? '')),
+        'job_title'       => (string) ($r['job_title'] ?? ''),
+        'job_position'    => (string) ($r['job_position'] ?? ''),
+        'employment_type' => (string) ($r['employment_type'] ?? 'Internal'),
     ];
 }
 

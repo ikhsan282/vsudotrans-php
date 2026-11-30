@@ -15,6 +15,10 @@ $status = trim((string) ($_GET['status'] ?? ''));
 if (!in_array($status, ['aktif', 'resign'], true)) {
     $status = '';
 }
+$employment_type = trim((string) ($_GET['employment_type'] ?? ''));
+if (!isset(EMPLOYEE_TYPES[$employment_type])) {
+    $employment_type = '';
+}
 $page = max(1, (int) ($_GET['page'] ?? 1));
 
 // ---------------------------------------------------------------------
@@ -37,10 +41,15 @@ if (in_array($export_format, ['xlsx', 'pdf'], true)) {
         $types .= 's';
         $params[] = $status;
     }
+    if ($employment_type !== '') {
+        $where[] = 'e.employment_type = ?';
+        $types .= 's';
+        $params[] = $employment_type;
+    }
     $where_sql = implode(' AND ', $where);
 
     employee_ensure_hr_schema();
-    $sql_export = 'SELECT e.code, e.name, co.code AS company_code, b.name AS branch_name, e.phone_number, e.email, e.job_title, e.job_position, e.organization_structure, e.join_date, e.status
+    $sql_export = 'SELECT e.code, e.name, co.code AS company_code, b.name AS branch_name, e.phone_number, e.email, e.job_title, e.job_position, e.organization_structure, e.join_date, e.employment_type, e.status
                    FROM employees e
                    LEFT JOIN branches b ON b.id = e.branch_id
                    LEFT JOIN companies co ON co.id = e.company_id
@@ -79,6 +88,7 @@ if (in_array($export_format, ['xlsx', 'pdf'], true)) {
                 $base[] = $r['organization_structure'] ?: '-';
             }
             $base[] = $r['join_date'] ?: '-';
+            $base[] = employee_type_label($r['employment_type'] ?? 'Internal');
             $base[] = ucfirst($r['status']);
             return $base;
         },
@@ -88,6 +98,9 @@ if (in_array($export_format, ['xlsx', 'pdf'], true)) {
     $sub_parts = [];
     if ($q !== '') {
         $sub_parts[] = 'Pencarian: "' . $q . '"';
+    }
+    if ($employment_type !== '') {
+        $sub_parts[] = 'Tipe: ' . employee_type_label($employment_type);
     }
     if ($status !== '') {
         $sub_parts[] = 'Status: ' . ucfirst($status);
@@ -109,9 +122,9 @@ if (in_array($export_format, ['xlsx', 'pdf'], true)) {
     }
     $headers[] = 'Cabang';
     if ($isPdf) {
-        array_push($headers, 'Kontak', 'Jabatan & Posisi', 'Masuk', 'Status');
+        array_push($headers, 'Kontak', 'Jabatan & Posisi', 'Masuk', 'Tipe', 'Status');
     } else {
-        array_push($headers, 'Telepon', 'Email', 'Jabatan', 'Posisi', 'Struktur Organisasi', 'Masuk', 'Status');
+        array_push($headers, 'Telepon', 'Email', 'Jabatan', 'Posisi', 'Struktur Organisasi', 'Masuk', 'Tipe', 'Status');
     }
     grid_export_send(
         'Daftar Karyawan',
@@ -124,12 +137,13 @@ if (in_array($export_format, ['xlsx', 'pdf'], true)) {
     );
 }
 
-[$rows, $p] = employee_list($page, $q, $status, is_super_admin() ? $filter_cid : null);
+[$rows, $p] = employee_list($page, $q, $status, is_super_admin() ? $filter_cid : null, $employment_type);
 $can_manage = can('employees.manage');
 $query_base = http_build_query(array_filter([
-    'company_id' => is_super_admin() ? (string) $filter_cid : '',
-    'q'          => $q,
-    'status'     => $status,
+    'company_id'      => is_super_admin() ? (string) $filter_cid : '',
+    'q'               => $q,
+    'employment_type' => $employment_type,
+    'status'          => $status,
 ], static fn($v): bool => $v !== ''));
 
 $header_actions = ui_export_actions();
@@ -169,13 +183,21 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
             </div>
             <div class="col-6 col-md-2">
+                <select name="employment_type" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Semua tipe</option>
+                    <?php foreach (EMPLOYEE_TYPES as $etVal => $etLabel): ?>
+                        <option value="<?= e($etVal) ?>" <?= $employment_type === $etVal ? 'selected' : '' ?>><?= e($etLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
                 <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Semua status</option>
                     <option value="aktif" <?= $status === 'aktif' ? 'selected' : '' ?>>Aktif</option>
                     <option value="resign" <?= $status === 'resign' ? 'selected' : '' ?>>Resign</option>
                 </select>
             </div>
-            <?= ui_filter_actions(APP_URL . '/pages/employees/index.php', ($q !== '' || $status !== '' || (is_super_admin() && $filter_cid > 0))) ?>
+            <?= ui_filter_actions(APP_URL . '/pages/employees/index.php', ($q !== '' || $employment_type !== '' || $status !== '' || (is_super_admin() && $filter_cid > 0))) ?>
         </form>
     </div>
 </div>
@@ -193,12 +215,18 @@ require __DIR__ . '/../../includes/header.php';
                 <th>Kontak</th>
                 <th>Jabatan &amp; Posisi</th>
                 <th>Masuk</th>
+                <th>Tipe</th>
                 <th>Status</th>
                 <th class="text-end">Aksi</th>
             </tr>
             </thead>
             <tbody>
-            <?php foreach ($rows as $idx => $r): ?>
+            <?php foreach ($rows as $idx => $r):
+                $empType = (string) ($r['employment_type'] ?? 'Internal');
+                if (!isset(EMPLOYEE_TYPES[$empType])) {
+                    $empType = 'Internal';
+                }
+            ?>
                 <tr>
                     <td class="text-center text-muted small"><?= number_format($p['offset'] + $idx + 1, 0, ',', '.') ?></td>
                     <?php if ($show_comp_col): ?><td><span class="badge bg-light text-dark border"><?= e((string) ($r['company_code'] ?? '-')) ?></span></td><?php endif; ?>
@@ -220,6 +248,13 @@ require __DIR__ . '/../../includes/header.php';
                     </td>
                     <td class="small text-nowrap"><?= !empty($r['join_date']) ? e(date('d-M-Y', strtotime((string) $r['join_date']))) : '-' ?></td>
                     <td>
+                        <?php if ($empType === 'Eksternal'): ?>
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Mitra / Vendor</span>
+                        <?php else: ?>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Internal</span>
+                        <?php endif; ?>
+                    </td>
+                    <td>
                         <span class="badge bg-<?= $r['status'] === 'aktif' ? 'success' : 'secondary' ?>">
                             <?= e(ucfirst($r['status'])) ?>
                         </span>
@@ -239,7 +274,7 @@ require __DIR__ . '/../../includes/header.php';
                 </tr>
             <?php endforeach; ?>
             <?php if (!$rows): ?>
-                <tr><td colspan="<?= $show_comp_col ? 10 : 9 ?>" class="text-center text-muted py-4">Tidak ada data karyawan.</td></tr>
+                <tr><td colspan="<?= $show_comp_col ? 11 : 10 ?>" class="text-center text-muted py-4">Tidak ada data karyawan.</td></tr>
             <?php endif; ?>
             </tbody>
         </table>

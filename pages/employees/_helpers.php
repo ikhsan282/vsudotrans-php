@@ -9,6 +9,16 @@
  *  - semua query memakai prepared statement (tidak ada interpolasi input).
  */
 
+const EMPLOYEE_TYPES = [
+    'Internal'  => 'Internal',
+    'Eksternal' => 'Mitra / Vendor',
+];
+
+function employee_type_label(?string $type): string
+{
+    return EMPLOYEE_TYPES[(string) $type] ?? 'Internal';
+}
+
 /** Company id aktif; user non-superadmin tanpa perusahaan -> 403. */
 function employee_scope_cid(): ?int
 {
@@ -35,6 +45,7 @@ function employee_parse_date(array $post, string $key)
 /** Cari satu karyawan, discope tenant (non-Super Admin hanya baris perusahaan aktif). */
 function employee_find(int $id): ?array
 {
+    employee_ensure_hr_schema();
     [$wsql, $wtypes, $wparams] = company_scope('company_id');
     $stmt = db()->prepare("SELECT * FROM employees WHERE id = ? AND {$wsql} LIMIT 1");
     $stmt->bind_param('i' . $wtypes, $id, ...$wparams);
@@ -68,7 +79,7 @@ function employee_ensure_hr_schema(): void
 {
     static $checked = false;
     $hasSess = (session_status() === PHP_SESSION_ACTIVE);
-    if ($checked || ($hasSess && !empty($_SESSION['_vst_schema_hr_v2']))) {
+    if ($checked || ($hasSess && !empty($_SESSION['_vst_schema_hr_v3']))) {
         return;
     }
     $checked = true;
@@ -76,6 +87,11 @@ function employee_ensure_hr_schema(): void
     $res = $db->query("SHOW COLUMNS FROM `employees` LIKE 'organization_structure'");
     if ($res && $res->num_rows === 0) {
         $db->query("ALTER TABLE `employees` ADD COLUMN `organization_structure` VARCHAR(100) DEFAULT NULL AFTER `job_position`");
+    }
+
+    $resType = $db->query("SHOW COLUMNS FROM `employees` LIKE 'employment_type'");
+    if ($resType && $resType->num_rows === 0) {
+        $db->query("ALTER TABLE `employees` ADD COLUMN `employment_type` ENUM('Internal','Eksternal') NOT NULL DEFAULT 'Internal' AFTER `status`");
     }
 
     if (($tEsc = $db->query("SHOW TABLES LIKE 'employee_salary_components'")) && $tEsc->num_rows > 0) {
@@ -96,7 +112,7 @@ function employee_ensure_hr_schema(): void
     }
 
     if ($hasSess) {
-        $_SESSION['_vst_schema_hr_v2'] = 1;
+        $_SESSION['_vst_schema_hr_v3'] = 1;
     }
 }
 
@@ -203,7 +219,7 @@ function employee_code_unique(string $code, ?int $company_id, int $exclude_id = 
  *
  * @return array{0: list<array<string,mixed>>, 1: array} [rows, pagination]
  */
-function employee_list(int $page, string $q, string $status, ?int $filter_cid = null): array
+function employee_list(int $page, string $q, string $status, ?int $filter_cid = null, string $employment_type = ''): array
 {
     employee_ensure_hr_schema();
     // Alias 'e.' wajib: query ini JOIN branches/companies yang juga punya company_id -> ambigu.
@@ -229,6 +245,11 @@ function employee_list(int $page, string $q, string $status, ?int $filter_cid = 
         $where[] = 'e.status = ?';
         $types .= 's';
         $params[] = $status;
+    }
+    if ($employment_type !== '' && isset(EMPLOYEE_TYPES[$employment_type])) {
+        $where[] = 'e.employment_type = ?';
+        $types .= 's';
+        $params[] = $employment_type;
     }
     $where_sql = implode(' AND ', $where);
 
@@ -302,6 +323,7 @@ function employee_map_input(array $post): array
         'sim_doc_path'     => $str('sim_doc_path'),
         'sim_due'          => $dates['sim_due'] === '' || $dates['sim_due'] === false ? null : $dates['sim_due'],
         'status'           => in_array($post['status'] ?? '', ['aktif', 'resign'], true) ? $post['status'] : 'aktif',
+        'employment_type'  => isset(EMPLOYEE_TYPES[(string) ($post['employment_type'] ?? '')]) ? (string) $post['employment_type'] : 'Internal',
     ];
     $types = ['branch_id' => 'i'];
     foreach (array_keys($data) as $f) {
@@ -376,7 +398,7 @@ function employee_save(int $id, array $mapped): int
         'branch_id', 'code', 'name', 'email', 'phone_number', 'join_date', 'resignation_date',
         'job_title', 'job_position', 'organization_structure', 'bank_name', 'account_number', 'account_name',
         'id_number', 'family_number', 'tax_number', 'birth_date', 'birth_place', 'gender',
-        'religion', 'marital_status', 'address', 'photo', 'ktp_doc_path', 'sim_doc_path', 'sim_due', 'status',
+        'religion', 'marital_status', 'address', 'photo', 'ktp_doc_path', 'sim_doc_path', 'sim_due', 'status', 'employment_type',
     ];
     $colTypes = $mapped['types'];
     $user = (string) ($_SESSION['username'] ?? '');

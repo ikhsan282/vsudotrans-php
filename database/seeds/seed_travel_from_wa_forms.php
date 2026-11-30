@@ -446,7 +446,7 @@ if (!$fleetAll) {
 }
 
 $drivers = [];
-foreach ($db->query("SELECT id, name FROM employees WHERE company_id = {$cid} AND LOWER(COALESCE(job_position,'')) LIKE '%driver%' ORDER BY id ASC") as $e) {
+foreach ($db->query("SELECT id, name FROM employees WHERE company_id = {$cid} AND LOWER(COALESCE(job_position,'')) IN ('driver', 'sopir') ORDER BY id ASC") as $e) {
     $drivers[] = ['id' => (int) $e['id'], 'name' => (string) $e['name']];
 }
 if (!$drivers) {

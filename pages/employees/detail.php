@@ -102,6 +102,7 @@ $org_opts   = $hr_opts['organization_structures'];
 $cur_title = $v('job_title');
 $cur_pos   = $v('job_position');
 $cur_org   = $v('organization_structure');
+$cur_emp_type = isset(EMPLOYEE_TYPES[$v('employment_type')]) ? $v('employment_type') : 'Internal';
 $title_unlisted = $cur_title !== '' && !in_array($cur_title, array_column($title_opts, 'name'), true);
 $pos_unlisted   = $cur_pos !== '' && !in_array($cur_pos, array_column($pos_opts, 'name'), true);
 $org_unlisted   = $cur_org !== '' && !in_array($cur_org, array_column($org_opts, 'name'), true);
@@ -129,6 +130,7 @@ if ($canManage) {
         $id > 0 ? array_values(array_filter([
             !empty($v('code')) ? ['text' => $v('code'), 'class' => 'bg-primary-subtle text-primary border border-primary-subtle font-monospace'] : null,
             ['text' => 'ID #' . $id, 'class' => 'bg-light text-secondary border'],
+            ['text' => employee_type_label($cur_emp_type), 'class' => $cur_emp_type === 'Eksternal' ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle'],
             !empty($v('status')) ? ['text' => ucfirst($v('status')), 'class' => 'bg-' . ($v('status') === 'aktif' ? 'success' : 'secondary') . '-subtle text-' . ($v('status') === 'aktif' ? 'success' : 'secondary') . ' border'] : null,
         ])) : [['text' => 'Baru', 'class' => 'bg-info-subtle text-info-emphasis border']],
         $empActions
@@ -189,6 +191,16 @@ if ($canManage) {
                                                     <option value="<?= (int) $b['id'] ?>" <?= (string) $b['id'] === $v('branch_id') ? 'selected' : '' ?>>
                                                         <?= e($b['code'] . ' — ' . $b['name']) ?>
                                                     </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="rnt-row">
+                                        <label class="rnt-label">Tipe Kepegawaian</label>
+                                        <div class="rnt-field">
+                                            <select name="employment_type" class="form-select form-select-sm<?= $roCls ?>"<?= $disAttr ?>>
+                                                <?php foreach (EMPLOYEE_TYPES as $etVal => $etLabel): ?>
+                                                    <option value="<?= e($etVal) ?>" <?= $cur_emp_type === $etVal ? 'selected' : '' ?>><?= e($etLabel) ?></option>
                                                 <?php endforeach; ?>
                                             </select>
                                         </div>
