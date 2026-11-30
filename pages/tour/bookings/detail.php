@@ -298,7 +298,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $res = tour_booking_update($id, $cid, $bookingData, $itemSelData, $parts, $user);
 
-            if ($reqStatus !== '' && $reqStatus !== $statusBefore && array_key_exists($reqStatus, booking_status_options())) {
+            $statusChanged = $reqStatus !== '' && $reqStatus !== $statusBefore && array_key_exists($reqStatus, booking_status_options());
+            if ($statusChanged && $reqStatus !== 'cancelled') {
                 booking_change_status('tour', $id, $cid, $reqStatus, 'Perubahan status pemesanan wisata', $user);
                 if (!empty($existing['schedule_id'])) {
                     tour_schedule_refresh_full_status((int) $existing['schedule_id']);
@@ -331,9 +332,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($crewSyncPresent) {
                 booking_crew_sync('tour', $id, $cid, 0.0, $parsedCrew, null, $user);
             }
-            if ($paySyncPresent && $targetInvId > 0) {
+            if ($paySyncPresent && $targetInvId > 0 && $reqStatus !== 'cancelled') {
                 booking_upload_payment_proofs($parsedPayments, $cid, $targetInvId);
                 booking_payments_sync('tour', $id, $targetInvId, $cid, $parsedPayments, $user);
+            }
+            if ($statusChanged && $reqStatus === 'cancelled') {
+                booking_change_status('tour', $id, $cid, 'cancelled', 'Perubahan status pemesanan wisata', $user);
+                if (!empty($existing['schedule_id'])) {
+                    tour_schedule_refresh_full_status((int) $existing['schedule_id']);
+                }
+                if (!empty($bookingData['schedule_id']) && (int) $bookingData['schedule_id'] !== (int) ($existing['schedule_id'] ?? 0)) {
+                    tour_schedule_refresh_full_status((int) $bookingData['schedule_id']);
+                }
             }
             audit('booking.tour.update', "Pemesanan wisata #{$id} ({$res['document_number']}) diperbarui");
             flash('success', "Perubahan pemesanan wisata {$res['document_number']} berhasil disimpan.");

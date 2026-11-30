@@ -850,6 +850,28 @@ function finance_sync_invoice_payments_to_cash(
         return;
     }
 
+    $stInvMeta = $db->prepare('SELECT status, booking_type, booking_id FROM invoices WHERE id = ? AND company_id = ? LIMIT 1');
+    $stInvMeta->bind_param('ii', $invoice_id, $company_id);
+    $stInvMeta->execute();
+    $invMeta = $stInvMeta->get_result()->fetch_assoc();
+    $stInvMeta->close();
+
+    $isCancelled = $invMeta && (($invMeta['status'] ?? '') === 'cancelled');
+    if (!$isCancelled && $invMeta && !empty($invMeta['booking_type']) && (int) ($invMeta['booking_id'] ?? 0) > 0) {
+        $mType = (string) $invMeta['booking_type'];
+        $mBid  = (int) $invMeta['booking_id'];
+        $stHist = $db->prepare('SELECT to_status FROM booking_status_history WHERE booking_type = ? AND booking_id = ? ORDER BY id DESC LIMIT 1');
+        $stHist->bind_param('si', $mType, $mBid);
+        $stHist->execute();
+        $latestStatus = $stHist->get_result()->fetch_column();
+        $stHist->close();
+        $isCancelled = ((string) ($latestStatus ?: '')) === 'cancelled';
+    }
+    if ($isCancelled) {
+        finance_unsync_cost_line_ids($company_id, array_map(static fn (array $r): int => (int) $r['id'], $lines));
+        return;
+    }
+
     $ids   = array_map(static fn (array $r): int => (int) $r['id'], $lines);
     $ph    = implode(',', array_fill(0, count($ids), '?'));
     $types = 's' . str_repeat('i', count($ids));

@@ -140,7 +140,8 @@ require __DIR__ . '/../../../includes/header.php';
                         <td class="text-nowrap">
                             <?= e((string) $r['category']) ?>
                             <?php if ($srcType === 'booking_payment' && !empty($r['ref_booking_id'])):
-                                $refBookHref = '../../' . ($r['ref_booking_type'] === 'rental' ? 'rental' : 'travel') . '/bookings/detail.php?id=' . (int) $r['ref_booking_id'] . '&tab=payment#tab-payment';
+                                $refBookDir  = match ($r['ref_booking_type'] ?? '') { 'rental' => 'rental', 'tour' => 'tour', default => 'travel' };
+                                $refBookHref = '../../' . $refBookDir . '/bookings/detail.php?id=' . (int) $r['ref_booking_id'] . '&tab=payment#tab-payment';
                             ?>
                                 <a class="badge bg-primary-subtle text-primary border text-decoration-none ms-1" href="<?= e($refBookHref) ?>" title="Sumber otomatis dari pembayaran pemesanan (Invoice #<?= (int) ($r['ref_invoice_id'] ?? 0) ?>)"><i class="bi bi-link-45deg"></i>Auto Booking</a>
                             <?php elseif ($srcType === 'booking_payment'): ?>

@@ -305,7 +305,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $newInvSt  = ($finalPaid > 0.001 && $finalPaid + 0.001 >= $newTot)
                             ? 'paid'
                             : ($finalPaid > 0.001 ? 'partial' : 'issued');
-                        $upInvSt = $db->prepare('UPDATE invoices SET status = ? WHERE id = ?');
+                        $upInvSt = $db->prepare("UPDATE invoices SET status = ? WHERE id = ? AND status <> 'cancelled'");
                         $upInvSt->bind_param('si', $newInvSt, $invIdUp);
                         $upInvSt->execute();
                         $upInvSt->close();
@@ -314,7 +314,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if ($newTot + 0.01 < $paid) {
                             throw new InvalidArgumentException('Total harga tidak dapat lebih rendah dari total pembayaran yang sudah dibayar (' . rupiah($paid) . ').');
                         }
-                        $newInvSt = ($paid + 0.01 >= $newTot && $paid > 0) ? 'paid' : ($paid > 0.01 ? 'partial' : 'issued');
+                        $newInvSt = (($invUp['status'] ?? '') === 'cancelled' && ($reqStatus === '' || $reqStatus === 'cancelled'))
+                            ? 'cancelled'
+                            : (($paid + 0.01 >= $newTot && $paid > 0) ? 'paid' : ($paid > 0.01 ? 'partial' : 'issued'));
                         if ($hasInvNoteIn) {
                             $upInv = $db->prepare('UPDATE invoices SET branch_id = ?, subtotal = ?, tax_amount = ?, total = ?, status = ?, note = ?, modified_user = ?, modified_date = NOW() WHERE id = ?');
                             $upInv->bind_param('idddsssi', $branch_id, $total_price, $taxAmt, $newTot, $newInvSt, $invNoteDb, $user, $invIdUp);

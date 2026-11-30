@@ -441,6 +441,22 @@ function booking_change_status(string $type, int $booking_id, int $company_id, s
                 "Booking tidak dapat dibatalkan karena komisi sopir/kru sudah dicairkan di Pengeluaran (#{$paidTxId}). Hapus dulu transaksi Pengeluaran komisi tersebut."
             );
         }
+        $stLockPay = db()->prepare(
+            "SELECT DISTINCT ct.date
+               FROM cash_transactions ct
+               JOIN booking_cost_lines bcl
+                 ON ct.source_type = 'booking_payment' AND ct.source_id = bcl.id
+              WHERE bcl.booking_type = ? AND bcl.booking_id = ? AND bcl.company_id = ? AND ct.company_id = ?"
+        );
+        $stLockPay->bind_param('siii', $type, $booking_id, $company_id, $company_id);
+        $stLockPay->execute();
+        $payDates = $stLockPay->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stLockPay->close();
+        foreach ($payDates as $pd) {
+            if (!empty($pd['date'])) {
+                finance_assert_unlocked($company_id, (string) $pd['date'], 'Pembatalan pembayaran pemesanan');
+            }
+        }
     }
 
     $db = db();
@@ -450,7 +466,7 @@ function booking_change_status(string $type, int $booking_id, int $company_id, s
 
         if ($to === 'cancelled') {
             $st = $db->prepare("UPDATE invoices SET status = 'cancelled', modified_user = ?, modified_date = NOW()
-                WHERE booking_type = ? AND booking_id = ? AND company_id = ? AND status <> 'paid'");
+                WHERE booking_type = ? AND booking_id = ? AND company_id = ?");
             $st->bind_param('ssii', $user, $type, $booking_id, $company_id);
             $st->execute();
             $st->close();
@@ -461,9 +477,7 @@ function booking_change_status(string $type, int $booking_id, int $company_id, s
             $stT->execute();
             $stT->close();
 
-            if ($type === 'rental') {
-                finance_unsync_booking_bbm($booking_id, $company_id);
-            }
+            finance_unsync_booking($type, $booking_id, $company_id);
         } elseif ($to === 'done') {
             $stT = $db->prepare('UPDATE trip_assignments SET ended_at = NOW(), modified_user = ?, modified_date = NOW()
                 WHERE booking_type = ? AND booking_id = ? AND company_id = ? AND ended_at IS NULL');
@@ -473,22 +487,31 @@ function booking_change_status(string $type, int $booking_id, int $company_id, s
         }
 
         if ($from === 'cancelled' && $to !== 'cancelled') {
-            $stInv = $db->prepare('SELECT id, total, status FROM invoices WHERE booking_type = ? AND booking_id = ? AND company_id = ? LIMIT 1');
+            $stInv = $db->prepare('SELECT id, invoice_no, document_number, total, status FROM invoices WHERE booking_type = ? AND booking_id = ? AND company_id = ? LIMIT 1');
             $stInv->bind_param('sii', $type, $booking_id, $company_id);
             $stInv->execute();
             $inv = $stInv->get_result()->fetch_assoc();
             $stInv->close();
 
-            if ($inv && ($inv['status'] ?? '') === 'cancelled') {
-                require_once __DIR__ . '/invoice_service.php';
+            if ($inv) {
                 $invId = (int) $inv['id'];
-                $paid  = invoice_paid_total($invId);
-                $tot   = (float) ($inv['total'] ?? 0);
-                $newSt = ($paid > 0.001 && $paid + 0.001 >= $tot) ? 'paid' : ($paid > 0.001 ? 'partial' : 'issued');
-                $uInv  = $db->prepare('UPDATE invoices SET status = ?, modified_user = ?, modified_date = NOW() WHERE id = ?');
-                $uInv->bind_param('ssi', $newSt, $user, $invId);
-                $uInv->execute();
-                $uInv->close();
+                if (($inv['status'] ?? '') === 'cancelled') {
+                    require_once __DIR__ . '/invoice_service.php';
+                    $paid  = invoice_paid_total($invId);
+                    $tot   = (float) ($inv['total'] ?? 0);
+                    $newSt = ($paid > 0.001 && $paid + 0.001 >= $tot) ? 'paid' : ($paid > 0.001 ? 'partial' : 'issued');
+                    $uInv  = $db->prepare('UPDATE invoices SET status = ?, modified_user = ?, modified_date = NOW() WHERE id = ?');
+                    $uInv->bind_param('ssi', $newSt, $user, $invId);
+                    $uInv->execute();
+                    $uInv->close();
+                }
+                finance_sync_invoice_payments_to_cash(
+                    $company_id,
+                    $invId,
+                    (string) ($inv['invoice_no'] ?? ''),
+                    $type,
+                    (string) ($inv['document_number'] ?? '')
+                );
             }
             if ($type === 'rental') {
                 finance_sync_booking_bbm_to_cash($booking_id, $company_id, $user);
