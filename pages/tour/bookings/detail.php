@@ -808,9 +808,6 @@ require __DIR__ . '/../../../includes/header.php';
                                         <div class="bg-body-tertiary rounded p-2 mb-3">
                                             <div class="d-flex justify-content-between"><span class="text-muted">Estimasi Modal (HPP)</span><strong class="text-danger" id="sumHpp">Rp 0</strong></div>
                                             <div class="d-flex justify-content-between"><span class="text-muted">Estimasi Profit Bersih</span><strong class="text-success" id="sumProfit">Rp 0</strong></div>
-                                            <?php if ($isEdit): ?>
-                                                <div class="d-flex justify-content-between border-top mt-1 pt-1"><span class="text-muted">Honor Tour Guide</span><strong class="text-danger"><?= e(rupiah((float) ($existing['total_operational_cost'] ?? 0))) ?></strong></div>
-                                            <?php endif; ?>
                                         </div>
 
                                         <?php if ($isEdit): ?>
