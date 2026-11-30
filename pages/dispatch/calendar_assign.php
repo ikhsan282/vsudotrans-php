@@ -35,7 +35,7 @@ if ($bookingId <= 0) {
 }
 
 $requiredPerm = $kind === 'rental' ? 'rental.manage' : 'travel.manage';
-if (!can($requiredPerm)) {
+if (!can($requiredPerm) && !can('dispatch.manage')) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'Anda tidak memiliki izin mengatur armada/sopir pemesanan ini.']);
     exit;

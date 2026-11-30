@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     $in = fn (string $k, int $max): string => mb_substr(trim((string) ($_POST[$k] ?? '')), 0, $max);
     $row = array_merge($row, [
-        'username'     => strtolower($in('username', 50)),
+        'username'     => strtolower($in('username', 100)),
         'email'        => $in('email', 100),
         'full_name'    => $in('full_name', 100),
         'phone_number' => normalize_phone_62($in('phone_number', 30)) ?? '',
@@ -67,8 +67,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $confirm  = (string) ($_POST['password_confirm'] ?? '');
     $company_id = (int) $row['company_id'];
 
-    if (!preg_match('/^[a-z0-9._-]{3,50}$/', $row['username'])) {
-        $errors[] = 'Username 3–50 karakter: huruf kecil, angka, titik, strip, atau garis bawah.';
+    if (!preg_match('/^[a-z0-9._@-]{3,100}$/', $row['username'])) {
+        $errors[] = 'Username 3–100 karakter: huruf kecil, angka, titik, @, strip, atau garis bawah.';
     }
     if ($row['full_name'] === '') {
         $errors[] = 'Nama lengkap wajib diisi.';

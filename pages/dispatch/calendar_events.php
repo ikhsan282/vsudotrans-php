@@ -377,9 +377,10 @@ $extraPaxMap = [
 ];
 
 $multiCompany = $companyId === null;
-$travelCanManage = can('travel.manage');
-$rentalCanManage = can('rental.manage');
-$tourCanManage   = can('tour.manage');
+$travelCanManage   = can('travel.manage');
+$rentalCanManage   = can('rental.manage');
+$tourCanManage     = can('tour.manage');
+$dispatchCanManage = can('dispatch.manage');
 $payLabels = ['unpaid' => 'Belum Bayar', 'partial' => 'Sebagian / DP', 'paid' => 'Lunas', 'cancelled' => 'Dibatalkan'];
 $serviceGroupLabels = ['regular' => 'Reguler', 'package' => 'Paket', 'carter' => 'Carter', 'rental' => 'Rental', 'tour' => 'Wisata'];
 $events = [];
@@ -560,7 +561,7 @@ foreach ($rows as $row) {
             'has_driver'          => $hasDriver,
             'needs_dispatch'      => $needsDispatch,
             'is_unpaid'           => $isUnpaid,
-            'can_manage'          => $rowCanManage,
+            'can_manage'          => $rowCanManage || $dispatchCanManage,
             'orig_city'           => $origCity,
             'dest_city'           => $destCity,
             'orig_city_short'     => $origCityShort,

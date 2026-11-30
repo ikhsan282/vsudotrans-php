@@ -47,7 +47,7 @@ $requiredPerm = match ($kind) {
     'tour'   => 'tour.manage',
     default  => 'travel.manage',
 };
-if (!can($requiredPerm)) {
+if (!can($requiredPerm) && !can('dispatch.manage')) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'Anda tidak memiliki izin mengubah status pemesanan ini.']);
     exit;

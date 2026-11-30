@@ -154,7 +154,7 @@ SELECT 2, `id` FROM `permissions` WHERE `name` NOT IN ('groups.manage', 'roles.m
 -- ---------------------------------------------------------------------
 CREATE TABLE `users` (
   `id` INT(11) NOT NULL AUTO_INCREMENT,
-  `username` VARCHAR(50) NOT NULL,
+  `username` VARCHAR(100) NOT NULL,
   `email` VARCHAR(100) NOT NULL,
   `password` VARCHAR(255) NOT NULL,
   `full_name` VARCHAR(100) NOT NULL,
