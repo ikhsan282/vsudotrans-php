@@ -9,23 +9,23 @@
     },
     {
       no: '02',
-      title: 'Sewa & Charter kendaraan multi-hari aman.',
-      desc: 'Pengecekan ketersediaan armada anti double-booking dengan tarif rute terstandar.'
+      title: 'Rental & Charter kendaraan multi-hari aman.',
+      desc: 'Pengecekan jadwal armada dan sopir anti bentrok lengkap dengan tarif rute & unit terstandar.'
     },
     {
       no: '03',
-      title: 'Kalender Dispatch & Surat Jalan.',
-      desc: 'Penjadwalan sopir, drag-and-drop jadwal, serta cetak surat jalan dalam satu layar.'
+      title: 'Paket Wisata Open Trip & Private Trip.',
+      desc: 'Kelola destinasi, tier harga, kuota jadwal Open Trip, hingga manifest peserta wisata.'
     },
     {
       no: '04',
-      title: 'Pembayaran QRIS, Kas, & kontrol piutang.',
-      desc: 'Rekonsiliasi pembayaran booking otomatis masuk buku kas dan pelacakan tagihan belum lunas.'
+      title: 'Kalender Dispatch & Inbox WhatsApp Omnichannel.',
+      desc: 'Pantau jadwal Travel, Rental, dan Tour Guide sambil membalas chat pelanggan terpusat.'
     },
     {
       no: '05',
-      title: 'Analitik Laba Kategori & CRM Pelanggan.',
-      desc: 'Pantau margin per kategori layanan, profil pelanggan, serta pesan ulang 1-klik.'
+      title: 'Pembayaran QRIS, Kas, & Laba Kategori.',
+      desc: 'Rekonsiliasi pembayaran ke buku kas dan pantau margin per Travel, Rental, maupun Wisata.'
     }
   ];
 
@@ -97,13 +97,14 @@
     });
   }
 
-  // 4. Interactive 5-Chapter Stepper + Floating Tile Spotlight
+  // 4. Interactive 5-Chapter Stepper + Arch Scene Switcher + Floating Tile Spotlight
   var storyEl = document.getElementById('lgxStory');
   var capBox = document.getElementById('lgxCaption');
   var capNo = document.getElementById('lgxCapNo');
   var capTitle = document.getElementById('lgxCapTitle');
   var capDesc = document.getElementById('lgxCapDesc');
   var chapBtns = Array.prototype.slice.call(document.querySelectorAll('.lgx-chap'));
+  var sceneLayers = Array.prototype.slice.call(document.querySelectorAll('.lgx-arch-layer[data-scene]'));
   var tiles = Array.prototype.slice.call(document.querySelectorAll('.lgx-tile[data-k]'));
   var activeIdx = 0;
   var timerId = null;
@@ -112,6 +113,15 @@
     if (!CHAPTERS.length) return;
     activeIdx = ((idx % CHAPTERS.length) + CHAPTERS.length) % CHAPTERS.length;
     var item = CHAPTERS[activeIdx];
+
+    if (storyEl) {
+      storyEl.setAttribute('data-scene', String(activeIdx));
+    }
+
+    sceneLayers.forEach(function (layer) {
+      var sid = parseInt(layer.getAttribute('data-scene') || '-1', 10);
+      layer.classList.toggle('is-active', sid === activeIdx);
+    });
 
     if (capBox) {
       capBox.classList.add('is-swapping');
@@ -125,7 +135,11 @@
 
     chapBtns.forEach(function (btn, i) {
       var on = i === activeIdx;
-      btn.classList.toggle('is-on', on);
+      btn.classList.remove('is-on');
+      if (on) {
+        void btn.offsetWidth;
+        btn.classList.add('is-on');
+      }
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
 
@@ -147,6 +161,16 @@
   chapBtns.forEach(function (btn) {
     btn.addEventListener('click', function () {
       var step = parseInt(btn.getAttribute('data-step') || '0', 10);
+      setChapter(isNaN(step) ? 0 : step);
+      startCycle();
+    });
+  });
+
+  tiles.forEach(function (tile) {
+    tile.addEventListener('click', function () {
+      var stepAttr = tile.getAttribute('data-step');
+      if (stepAttr === null) return;
+      var step = parseInt(stepAttr, 10);
       setChapter(isNaN(step) ? 0 : step);
       startCycle();
     });

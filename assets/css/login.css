@@ -81,6 +81,32 @@ body.lgx-body {
   min-width: 0;
 }
 
+.lgx-story::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.65s ease;
+  z-index: 0;
+}
+.lgx-story[data-scene="2"]::before {
+  opacity: 1;
+  background: radial-gradient(65% 58% at 50% 48%, rgba(16, 185, 129, 0.24) 0%, rgba(14, 116, 144, 0.14) 52%, transparent 78%);
+}
+.lgx-story[data-scene="1"]::before {
+  opacity: 1;
+  background: radial-gradient(62% 54% at 48% 52%, rgba(99, 102, 241, 0.22) 0%, rgba(245, 158, 11, 0.1) 56%, transparent 78%);
+}
+.lgx-story[data-scene="3"]::before {
+  opacity: 1;
+  background: radial-gradient(62% 54% at 50% 50%, rgba(34, 197, 94, 0.2) 0%, rgba(56, 189, 248, 0.12) 55%, transparent 78%);
+}
+.lgx-story[data-scene="4"]::before {
+  opacity: 1;
+  background: radial-gradient(62% 54% at 52% 48%, rgba(251, 191, 36, 0.2) 0%, rgba(59, 130, 246, 0.14) 55%, transparent 78%);
+}
+
 .lgx-contours {
   position: absolute;
   inset: 0;
@@ -263,6 +289,43 @@ body.lgx-body {
   background: #0b2550;
 }
 
+.lgx-arch-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 0.5s ease, transform 0.55s ease;
+  pointer-events: none;
+}
+
+.lgx-arch-layer.is-active {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.lgx-arch-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.22rem 0.66rem;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+  background: rgba(7, 17, 38, 0.74);
+  border: 1px solid rgba(191, 219, 254, 0.34);
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.35);
+}
+
 .lgx-arch-svg {
   width: 100%;
   height: 100%;
@@ -271,6 +334,46 @@ body.lgx-body {
 
 .lgx-shuttle {
   animation: lgx-shuttle-glide 5.8s ease-in-out infinite;
+}
+
+.lgx-road-dash {
+  animation: lgx-road-dash 1.25s linear infinite;
+}
+
+.lgx-boat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lgx-boat-bob 4.4s ease-in-out infinite;
+}
+
+.lgx-wave-1 {
+  animation: lgx-wave-drift 4.6s ease-in-out infinite;
+}
+
+.lgx-wave-2 {
+  animation: lgx-wave-drift 5.8s ease-in-out infinite reverse;
+}
+
+.lgx-sun-rays {
+  transform-box: fill-box;
+  transform-origin: 200px 166px;
+  animation: lgx-sun-spin 22s linear infinite;
+}
+
+.lgx-radar-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lgx-radar-pulse 2.8s ease-out infinite;
+}
+
+.lgx-qris-scan {
+  animation: lgx-qris-scan 2.4s ease-in-out infinite;
+}
+
+.lgx-fin-bar {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: lgx-bar-pulse 3.2s ease-in-out infinite;
 }
 
 .lgx-wheel-spin {
@@ -359,7 +462,7 @@ body.lgx-body {
   box-shadow: 0 0 8px #22c55e;
 }
 
-/* Floating Dashboard Preview Tiles (6 tiles) */
+/* Floating Dashboard Preview Tiles (6 clickable tiles) */
 .lgx-tile {
   position: absolute;
   width: 170px;
@@ -372,9 +475,20 @@ body.lgx-body {
   border: 1px solid rgba(148, 163, 184, 0.28);
   backdrop-filter: blur(10px);
   box-shadow: 0 14px 28px rgba(2, 6, 23, 0.36);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
   transform: translate3d(calc(var(--px) * 14px), calc(var(--py) * 10px), 0);
   transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
   z-index: 4;
+}
+
+.lgx-tile:hover {
+  border-color: rgba(147, 197, 253, 0.68);
+  background: rgba(15, 23, 42, 0.9);
+  transform: translate3d(calc(var(--px) * 14px), calc(var(--py) * 10px - 2px), 0);
 }
 
 .lgx-tile.is-hl {
@@ -384,11 +498,17 @@ body.lgx-body {
   transform: translate3d(calc(var(--px) * 14px), calc(var(--py) * 10px), 0) scale(1.05);
 }
 
+.lgx-tile--wst.is-hl {
+  background: rgba(13, 148, 136, 0.42);
+  border-color: rgba(52, 211, 153, 0.88);
+  box-shadow: 0 16px 36px rgba(13, 148, 136, 0.45), 0 0 0 1px rgba(52, 211, 153, 0.45);
+}
+
 .lgx-tile--trv { left: 1%; top: 8%; }
 .lgx-tile--rnt { left: 0%; top: 41%; }
-.lgx-tile--dsp { left: 2%; bottom: 7%; }
-.lgx-tile--fin { right: 1%; top: 8%; }
-.lgx-tile--crm { right: 0%; top: 41%; }
+.lgx-tile--wst { left: 2%; bottom: 7%; }
+.lgx-tile--dsp { right: 1%; top: 8%; }
+.lgx-tile--fin { right: 0%; top: 41%; }
 .lgx-tile--rpt { right: 2%; bottom: 7%; }
 
 .lgx-ti {
@@ -1046,11 +1166,53 @@ html[data-bs-theme="dark"] .lgx-field:focus-within .lgx-ic {
   to { transform: scaleX(1); }
 }
 
+@keyframes lgx-road-dash {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 84; }
+}
+
+@keyframes lgx-boat-bob {
+  0%, 100% { transform: translate(-4px, 0) rotate(-1.2deg); }
+  50% { transform: translate(5px, -3.5px) rotate(1.2deg); }
+}
+
+@keyframes lgx-wave-drift {
+  0%, 100% { transform: translateX(-8px); }
+  50% { transform: translateX(8px); }
+}
+
+@keyframes lgx-sun-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes lgx-radar-pulse {
+  0% { transform: scale(0.75); opacity: 0.85; }
+  100% { transform: scale(2.8); opacity: 0; }
+}
+
+@keyframes lgx-qris-scan {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(58px); }
+}
+
+@keyframes lgx-bar-pulse {
+  0%, 100% { transform: scaleY(0.92); }
+  50% { transform: scaleY(1.05); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lgx-orbit,
   .lgx-spark,
   .lgx-links .fl,
   .lgx-shuttle,
+  .lgx-road-dash,
+  .lgx-boat,
+  .lgx-wave-1,
+  .lgx-wave-2,
+  .lgx-sun-rays,
+  .lgx-radar-ring,
+  .lgx-qris-scan,
+  .lgx-fin-bar,
   .lgx-wheel-spin,
   .lgx-hub-ping,
   .lgx-sky,
@@ -1061,6 +1223,7 @@ html[data-bs-theme="dark"] .lgx-field:focus-within .lgx-ic {
   .lgx-contours,
   .lgx-tilt,
   .lgx-scene,
+  .lgx-arch-layer,
   .lgx-tile,
   .lgx-transit .lgo-half {
     transition: none !important;
