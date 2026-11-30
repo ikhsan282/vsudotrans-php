@@ -27,28 +27,50 @@ function _ai_active_chat_model(): string
 }
 
 /**
- * Daftar konfigurasi provider AI berurutan: [0] utama (9router), [1] cadangan (DeepSeek).
+ * Daftar konfigurasi provider AI berurutan:
+ *   [0] utama (Antigravity DirectSDK bridge),
+ *   [1] kedua (9router),
+ *   [2] cadangan (DeepSeek API).
  * @param 'chat'|'json' $purpose
  * @return array<int,array{name:string,base:string,key:string,model:string}>
  */
 function _ai_provider_configs(string $purpose = 'chat'): array
 {
-    $providers = [];
+    $candidates = [];
 
+    // 1. Provider utama: Antigravity DirectSDK (via local OpenAI-compatible bridge)
+    $aKey   = defined('AI_PRIMARY_API_KEY') ? trim((string) AI_PRIMARY_API_KEY) : '';
+    $aBase  = defined('AI_PRIMARY_BASE_URL') ? _ai_normalize_base_url((string) AI_PRIMARY_BASE_URL) : '';
+    $aModel = $purpose === 'chat'
+        ? (defined('AI_PRIMARY_CHAT_MODEL') && trim((string) AI_PRIMARY_CHAT_MODEL) !== ''
+            ? trim((string) AI_PRIMARY_CHAT_MODEL)
+            : (defined('AI_PRIMARY_MODEL') ? trim((string) AI_PRIMARY_MODEL) : ''))
+        : (defined('AI_PRIMARY_MODEL') ? trim((string) AI_PRIMARY_MODEL) : '');
+    if ($aKey !== '' && $aBase !== '' && $aModel !== '') {
+        $candidates[] = [
+            'name'  => 'primary_antigravity',
+            'base'  => $aBase,
+            'key'   => $aKey,
+            'model' => $aModel,
+        ];
+    }
+
+    // 2. Provider kedua: 9Router
     $pKey   = defined('AI_API_KEY') ? trim((string) AI_API_KEY) : '';
     $pBase  = defined('AI_BASE_URL') ? _ai_normalize_base_url((string) AI_BASE_URL) : '';
     $pModel = $purpose === 'chat'
         ? _ai_active_chat_model()
         : (defined('AI_MODEL') ? trim((string) AI_MODEL) : '');
     if ($pKey !== '' && $pBase !== '' && $pModel !== '') {
-        $providers[] = [
-            'name'  => 'primary',
+        $candidates[] = [
+            'name'  => 'secondary_9router',
             'base'  => $pBase,
             'key'   => $pKey,
             'model' => $pModel,
         ];
     }
 
+    // 3. Provider cadangan: DeepSeek API
     $fKey   = defined('AI_FALLBACK_API_KEY') ? trim((string) AI_FALLBACK_API_KEY) : '';
     $fBase  = defined('AI_FALLBACK_BASE_URL') ? _ai_normalize_base_url((string) AI_FALLBACK_BASE_URL) : '';
     $fModel = $purpose === 'chat'
@@ -57,21 +79,62 @@ function _ai_provider_configs(string $purpose = 'chat'): array
             : (defined('AI_FALLBACK_MODEL') ? trim((string) AI_FALLBACK_MODEL) : ''))
         : (defined('AI_FALLBACK_MODEL') ? trim((string) AI_FALLBACK_MODEL) : '');
     if ($fKey !== '' && $fBase !== '' && $fModel !== '') {
-        $isSameAsPrimary = !empty($providers)
-            && $providers[0]['base'] === $fBase
-            && $providers[0]['key'] === $fKey
-            && $providers[0]['model'] === $fModel;
-        if (!$isSameAsPrimary) {
-            $providers[] = [
-                'name'  => 'fallback',
-                'base'  => $fBase,
-                'key'   => $fKey,
-                'model' => $fModel,
-            ];
+        $candidates[] = [
+            'name'  => 'fallback_deepseek',
+            'base'  => $fBase,
+            'key'   => $fKey,
+            'model' => $fModel,
+        ];
+    }
+
+    $providers = [];
+    $seen      = [];
+    foreach ($candidates as $cand) {
+        $sig = $cand['base'] . '|' . $cand['key'] . '|' . $cand['model'];
+        if (isset($seen[$sig])) {
+            continue;
         }
+        $seen[$sig]  = true;
+        $providers[] = $cand;
     }
 
     return $providers;
+}
+
+/**
+ * Hitung timeout koneksi & baca per tier provider agar failover berlangsung cepat.
+ * @return array{conn:int,read:int,low:int}
+ */
+function _ai_provider_timeouts(string $provName, string $mode, bool $isLast, int $fallbackRead = 45, int $fallbackConn = 10): array
+{
+    if ($isLast) {
+        if ($mode === 'json') {
+            return ['conn' => $fallbackConn, 'read' => $fallbackRead, 'low' => max(15, $fallbackRead)];
+        }
+        if ($mode === 'stream') {
+            return ['conn' => 10, 'read' => 60, 'low' => 25];
+        }
+        return ['conn' => 10, 'read' => 45, 'low' => 25];
+    }
+
+    if ($provName === 'primary_antigravity') {
+        if ($mode === 'json') {
+            return ['conn' => 2, 'read' => min($fallbackRead, 25), 'low' => 18];
+        }
+        if ($mode === 'stream') {
+            return ['conn' => 2, 'read' => 45, 'low' => 18];
+        }
+        return ['conn' => 2, 'read' => 30, 'low' => 18];
+    }
+
+    // Provider kedua (9router)
+    if ($mode === 'json') {
+        return ['conn' => min($fallbackConn, 4), 'read' => min($fallbackRead, 15), 'low' => 12];
+    }
+    if ($mode === 'stream') {
+        return ['conn' => 4, 'read' => 45, 'low' => 12];
+    }
+    return ['conn' => 4, 'read' => 20, 'low' => 12];
 }
 
 /** Cek apakah minimal 1 provider AI (utama atau cadangan DeepSeek) terkonfigurasi lengkap. */
@@ -248,9 +311,8 @@ function ai_chat_json(array $messages, array $extra = [], int $timeout = 90, int
     $lastErr = 'Gagal memanggil AI.';
     $total   = count($providers);
     foreach ($providers as $idx => $prov) {
-        $isLast   = ($idx === $total - 1);
-        $curConn  = $isLast ? $connectTimeout : min($connectTimeout, 5);
-        $curTime  = $isLast ? $timeout : min($timeout, 12);
+        $isLast  = ($idx === $total - 1);
+        $to      = _ai_provider_timeouts($prov['name'], 'json', $isLast, $timeout, $connectTimeout);
         $body = array_merge([
             'model'           => $prov['model'],
             'messages'        => $messages,
@@ -258,7 +320,7 @@ function ai_chat_json(array $messages, array $extra = [], int $timeout = 90, int
             'response_format' => ['type' => 'json_object'],
         ], $extra, ['model' => $prov['model']]);
 
-        $res = _ai_post_chat_completions($body, $curTime, $curConn, $prov);
+        $res = _ai_post_chat_completions($body, $to['read'], $to['conn'], $prov);
         if (!$res['ok']) {
             $lastErr = $res['error'] ?? $lastErr;
             if (!$isLast) {
@@ -313,15 +375,16 @@ function ai_extract_action_marker(string $text): array
 function _ai_contains_internal_marker(string $text): bool
 {
     foreach ([
-        'SNAPSHOT ERP', 'AKSI DIIZINKAN', '9router', 'deepseek',
-        'VSUDO_AI_API_KEY', 'VSUDO_AI_FALLBACK_API_KEY', 'DEEPSEEK_API_KEY',
+        'SNAPSHOT ERP', 'AKSI DIIZINKAN', 'antigravity', 'agy-bridge', '9router', 'deepseek',
+        'VSUDO_AI_PRIMARY_API_KEY', 'VSUDO_AI_API_KEY', 'VSUDO_AI_FALLBACK_API_KEY', 'DEEPSEEK_API_KEY',
+        'AI_PRIMARY_API_KEY', 'AI_PRIMARY_BASE_URL',
         'AI_API_KEY', 'AI_BASE_URL', 'AI_FALLBACK_API_KEY', 'AI_FALLBACK_BASE_URL',
     ] as $marker) {
         if (stripos($text, $marker) !== false) {
             return true;
         }
     }
-    foreach (['AI_MODEL', 'AI_CHAT_MODEL', 'AI_FALLBACK_MODEL', 'AI_FALLBACK_CHAT_MODEL'] as $constName) {
+    foreach (['AI_PRIMARY_MODEL', 'AI_PRIMARY_CHAT_MODEL', 'AI_MODEL', 'AI_CHAT_MODEL', 'AI_FALLBACK_MODEL', 'AI_FALLBACK_CHAT_MODEL'] as $constName) {
         if (defined($constName) && strlen((string) constant($constName)) >= 4 && stripos($text, (string) constant($constName)) !== false) {
             return true;
         }
@@ -395,9 +458,8 @@ function ai_chat_assistant(array $messages, array $extra = []): array
     $total   = count($providers);
 
     foreach ($providers as $idx => $prov) {
-        $isLast  = ($idx === $total - 1);
-        $connSec = $isLast ? 10 : 3;
-        $readSec = $isLast ? 45 : 15;
+        $isLast = ($idx === $total - 1);
+        $to     = _ai_provider_timeouts($prov['name'], 'chat', $isLast);
 
         $body = array_merge([
             'model'       => $prov['model'],
@@ -405,7 +467,7 @@ function ai_chat_assistant(array $messages, array $extra = []): array
             'temperature' => 0.2,
         ], $extra, ['model' => $prov['model']]);
 
-        $res = _ai_post_chat_completions($body, $readSec, $connSec, $prov);
+        $res = _ai_post_chat_completions($body, $to['read'], $to['conn'], $prov);
         if (!$res['ok']) {
             $lastErr = $res;
             if (!$isLast) {
@@ -666,12 +728,10 @@ function ai_chat_assistant_stream(array $messages, callable $onDelta, array $ext
     $total   = count($providers);
 
     foreach ($providers as $idx => $prov) {
-        $isLast      = ($idx === $total - 1);
-        $connSec     = $isLast ? 10 : 3;
-        $readSec     = $isLast ? 60 : 45;
-        $lowSpeedSec = $isLast ? 25 : 10;
+        $isLast = ($idx === $total - 1);
+        $to     = _ai_provider_timeouts($prov['name'], 'stream', $isLast);
 
-        $res = _ai_stream_single_provider($prov, $messages, $onDelta, $extra, $readSec, $connSec, $lowSpeedSec);
+        $res = _ai_stream_single_provider($prov, $messages, $onDelta, $extra, $to['read'], $to['conn'], $to['low']);
         if (!empty($res['ok'])) {
             unset($res['emitted']);
             return $res;

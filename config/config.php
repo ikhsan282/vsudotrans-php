@@ -63,7 +63,13 @@ defined('LOGIN_MAX_ATTEMPTS')    || define('LOGIN_MAX_ATTEMPTS', 5);
 defined('LOGIN_MAX_IP_ATTEMPTS') || define('LOGIN_MAX_IP_ATTEMPTS', 20);
 defined('LOGIN_LOCKOUT_TIME')    || define('LOGIN_LOCKOUT_TIME', 900); // 15 menit
 
-// --- AI Isi Cepat (9router, OpenAI-compatible) -----------------------
+// --- AI Utama (Antigravity DirectSDK via local bridge, opsional) ------
+defined('AI_PRIMARY_BASE_URL')   || define('AI_PRIMARY_BASE_URL', getenv('VSUDO_AI_PRIMARY_BASE_URL') ?: '');
+defined('AI_PRIMARY_API_KEY')    || define('AI_PRIMARY_API_KEY', getenv('VSUDO_AI_PRIMARY_API_KEY') ?: '');
+defined('AI_PRIMARY_MODEL')      || define('AI_PRIMARY_MODEL', getenv('VSUDO_AI_PRIMARY_MODEL') ?: 'gemini-4-hydrogen-medium');
+defined('AI_PRIMARY_CHAT_MODEL') || define('AI_PRIMARY_CHAT_MODEL', getenv('VSUDO_AI_PRIMARY_CHAT_MODEL') ?: AI_PRIMARY_MODEL);
+
+// --- AI Isi Cepat / Provider Kedua (9router, OpenAI-compatible) -------
 // Kosongkan AI_API_KEY untuk mematikan fitur sepenuhnya (panel tidak muncul).
 defined('AI_BASE_URL') || define('AI_BASE_URL', getenv('VSUDO_AI_BASE_URL') ?: 'http://43.173.27.40:20128/v1');
 // Kunci TIDAK boleh di-hardcode di repo: isi lewat env VSUDO_AI_API_KEY (atau HERMES_CUSTOM_9ROUTER_API_KEY).
