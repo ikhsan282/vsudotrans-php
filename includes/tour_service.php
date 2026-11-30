@@ -1206,6 +1206,146 @@ function tour_schedule_refresh_full_status(int $scheduleId): void
 }
 
 /**
+ * Pastikan paket Open Trip berdurasi 2 hari 1 malam memiliki jadwal batch tiap hari Sabtu
+ * (Sabtu–Minggu) ke depan dengan kuota default 50 pax tanpa menimpa jadwal yang sudah ada.
+ */
+function tour_ensure_saturday_open_trips(?int $companyId = null, int $weeksAhead = 12, int $quotaMax = 50): int
+{
+    static $ran = [];
+    $weeksAhead = max(1, min(52, $weeksAhead));
+    $quotaMax   = max(1, $quotaMax);
+    $memoKey    = (int) ($companyId ?? 0) . ':' . $weeksAhead . ':' . $quotaMax;
+    if (isset($ran[$memoKey])) {
+        return 0;
+    }
+    $ran[$memoKey] = true;
+
+    $db = db();
+    $where  = ["tp.is_active = 1", "tp.trip_mode IN ('open_trip', 'both')", "tp.duration_days = 2", "tp.duration_nights = 1"];
+    $types  = '';
+    $params = [];
+    if ($companyId !== null && $companyId > 0) {
+        $where[]  = 'tp.company_id = ?';
+        $types   .= 'i';
+        $params[] = $companyId;
+    }
+
+    $sql = "SELECT tp.id, tp.company_id, tp.code, tp.meeting_point
+            FROM tour_packages tp
+            JOIN companies c ON c.id = tp.company_id AND c.is_active = 1
+            WHERE " . implode(' AND ', $where);
+    $st = $db->prepare($sql);
+    if ($types !== '') {
+        $st->bind_param($types, ...$params);
+    }
+    $st->execute();
+    $packages = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    if (!$packages) {
+        return 0;
+    }
+
+    $todayStr   = date('Y-m-d');
+    $firstSatTs = (date('N') === '6') ? strtotime($todayStr) : strtotime('next Saturday');
+    $saturdays  = [];
+    for ($i = 0; $i < $weeksAhead; $i++) {
+        $satTs = strtotime("+{$i} week", $firstSatTs);
+        $saturdays[] = [
+            'start' => date('Y-m-d', $satTs),
+            'end'   => date('Y-m-d', strtotime('+1 day', $satTs)),
+            'ymd'   => date('Ymd', $satTs),
+        ];
+    }
+
+    $guideCache = [];
+    $codeCache  = [];
+    $created    = 0;
+
+    $stExist = $db->prepare('SELECT start_date FROM tour_schedules WHERE package_id = ? AND start_date >= ?');
+    $stIns   = $db->prepare(
+        "INSERT INTO tour_schedules
+            (company_id, package_id, code, start_date, end_date, departure_time, meeting_point,
+             quota_max, min_pax_go, price_per_pax_override, guide_employee_id, guide_name, guide_phone,
+             status, created_user)
+         VALUES (?, ?, ?, ?, ?, '06:30:00', ?, ?, 1, NULL, ?, ?, ?, 'open', 'system-auto')"
+    );
+
+    foreach ($packages as $pkg) {
+        $pkgId  = (int) $pkg['id'];
+        $pkgCid = (int) $pkg['company_id'];
+        $meet   = (string) ($pkg['meeting_point'] ?? '');
+
+        if (!array_key_exists($pkgCid, $guideCache)) {
+            $stGd = $db->prepare("SELECT id, name, phone_number FROM employees WHERE company_id = ? AND code = 'MTR-GD-01' LIMIT 1");
+            $stGd->bind_param('i', $pkgCid);
+            $stGd->execute();
+            $guideCache[$pkgCid] = $stGd->get_result()->fetch_assoc() ?: null;
+            $stGd->close();
+        }
+        $gd       = $guideCache[$pkgCid];
+        $gdId     = $gd ? (int) $gd['id'] : null;
+        $gdName   = $gd ? (string) ($gd['name'] ?? '') : '';
+        $gdPhone  = $gd ? (string) ($gd['phone_number'] ?? '') : '';
+
+        if (!isset($codeCache[$pkgCid])) {
+            $stC = $db->prepare('SELECT code FROM tour_schedules WHERE company_id = ?');
+            $stC->bind_param('i', $pkgCid);
+            $stC->execute();
+            $codeSet = [];
+            foreach ($stC->get_result()->fetch_all(MYSQLI_ASSOC) as $cr) {
+                $codeSet[strtoupper((string) $cr['code'])] = true;
+            }
+            $stC->close();
+            $codeCache[$pkgCid] = $codeSet;
+        }
+
+        $stExist->bind_param('is', $pkgId, $todayStr);
+        $stExist->execute();
+        $existingDates = [];
+        foreach ($stExist->get_result()->fetch_all(MYSQLI_ASSOC) as $er) {
+            $existingDates[(string) $er['start_date']] = true;
+        }
+
+        $short = preg_replace('/[^A-Z0-9]+/', '', str_ireplace(['-2H1M', '-OT', '-OPEN', '-TRIP', 'OPEN_TRIP', '-PRV'], '', strtoupper((string) $pkg['code'])));
+        $short = substr($short ?: 'TRIP', 0, 12);
+
+        foreach ($saturdays as $sat) {
+            if (isset($existingDates[$sat['start']])) {
+                continue;
+            }
+            $baseCode = "OT-{$short}-{$sat['ymd']}";
+            $code     = $baseCode;
+            $sfx      = 2;
+            while (isset($codeCache[$pkgCid][strtoupper($code)])) {
+                $code = substr($baseCode, 0, 42) . '-' . $sfx;
+                $sfx++;
+            }
+            $codeCache[$pkgCid][strtoupper($code)] = true;
+
+            $stIns->bind_param(
+                'iissssiiss',
+                $pkgCid,
+                $pkgId,
+                $code,
+                $sat['start'],
+                $sat['end'],
+                $meet,
+                $quotaMax,
+                $gdId,
+                $gdName,
+                $gdPhone
+            );
+            $stIns->execute();
+            $created++;
+        }
+    }
+
+    $stExist->close();
+    $stIns->close();
+    return $created;
+}
+
+/**
  * Buat Pemesanan Wisata + Snapshot Item + Manifest Peserta + History + 1 Invoice + DP Opsional (1 transaksi).
  *
  * @param array{

@@ -15,6 +15,7 @@ $db      = $ctx['db'];
 $company = $ctx['company'];
 $cid     = (int) $company['id'];
 tour_ensure_schema();
+tour_ensure_saturday_open_trips($cid, 12, 50);
 
 $reqPkgId    = (int) ($_GET['package_id'] ?? 0);
 $reqPkgCode  = strtoupper(trim((string) ($_GET['package_code'] ?? '')));

@@ -5,6 +5,7 @@ require_once __DIR__ . '/../_helpers.php';
 
 tour_ensure_schema();
 $cid       = active_company_id();
+tour_ensure_saturday_open_trips($cid, 12, 50);
 $canManage = can('tour.manage');
 
 [$wSql, $wTypes, $wParams] = company_scope('ts.company_id');
@@ -47,7 +48,9 @@ $sql = "SELECT ts.*, tp.name AS package_name, tp.destination, tp.open_trip_price
     LEFT JOIN employees e ON e.id = ts.driver_id
     LEFT JOIN employees ge ON ge.id = ts.guide_employee_id
     WHERE " . implode(' AND ', $where) . "
-    ORDER BY ts.start_date DESC, ts.id DESC
+    ORDER BY (ts.start_date >= CURDATE()) DESC,
+             CASE WHEN ts.start_date >= CURDATE() THEN ts.start_date END ASC,
+             ts.start_date DESC, ts.id DESC
     LIMIT 100";
 
 $st = db()->prepare($sql);

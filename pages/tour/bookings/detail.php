@@ -37,6 +37,7 @@ if ($isEdit) {
 
 $user          = (string) ($_SESSION['username'] ?? 'admin');
 $tourCrewRoles = ['Tour Guide', 'Tour Guide 1', 'Tour Guide 2', 'Tour Leader', 'Dokumentasi', 'Koordinator', 'Agen'];
+tour_ensure_saturday_open_trips($cid, 12, 50);
 
 $stComp = db()->prepare("SELECT id, CONCAT(code, ' - ', name) AS label FROM companies WHERE id = ? LIMIT 1");
 $stComp->bind_param('i', $cid);
