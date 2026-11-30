@@ -18,7 +18,7 @@ $drv = $data['drivers'];
 $det = $data['details'];
 $dt  = dispatch_totals($drv, ['tugas', 'selesai', 'berjalan', 'hari', 'komisi', 'komisi_paid', 'komisi_unpaid']);
 
-$jenis = static fn(string $t): string => $t === 'rental' ? 'Rental' : 'Travel';
+$jenis = static fn(string $t): string => match ($t) { 'rental' => 'Rental', 'tour' => 'Paket Wisata', default => 'Travel' };
 
 $table = [];
 array_unshift($table, ['Ringkasan', ''], ['Periode', $f['from'] . ' s/d ' . $f['to']],

@@ -20,7 +20,7 @@ $stts = $data['status'];
 $cats = $data['categories'] ?? [];
 $vt   = ops_totals($veh, ['tugas', 'selesai', 'berjalan', 'hari']);
 $dt   = ops_totals($drv, ['tugas', 'selesai', 'berjalan']);
-$st   = ops_totals($stts, ['travel', 'rental', 'total']);
+$st   = ops_totals($stts, ['travel', 'rental', 'tour', 'total']);
 $ctOps = ops_totals($cats, ['total', 'berjalan', 'selesai', 'dibatalkan']);
 $catActive = max(0, (int) $ctOps['total'] - (int) $ctOps['dibatalkan']);
 $catPct    = $catActive > 0 ? round(((int) $ctOps['selesai'] * 100) / $catActive, 1) : 0.0;
@@ -54,11 +54,11 @@ $table[] = ['TOTAL', '', $dt['tugas'], $dt['selesai'], $dt['berjalan']];
 $table[] = [''];
 
 $table[] = ['Booking per Status', ''];
-$table[] = ['Status', 'Travel', 'Rental', 'Total'];
+$table[] = ['Status', 'Travel', 'Rental', 'Paket Wisata', 'Total'];
 foreach ($stts as $r) {
-    $table[] = [(string) $r['status'], (int) $r['travel'], (int) $r['rental'], (int) $r['total']];
+    $table[] = [(string) ($r['status_label'] ?? booking_status_label((string) $r['status'])), (int) $r['travel'], (int) $r['rental'], (int) ($r['tour'] ?? 0), (int) $r['total']];
 }
-$table[] = ['TOTAL', $st['travel'], $st['rental'], $st['total']];
+$table[] = ['TOTAL', $st['travel'], $st['rental'], (int) ($st['tour'] ?? 0), $st['total']];
 $table[] = [''];
 
 $table[] = ['', 'Operasional per Kategori Layanan'];

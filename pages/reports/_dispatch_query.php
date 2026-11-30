@@ -20,24 +20,29 @@ require_once __DIR__ . '/_query.php';
 /** Subquery nomor dokumen dari tabel booking sesuai jenis penugasan. */
 function dispatch_doc_expr(string $alias = 'ta'): string
 {
+    $tourWhen = report_has_tour_table()
+        ? "WHEN 'tour' THEN (SELECT b.document_number FROM tour_bookings b
+                              WHERE b.id = {$alias}.booking_id AND b.company_id = {$alias}.company_id)"
+        : '';
     return "CASE {$alias}.booking_type
         WHEN 'travel' THEN (SELECT b.document_number FROM travel_ticket_bookings b
                              WHERE b.id = {$alias}.booking_id AND b.company_id = {$alias}.company_id)
+        {$tourWhen}
         ELSE (SELECT b.document_number FROM rental_car_bookings b
                WHERE b.id = {$alias}.booking_id AND b.company_id = {$alias}.company_id)
     END";
 }
 
 /**
- * Sumber penugasan: scoping tenant + rentang started_at + jenis booking.
- * Mengembalikan klausa siap pakai sebagai WHERE (bukan ON) — hasilnya HANYA
- * penugasan yang benar-benar ada, tanpa baris kosong driver menganggur.
+ * Sumber penugasan: scoping tenant + rentang started_at + jenis booking
+ * (mengecualikan penugasan milik booking yang berstatus 'cancelled').
  */
 function dispatch_assign_source(array $f, string $alias = 'ta'): array
 {
     [$w, $wt, $wp] = report_scope("{$alias}.company_id", $f);
     $cond  = $w !== '' ? $w . ' AND ' : '';
     $cond .= "{$alias}.started_at >= ? AND {$alias}.started_at < DATE_ADD(?, INTERVAL 1 DAY)";
+    $cond .= ' AND ' . report_not_cancelled_sql("{$alias}.booking_type", "{$alias}.booking_id");
     $types  = $wt . 'ss';
     $params = array_merge($wp, [$f['from'], $f['to']]);
     if ($f['booking_type'] !== 'all') {
@@ -88,6 +93,7 @@ function dispatch_driver_commission_details(array $f): array
 {
     finance_ensure_schema();
     $btFilter     = (string) ($f['booking_type'] ?? 'all');
+    $hasTour      = report_has_tour_table();
     $parts        = [];
     $types        = '';
     $params       = [];
@@ -96,7 +102,7 @@ function dispatch_driver_commission_details(array $f): array
                    WHERE bsh.booking_type = {$typeExpr} AND bsh.booking_id = {$idExpr}
                    ORDER BY bsh.id DESC LIMIT 1), 'draft') <> 'cancelled'";
 
-    if ($btFilter !== 'rental') {
+    if ($btFilter === 'all' || $btFilter === 'travel') {
         [$w, $wt, $wp] = report_scope('tb.company_id', $f);
         $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                       FROM travel_ticket_bookings tb
@@ -112,14 +118,14 @@ function dispatch_driver_commission_details(array $f): array
         $params  = array_merge($params, $wp, [$f['from'], $f['to']]);
     }
 
-    if ($btFilter !== 'travel') {
+    if ($btFilter === 'all' || $btFilter === 'rental') {
         [$w, $wt, $wp] = report_scope('rb.company_id', $f);
         $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                       FROM rental_car_bookings rb
                       JOIN booking_cost_lines bcl
                         ON bcl.booking_type = 'rental' AND bcl.booking_id = rb.id AND bcl.company_id = rb.company_id
                      WHERE " . ($w !== '' ? $w . ' AND ' : '')
-            . "rb.start_date BETWEEN ? AND ?
+            . "COALESCE(rb.start_date, rb.date) BETWEEN ? AND ?
                        AND bcl.cost_type <> 'payment'
                        AND bcl.employee_id IS NOT NULL AND bcl.employee_id > 0
                        AND bcl.amount > 0
@@ -128,13 +134,31 @@ function dispatch_driver_commission_details(array $f): array
         $params  = array_merge($params, $wp, [$f['from'], $f['to']]);
     }
 
+    if (($btFilter === 'all' || $btFilter === 'tour') && $hasTour) {
+        [$w, $wt, $wp] = report_scope('trb.company_id', $f);
+        $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
+                      FROM tour_bookings trb
+                      JOIN booking_cost_lines bcl
+                        ON bcl.booking_type = 'tour' AND bcl.booking_id = trb.id AND bcl.company_id = trb.company_id
+                     WHERE " . ($w !== '' ? $w . ' AND ' : '')
+            . "trb.date BETWEEN ? AND ?
+                       AND bcl.cost_type <> 'payment'
+                       AND bcl.employee_id IS NOT NULL AND bcl.employee_id > 0
+                       AND bcl.amount > 0
+                       AND " . $notCancelled("'tour'", 'trb.id');
+        $types  .= $wt . 'ss';
+        $params  = array_merge($params, $wp, [$f['from'], $f['to']]);
+    }
+
     [$w, $wt, $wp] = report_scope('bcl.company_id', $f);
+    $trbJoin = $hasTour ? " LEFT JOIN tour_bookings trb ON bcl.booking_type = 'tour' AND trb.id = bcl.booking_id AND trb.company_id = bcl.company_id" : '';
+    $trbNull = $hasTour ? ' AND trb.id IS NULL' : '';
     $orpCond = ($w !== '' ? $w . ' AND ' : '')
         . "bcl.created_date >= ? AND bcl.created_date < DATE_ADD(?, INTERVAL 1 DAY)
            AND bcl.cost_type <> 'payment'
            AND bcl.employee_id IS NOT NULL AND bcl.employee_id > 0
            AND bcl.amount > 0
-           AND tb.id IS NULL AND rb.id IS NULL
+           AND tb.id IS NULL AND rb.id IS NULL{$trbNull}
            AND " . $notCancelled('bcl.booking_type', 'bcl.booking_id');
     $orpTypes  = $wt . 'ss';
     $orpParams = array_merge($wp, [$f['from'], $f['to']]);
@@ -148,7 +172,7 @@ function dispatch_driver_commission_details(array $f): array
                   LEFT JOIN travel_ticket_bookings tb
                          ON bcl.booking_type = 'travel' AND tb.id = bcl.booking_id AND tb.company_id = bcl.company_id
                   LEFT JOIN rental_car_bookings rb
-                         ON bcl.booking_type = 'rental' AND rb.id = bcl.booking_id AND rb.company_id = bcl.company_id
+                         ON bcl.booking_type = 'rental' AND rb.id = bcl.booking_id AND rb.company_id = bcl.company_id{$trbJoin}
                  WHERE {$orpCond}";
     $types  .= $orpTypes;
     $params  = array_merge($params, $orpParams);
@@ -276,7 +300,7 @@ function dispatch_details(array $f): array
     $uk = report_scope('v.company_id', $f); // kendaraan tenant lain tidak pernah ikut ter-JOIN
     // Klausa ON LEFT JOIN berada SEBELUM WHERE → placeholder-nya juga lebih dulu.
     $on = $uk[0] !== '' ? ' AND ' . $uk[0] : '';
-    return report_run("SELECT ta.id, ta.booking_type, ta.started_at, ta.ended_at, ta.reason,
+    return report_run("SELECT ta.id, ta.booking_type, ta.booking_id, ta.started_at, ta.ended_at, ta.reason,
         e.name AS driver_name, e.code AS driver_code,
         v.vehicle_number, v.vehicle_color,
         " . dispatch_doc_expr('ta') . " AS document_number
@@ -348,7 +372,7 @@ function dispatch_totals(array $rows, array $keys): array
     $t = array_fill_keys($keys, 0);
     foreach ($rows as $r) {
         foreach ($keys as $k) {
-            if ($k === 'komisi') {
+            if (in_array($k, ['komisi', 'komisi_paid', 'komisi_unpaid'], true)) {
                 $t[$k] = (float) $t[$k] + (float) ($r[$k] ?? 0);
             } else {
                 $t[$k] += (int) ($r[$k] ?? 0);

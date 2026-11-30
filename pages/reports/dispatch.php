@@ -51,13 +51,14 @@ require __DIR__ . '/../../includes/header.php';
                 <div class="col-12 col-sm-4 col-lg-2">
                     <label class="form-label small mb-1">Jenis Booking</label>
                     <select class="form-select form-select-sm" name="booking_type">
-                        <?php foreach (['all' => 'Semua', 'travel' => 'Travel', 'rental' => 'Rental'] as $k => $lbl): ?>
+                        <?php foreach (['all' => 'Semua', 'travel' => 'Travel', 'rental' => 'Rental', 'tour' => 'Paket Wisata'] as $k => $lbl): ?>
                             <option value="<?= e($k) ?>"<?= $f['booking_type'] === $k ? ' selected' : '' ?>><?= e($lbl) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <?= ui_filter_actions(APP_URL . '/pages/reports/dispatch.php', ($f['from'] !== date('Y-m-01') || $f['to'] !== date('Y-m-t') || $f['booking_type'] !== 'all' || (is_super_admin() && !empty($f['filter_company_id'])))) ?>
             </form>
+            <?= report_preset_pills_html('pages/reports/dispatch.php', $f) ?>
         </div>
     </div>
 
@@ -178,13 +179,26 @@ require __DIR__ . '/../../includes/header.php';
                     <th>No. Dokumen</th><th>Status</th><th class="text-end">Durasi</th><th>Catatan</th>
                 </tr></thead>
                 <tbody>
-                <?php foreach ($det as $r): ?>
+                <?php foreach ($det as $r):
+                    $btRow  = (string) ($r['booking_type'] ?? 'travel');
+                    $btLbl  = match ($btRow) { 'rental' => 'Rental', 'tour' => 'Paket Wisata', default => 'Travel' };
+                    $btCls  = match ($btRow) { 'rental' => 'bg-success-subtle text-success border border-success-subtle', 'tour' => 'bg-info-subtle text-info-emphasis border border-info-subtle', default => 'bg-primary-subtle text-primary border border-primary-subtle' };
+                    $docDir = match ($btRow) { 'rental' => 'rental', 'tour' => 'tour', default => 'travel' };
+                    $docNo  = (string) ($r['document_number'] ?? '-');
+                    $bidRow = (int) ($r['booking_id'] ?? 0);
+                ?>
                     <tr>
                         <td class="text-nowrap"><?= e(dispatch_when($r['started_at'])) ?></td>
                         <td><?= e((string) ($r['driver_name'] ?? '-')) ?></td>
                         <td><?= e((string) ($r['vehicle_number'] ?? '-')) ?></td>
-                        <td><?= e($r['booking_type'] === 'rental' ? 'Rental' : 'Travel') ?></td>
-                        <td><?= e((string) ($r['document_number'] ?? '-')) ?></td>
+                        <td><span class="badge <?= e($btCls) ?>"><?= e($btLbl) ?></span></td>
+                        <td>
+                            <?php if ($bidRow > 0 && $docNo !== '-' && $docNo !== ''): ?>
+                                <a class="fw-semibold text-decoration-none" href="<?= e(APP_URL . '/pages/' . $docDir . '/bookings/detail.php?id=' . $bidRow) ?>"><?= e($docNo) ?></a>
+                            <?php else: ?>
+                                <?= e($docNo !== '' ? $docNo : '-') ?>
+                            <?php endif; ?>
+                        </td>
                         <td>
                             <?php $done = $r['ended_at'] !== null; ?>
                             <span class="badge text-bg-<?= $done ? 'success' : 'warning' ?>">

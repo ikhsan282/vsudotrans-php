@@ -19,7 +19,7 @@ $status = $data['status'];
 $cats   = $data['categories'] ?? [];
 $vt     = ops_totals($veh, ['tugas', 'selesai', 'berjalan', 'hari']);
 $dt     = ops_totals($drv, ['tugas', 'selesai', 'berjalan']);
-$st     = ops_totals($status, ['travel', 'rental', 'total']);
+$st     = ops_totals($status, ['travel', 'rental', 'tour', 'total']);
 $ctOps  = ops_totals($cats, ['total', 'berjalan', 'selesai', 'dibatalkan']);
 $catActive = max(0, (int) $ctOps['total'] - (int) $ctOps['dibatalkan']);
 $catPct    = $catActive > 0 ? round(((int) $ctOps['selesai'] * 100) / $catActive, 1) : 0.0;
@@ -58,7 +58,7 @@ require __DIR__ . '/../../includes/header.php';
                 <div class="col-12 col-sm-4 col-lg-2">
                     <label class="form-label small mb-1">Jenis Booking</label>
                     <select class="form-select form-select-sm" name="booking_type">
-                        <?php foreach (['all' => 'Semua', 'travel' => 'Travel', 'rental' => 'Rental'] as $k => $lbl): ?>
+                        <?php foreach (['all' => 'Semua', 'travel' => 'Travel', 'rental' => 'Rental', 'tour' => 'Paket Wisata'] as $k => $lbl): ?>
                             <option value="<?= e($k) ?>"<?= $f['booking_type'] === $k ? ' selected' : '' ?>><?= e($lbl) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -97,10 +97,16 @@ require __DIR__ . '/../../includes/header.php';
                     <th class="text-end">Tingkat Selesai</th>
                 </tr></thead>
                 <tbody>
-                <?php foreach ($cats as $r): ?>
+                <?php foreach ($cats as $r):
+                    $catSrvCls = match ($r['booking_type'] ?? 'travel') {
+                        'rental' => 'bg-success-subtle text-success border border-success-subtle',
+                        'tour'   => 'bg-info-subtle text-info-emphasis border border-info-subtle',
+                        default  => 'bg-primary-subtle text-primary border border-primary-subtle',
+                    };
+                ?>
                     <tr>
                         <td><?= e((string) $r['category_label']) ?></td>
-                        <td><span class="badge <?= $r['booking_type'] === 'rental' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle' ?>"><?= e((string) $r['service_label']) ?></span></td>
+                        <td><span class="badge <?= e($catSrvCls) ?>"><?= e((string) $r['service_label']) ?></span></td>
                         <td class="text-end"><?= (int) $r['total'] ?></td>
                         <td class="text-end"><?= (int) $r['berjalan'] ?></td>
                         <td class="text-end"><?= (int) $r['selesai'] ?></td>
@@ -202,19 +208,20 @@ require __DIR__ . '/../../includes/header.php';
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle">
                 <thead><tr>
-                    <th>Status</th><th class="text-end">Travel</th><th class="text-end">Rental</th><th class="text-end">Total</th>
+                    <th>Status</th><th class="text-end">Travel</th><th class="text-end">Rental</th><th class="text-end">Wisata</th><th class="text-end">Total</th>
                 </tr></thead>
                 <tbody>
                 <?php foreach ($status as $r): ?>
                     <tr>
-                        <td><?= e((string) $r['status']) ?></td>
+                        <td><?= status_badge((string) $r['status']) ?></td>
                         <td class="text-end"><?= (int) $r['travel'] ?></td>
                         <td class="text-end"><?= (int) $r['rental'] ?></td>
-                        <td class="text-end"><?= (int) $r['total'] ?></td>
+                        <td class="text-end"><?= (int) ($r['tour'] ?? 0) ?></td>
+                        <td class="text-end fw-semibold"><?= (int) $r['total'] ?></td>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$status): ?>
-                    <tr><td colspan="4" class="text-center text-muted py-3">Tidak ada booking pada periode ini.</td></tr>
+                    <tr><td colspan="5" class="text-center text-muted py-3">Tidak ada booking pada periode ini.</td></tr>
                 <?php endif; ?>
                 </tbody>
                 <tfoot class="table-light fw-semibold">
@@ -222,6 +229,7 @@ require __DIR__ . '/../../includes/header.php';
                         <td>Total</td>
                         <td class="text-end"><?= (int) $st['travel'] ?></td>
                         <td class="text-end"><?= (int) $st['rental'] ?></td>
+                        <td class="text-end"><?= (int) ($st['tour'] ?? 0) ?></td>
                         <td class="text-end"><?= (int) $st['total'] ?></td>
                     </tr>
                 </tfoot>

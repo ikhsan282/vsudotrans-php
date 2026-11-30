@@ -65,13 +65,14 @@ function fin_cost_date_expr(): string
 function fin_booking_source(array $f): array
 {
     [$w, $wt, $wp] = fin_company_scope('b.company_id', $f);
-    $catId = (int) ($f['category_id'] ?? 0);
+    $catId    = (int) ($f['category_id'] ?? 0);
+    $btFilter = (string) ($f['booking_type'] ?? 'all');
 
     $parts  = [];
     $types  = '';
     $params = [];
 
-    if ($f['booking_type'] !== 'rental') {
+    if ($btFilter === 'all' || $btFilter === 'travel') {
         $cond   = ($w !== '' ? $w . ' AND ' : '')
             . 'b.date BETWEEN ? AND ? AND ' . fin_not_cancelled_sql("'travel'", 'b.id');
         $bTypes  = $wt . 'ss';
@@ -91,9 +92,9 @@ function fin_booking_source(array $f): array
         $params  = array_merge($params, $bParams);
     }
 
-    if ($f['booking_type'] !== 'travel') {
+    if ($btFilter === 'all' || $btFilter === 'rental') {
         $cond   = ($w !== '' ? $w . ' AND ' : '')
-            . 'b.start_date BETWEEN ? AND ? AND ' . fin_not_cancelled_sql("'rental'", 'b.id');
+            . 'COALESCE(b.start_date, b.date) BETWEEN ? AND ? AND ' . fin_not_cancelled_sql("'rental'", 'b.id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
         if ($catId > 0) {
@@ -102,13 +103,34 @@ function fin_booking_source(array $f): array
             $bParams[] = $catId;
         }
         $parts[] = "SELECT 'rental' AS booking_type, b.id, b.company_id,
-                b.branch_id, b.start_date AS date, b.time, b.total_price, b.total_payment, b.document_number,
+                b.branch_id, COALESCE(b.start_date, b.date) AS date, b.time, b.total_price, b.total_payment, b.document_number,
                 b.passenger_id, b.category_vehicle_id, b.vehicle_id,
                 b.pickup_point_city_id AS origin_city_id, b.delivery_point_city_id AS dest_city_id
             FROM rental_car_bookings b
             WHERE {$cond}";
         $types  .= $bTypes;
         $params  = array_merge($params, $bParams);
+    }
+
+    if (($btFilter === 'all' || $btFilter === 'tour') && $catId === 0 && report_has_tour_table()) {
+        $cond   = ($w !== '' ? $w . ' AND ' : '')
+            . 'b.date BETWEEN ? AND ? AND ' . fin_not_cancelled_sql("'tour'", 'b.id');
+        $parts[] = "SELECT 'tour' AS booking_type, b.id, b.company_id,
+                b.branch_id, b.date, COALESCE(b.time, '00:00:00') AS time, b.total_price, b.total_payment, b.document_number,
+                b.passenger_id, NULL AS category_vehicle_id, b.vehicle_id,
+                NULL AS origin_city_id, NULL AS dest_city_id
+            FROM tour_bookings b
+            WHERE {$cond}";
+        $types .= $wt . 'ss';
+        $params = array_merge($params, $wp, [$f['from'], $f['to']]);
+    }
+
+    if (!$parts) {
+        $parts[] = "SELECT 'travel' AS booking_type, b.id, b.company_id,
+                b.branch_id, b.date, b.time, b.total_price, b.total_payment, b.document_number,
+                b.passenger_id, b.category_vehicle_id, b.vehicle_id,
+                b.pickup_point_city_id AS origin_city_id, b.delivery_point_city_id AS dest_city_id
+            FROM travel_ticket_bookings b WHERE 1=0";
     }
 
     return ['sql' => '(' . implode(' UNION ALL ', $parts) . ') x', 'types' => $types, 'params' => $params];
@@ -119,25 +141,39 @@ function fin_revenue(array $f): array
 {
     $s = fin_booking_source($f);
     $rows = report_run('SELECT ' . report_agg() . ' FROM ' . $s['sql'], $s['types'], $s['params']);
-    $s = $rows[0] ?? [];
+    $r = $rows[0] ?? [];
+    $trv     = (float) ($r['travel_price'] ?? 0);
+    $rnt     = (float) ($r['rental_price'] ?? 0);
+    $tur     = (float) ($r['tour_price'] ?? 0);
+    $trvPaid = (float) ($r['travel_paid'] ?? 0);
+    $rntPaid = (float) ($r['rental_paid'] ?? 0);
+    $turPaid = (float) ($r['tour_paid'] ?? 0);
     return [
-        'travel'     => (float) ($s['travel_price'] ?? 0),
-        'rental'     => (float) ($s['rental_price'] ?? 0),
-        'total'      => (float) ($s['total_price'] ?? 0),
-        'paid'       => (float) ($s['total_payment'] ?? 0),
-        'receivable' => (float) ($s['total_receivable'] ?? 0),
+        'travel'            => $trv,
+        'rental'            => $rnt,
+        'tour'              => $tur,
+        'travel_paid'       => $trvPaid,
+        'rental_paid'       => $rntPaid,
+        'tour_paid'         => $turPaid,
+        'travel_receivable' => $trv - $trvPaid,
+        'rental_receivable' => $rnt - $rntPaid,
+        'tour_receivable'   => $tur - $turPaid,
+        'total'             => (float) ($r['total_price'] ?? 0),
+        'paid'              => (float) ($r['total_payment'] ?? 0),
+        'receivable'        => (float) ($r['total_receivable'] ?? 0),
     ];
 }
 
 /** Sumber BBM rental aktif (tidak cancelled) dari `rental_car_bookings.bbm`. */
 function fin_rental_bbm_source(array $f): ?array
 {
-    if (($f['booking_type'] ?? 'all') === 'travel') {
+    $bt = (string) ($f['booking_type'] ?? 'all');
+    if ($bt !== 'all' && $bt !== 'rental') {
         return null;
     }
     [$w, $wt, $wp] = fin_company_scope('r.company_id', $f);
     $sql = 'rental_car_bookings r WHERE ' . ($w !== '' ? $w . ' AND ' : '')
-        . 'r.start_date BETWEEN ? AND ? AND r.bbm > 0 AND '
+        . 'COALESCE(r.start_date, r.date) BETWEEN ? AND ? AND r.bbm > 0 AND '
         . fin_not_cancelled_sql("'rental'", 'r.id');
     $types  = $wt . 'ss';
     $params = array_merge($wp, [$f['from'], $f['to']]);
@@ -148,6 +184,21 @@ function fin_rental_bbm_source(array $f): ?array
         $params[] = $catId;
     }
     return ['sql' => $sql, 'types' => $types, 'params' => $params];
+}
+
+/** Sumber HPP Paket Wisata aktif (tidak cancelled) dari `tour_bookings.total_cost_hpp`. */
+function fin_tour_hpp_source(array $f): ?array
+{
+    $bt    = (string) ($f['booking_type'] ?? 'all');
+    $catId = (int) ($f['category_id'] ?? 0);
+    if (($bt !== 'all' && $bt !== 'tour') || $catId > 0 || !report_has_tour_table()) {
+        return null;
+    }
+    [$w, $wt, $wp] = fin_company_scope('tb.company_id', $f);
+    $sql = 'tour_bookings tb WHERE ' . ($w !== '' ? $w . ' AND ' : '')
+        . 'tb.date BETWEEN ? AND ? AND tb.total_cost_hpp > 0 AND '
+        . fin_not_cancelled_sql("'tour'", 'tb.id');
+    return ['sql' => $sql, 'types' => $wt . 'ss', 'params' => array_merge($wp, [$f['from'], $f['to']])];
 }
 
 /** Total biaya operasional pada rentang + filter jenis (tidak menghitung baris pembayaran 'payment'). */
@@ -162,22 +213,28 @@ function fin_cost_total(array $f): float
         $bRow = report_run('SELECT COALESCE(SUM(r.bbm),0) AS total FROM ' . $bbm['sql'], $bbm['types'], $bbm['params']);
         $tot += (float) ($bRow[0]['total'] ?? 0);
     }
+    $hpp = fin_tour_hpp_source($f);
+    if ($hpp !== null) {
+        $hRow = report_run('SELECT COALESCE(SUM(tb.total_cost_hpp),0) AS total FROM ' . $hpp['sql'], $hpp['types'], $hpp['params']);
+        $tot += (float) ($hRow[0]['total'] ?? 0);
+    }
     return $tot;
 }
 
 /**
- * Sumber biaya: derived table z SARGable via UNION ALL (Travel + Rental + Orphan fallback)
+ * Sumber biaya: derived table z SARGable via UNION ALL (Travel + Rental + Tour + Orphan fallback)
  * mengecualikan cost_type = 'payment' dan booking 'cancelled'.
  */
 function fin_cost_source(array $f): array
 {
     $catId    = (int) ($f['category_id'] ?? 0);
     $btFilter = (string) ($f['booking_type'] ?? 'all');
+    $hasTour  = report_has_tour_table();
     $parts    = [];
     $types    = '';
     $params   = [];
 
-    if ($btFilter !== 'rental') {
+    if ($btFilter === 'all' || $btFilter === 'travel') {
         [$w, $wt, $wp] = fin_company_scope('tb.company_id', $f);
         $cond    = ($w !== '' ? $w . ' AND ' : '')
             . "tb.date BETWEEN ? AND ? AND z.cost_type <> 'payment' AND "
@@ -199,10 +256,10 @@ function fin_cost_source(array $f): array
         $params  = array_merge($params, $bParams);
     }
 
-    if ($btFilter !== 'travel') {
+    if ($btFilter === 'all' || $btFilter === 'rental') {
         [$w, $wt, $wp] = fin_company_scope('rb.company_id', $f);
         $cond    = ($w !== '' ? $w . ' AND ' : '')
-            . "rb.start_date BETWEEN ? AND ? AND z.cost_type <> 'payment' AND "
+            . "COALESCE(rb.start_date, rb.date) BETWEEN ? AND ? AND z.cost_type <> 'payment' AND "
             . fin_not_cancelled_sql("'rental'", 'rb.id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
@@ -212,7 +269,7 @@ function fin_cost_source(array $f): array
             $bParams[] = $catId;
         }
         $parts[] = "SELECT z.id, z.company_id, z.booking_type, z.booking_id, z.cost_type, z.employee_id, z.amount,
-                           rb.start_date AS trip_date, COALESCE(rb.category_vehicle_id, 0) AS category_id
+                           COALESCE(rb.start_date, rb.date) AS trip_date, COALESCE(rb.category_vehicle_id, 0) AS category_id
                       FROM rental_car_bookings rb
                       JOIN booking_cost_lines z
                         ON z.booking_type = 'rental' AND z.booking_id = rb.id AND z.company_id = rb.company_id
@@ -221,13 +278,30 @@ function fin_cost_source(array $f): array
         $params  = array_merge($params, $bParams);
     }
 
+    if (($btFilter === 'all' || $btFilter === 'tour') && $catId === 0 && $hasTour) {
+        [$w, $wt, $wp] = fin_company_scope('trb.company_id', $f);
+        $cond    = ($w !== '' ? $w . ' AND ' : '')
+            . "trb.date BETWEEN ? AND ? AND z.cost_type <> 'payment' AND "
+            . fin_not_cancelled_sql("'tour'", 'trb.id');
+        $parts[] = "SELECT z.id, z.company_id, z.booking_type, z.booking_id, z.cost_type, z.employee_id, z.amount,
+                           trb.date AS trip_date, 0 AS category_id
+                      FROM tour_bookings trb
+                      JOIN booking_cost_lines z
+                        ON z.booking_type = 'tour' AND z.booking_id = trb.id AND z.company_id = trb.company_id
+                     WHERE {$cond}";
+        $types  .= $wt . 'ss';
+        $params  = array_merge($params, $wp, [$f['from'], $f['to']]);
+    }
+
     // Fallback biaya yatim (tanpa header booking; diabaikan saat filter category_id > 0)
     if ($catId === 0) {
         [$w, $wt, $wp] = fin_company_scope('z.company_id', $f);
+        $trbJoin = $hasTour ? " LEFT JOIN tour_bookings trb ON z.booking_type = 'tour' AND trb.id = z.booking_id AND trb.company_id = z.company_id" : '';
+        $trbNull = $hasTour ? ' AND trb.id IS NULL' : '';
         $cond = ($w !== '' ? $w . ' AND ' : '')
             . "z.created_date >= ? AND z.created_date < DATE_ADD(?, INTERVAL 1 DAY)
                AND z.cost_type <> 'payment'
-               AND tb.id IS NULL AND rb.id IS NULL AND "
+               AND tb.id IS NULL AND rb.id IS NULL{$trbNull} AND "
             . fin_not_cancelled_sql('z.booking_type', 'z.booking_id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
@@ -242,17 +316,23 @@ function fin_cost_source(array $f): array
                       LEFT JOIN travel_ticket_bookings tb
                              ON z.booking_type = 'travel' AND tb.id = z.booking_id AND tb.company_id = z.company_id
                       LEFT JOIN rental_car_bookings rb
-                             ON z.booking_type = 'rental' AND rb.id = z.booking_id AND rb.company_id = z.company_id
+                             ON z.booking_type = 'rental' AND rb.id = z.booking_id AND rb.company_id = z.company_id{$trbJoin}
                      WHERE {$cond}";
         $types  .= $bTypes;
         $params  = array_merge($params, $bParams);
+    }
+
+    if (!$parts) {
+        $parts[] = "SELECT z.id, z.company_id, z.booking_type, z.booking_id, z.cost_type, z.employee_id, z.amount,
+                           DATE(z.created_date) AS trip_date, 0 AS category_id
+                      FROM booking_cost_lines z WHERE 1=0";
     }
 
     return ['sql' => '(' . implode(' UNION ALL ', $parts) . ') z', 'types' => $types, 'params' => $params];
 }
 
 /**
- * Biaya per jenis (cost_type), urut terbesar (termasuk BBM rental dari rental_car_bookings.bbm > 0).
+ * Biaya per jenis (cost_type), urut terbesar (termasuk BBM rental & HPP Paket Wisata).
  */
 function fin_cost_by_type(array $f): array
 {
@@ -262,29 +342,37 @@ function fin_cost_by_type(array $f): array
         FROM {$s['sql']}
         GROUP BY cost_type ORDER BY amount DESC, cost_type ASC", $s['types'], $s['params']);
 
+    $mergeExtra = static function (array &$rows, string $label, int $cnt, float $amt): void {
+        if ($amt <= 0 || $cnt <= 0) {
+            return;
+        }
+        $merged = false;
+        foreach ($rows as &$rw) {
+            if (strcasecmp((string) $rw['cost_type'], $label) === 0) {
+                $rw['n_lines'] = (int) $rw['n_lines'] + $cnt;
+                $rw['amount']  = (float) $rw['amount'] + $amt;
+                $merged = true;
+                break;
+            }
+        }
+        unset($rw);
+        if (!$merged) {
+            $rows[] = ['cost_type' => $label, 'n_lines' => $cnt, 'amount' => $amt];
+        }
+        usort($rows, static fn(array $a, array $b): int =>
+            ((float) $b['amount'] <=> (float) $a['amount']) ?: strcmp((string) $a['cost_type'], (string) $b['cost_type'])
+        );
+    };
+
     $bbm = fin_rental_bbm_source($f);
     if ($bbm !== null) {
         $bRow = report_run('SELECT COUNT(*) AS n_lines, COALESCE(SUM(r.bbm),0) AS amount FROM ' . $bbm['sql'], $bbm['types'], $bbm['params']);
-        $bAmt = (float) ($bRow[0]['amount'] ?? 0);
-        $bCnt = (int) ($bRow[0]['n_lines'] ?? 0);
-        if ($bAmt > 0 && $bCnt > 0) {
-            $merged = false;
-            foreach ($rows as &$rw) {
-                if (strcasecmp((string) $rw['cost_type'], 'BBM') === 0) {
-                    $rw['n_lines'] = (int) $rw['n_lines'] + $bCnt;
-                    $rw['amount']  = (float) $rw['amount'] + $bAmt;
-                    $merged = true;
-                    break;
-                }
-            }
-            unset($rw);
-            if (!$merged) {
-                $rows[] = ['cost_type' => 'BBM', 'n_lines' => $bCnt, 'amount' => $bAmt];
-            }
-            usort($rows, static fn(array $a, array $b): int =>
-                ((float) $b['amount'] <=> (float) $a['amount']) ?: strcmp((string) $a['cost_type'], (string) $b['cost_type'])
-            );
-        }
+        $mergeExtra($rows, 'BBM', (int) ($bRow[0]['n_lines'] ?? 0), (float) ($bRow[0]['amount'] ?? 0));
+    }
+    $hpp = fin_tour_hpp_source($f);
+    if ($hpp !== null) {
+        $hRow = report_run('SELECT COUNT(*) AS n_lines, COALESCE(SUM(tb.total_cost_hpp),0) AS amount FROM ' . $hpp['sql'], $hpp['types'], $hpp['params']);
+        $mergeExtra($rows, 'HPP / Modal Wisata', (int) ($hRow[0]['n_lines'] ?? 0), (float) ($hRow[0]['amount'] ?? 0));
     }
     return $rows;
 }
@@ -299,18 +387,20 @@ function fin_cash_summary(array $f): array
             COALESCE(SUM(CASE WHEN t.direction = 'out' AND t.source_type = 'payroll_period' THEN t.amount ELSE 0 END), 0) AS out_payroll,
             COALESCE(SUM(CASE WHEN t.direction = 'out' AND (t.source_type = 'crew_commission' OR LOWER(TRIM(t.category)) = 'biaya komisi karyawan') THEN t.amount ELSE 0 END), 0) AS out_commission,
             COALESCE(SUM(CASE WHEN t.direction = 'out' AND t.source_type = 'booking_bbm' THEN t.amount ELSE 0 END), 0) AS out_bbm,
+            COALESCE(SUM(CASE WHEN t.direction = 'out' AND (t.source_type = 'tour_settlement' OR LOWER(TRIM(t.category)) = 'biaya hpp & mitra wisata') THEN t.amount ELSE 0 END), 0) AS out_tour_hpp,
             COALESCE(SUM(CASE WHEN t.direction = 'out' AND (t.source_type IS NULL OR t.source_type <> 'payroll_period') THEN t.amount ELSE 0 END), 0) AS out_other
         FROM cash_transactions t
         WHERE " . ($w !== '' ? $w . ' AND ' : '') . 't.date BETWEEN ? AND ?';
     $r = report_run($sql, $wt . 'ss', array_merge($wp, [$f['from'], $f['to']]))[0] ?? [];
-    $inB    = (float) ($r['in_booking'] ?? 0);
-    $inO    = (float) ($r['in_other'] ?? 0);
-    $outP   = (float) ($r['out_payroll'] ?? 0);
-    $outC   = (float) ($r['out_commission'] ?? 0);
-    $outBbm = (float) ($r['out_bbm'] ?? 0);
-    $outO   = (float) ($r['out_other'] ?? 0);
-    $outTot = $outP + $outO;
-    $outTripSynced = $outC + $outBbm;
+    $inB        = (float) ($r['in_booking'] ?? 0);
+    $inO        = (float) ($r['in_other'] ?? 0);
+    $outP       = (float) ($r['out_payroll'] ?? 0);
+    $outC       = (float) ($r['out_commission'] ?? 0);
+    $outBbm     = (float) ($r['out_bbm'] ?? 0);
+    $outTourHpp = (float) ($r['out_tour_hpp'] ?? 0);
+    $outO       = (float) ($r['out_other'] ?? 0);
+    $outTot     = $outP + $outO;
+    $outTripSynced = $outC + $outBbm + $outTourHpp;
     return [
         'in_booking'      => $inB,
         'in_other'        => $inO,
@@ -318,6 +408,7 @@ function fin_cash_summary(array $f): array
         'out_payroll'     => $outP,
         'out_commission'  => $outC,
         'out_bbm'         => $outBbm,
+        'out_tour_hpp'    => $outTourHpp,
         'out_trip_synced' => $outTripSynced,
         'out_other'       => $outO,
         'out_operating'   => max(0.0, $outTot - $outTripSynced),
@@ -393,16 +484,25 @@ function fin_by_category(array $f): array
 {
     $map = [];
     $ensure = static function (string $bt, int $catId) use (&$map): string {
-        $btNorm = $bt === 'rental' ? 'rental' : 'travel';
+        $btNorm = match ($bt) {
+            'rental' => 'rental',
+            'tour'   => 'tour',
+            default  => 'travel',
+        };
         $k = $btNorm . ':' . $catId;
         if (!isset($map[$k])) {
+            $srvLbl = match ($btNorm) {
+                'rental' => 'Rental',
+                'tour'   => 'Paket Wisata',
+                default  => 'Travel',
+            };
             $map[$k] = [
                 'category_id'    => $catId,
                 'booking_type'   => $btNorm,
-                'service_label'  => $btNorm === 'rental' ? 'Rental' : 'Travel',
+                'service_label'  => $srvLbl,
                 'category_code'  => '',
                 'category_name'  => '',
-                'category_label' => 'Tanpa Kategori',
+                'category_label' => $btNorm === 'tour' ? 'Paket Wisata' : 'Tanpa Kategori',
                 'booking_count'  => 0,
                 'revenue'        => 0.0,
                 'paid'           => 0.0,
@@ -464,6 +564,20 @@ function fin_by_category(array $f): array
         foreach ($bbmRows as $br) {
             $k = $ensure('rental', (int) $br['category_id']);
             $map[$k]['cost'] += (float) ($br['cost_amt'] ?? 0);
+        }
+    }
+
+    $hpp = fin_tour_hpp_source($f);
+    if ($hpp !== null) {
+        $hppRows = report_run(
+            "SELECT COALESCE(SUM(tb.total_cost_hpp), 0) AS cost_amt FROM {$hpp['sql']}",
+            $hpp['types'],
+            $hpp['params']
+        );
+        $hppAmt = (float) ($hppRows[0]['cost_amt'] ?? 0);
+        if ($hppAmt > 0) {
+            $k = $ensure('tour', 0);
+            $map[$k]['cost'] += $hppAmt;
         }
     }
 
@@ -565,6 +679,7 @@ function fin_all(array $f, ?int $unpaid_limit = 200): array
             'out_operating'  => $outOp,
             'out_commission'  => (float) ($cash['out_commission'] ?? 0),
             'out_bbm'         => (float) ($cash['out_bbm'] ?? 0),
+            'out_tour_hpp'    => (float) ($cash['out_tour_hpp'] ?? 0),
             'out_trip_synced' => (float) ($cash['out_trip_synced'] ?? 0),
             'net_profit'      => $netProfit,
             'net_margin_pct' => $netMargin,
@@ -610,7 +725,7 @@ function fin_monthly(array $f): array
     $bbm = fin_rental_bbm_source($f);
     if ($bbm !== null) {
         $bbmRows = report_run(
-            "SELECT DATE_FORMAT(r.start_date, '%Y-%m') AS ym, COALESCE(SUM(r.bbm),0) AS total
+            "SELECT DATE_FORMAT(COALESCE(r.start_date, r.date), '%Y-%m') AS ym, COALESCE(SUM(r.bbm),0) AS total
              FROM {$bbm['sql']} GROUP BY ym",
             $bbm['types'],
             $bbm['params']
@@ -618,6 +733,19 @@ function fin_monthly(array $f): array
         foreach ($bbmRows as $br) {
             $ym = (string) $br['ym'];
             $cost_map[$ym] = ($cost_map[$ym] ?? 0.0) + (float) ($br['total'] ?? 0);
+        }
+    }
+    $hpp = fin_tour_hpp_source($f);
+    if ($hpp !== null) {
+        $hppRows = report_run(
+            "SELECT DATE_FORMAT(tb.date, '%Y-%m') AS ym, COALESCE(SUM(tb.total_cost_hpp),0) AS total
+             FROM {$hpp['sql']} GROUP BY ym",
+            $hpp['types'],
+            $hpp['params']
+        );
+        foreach ($hppRows as $hr) {
+            $ym = (string) $hr['ym'];
+            $cost_map[$ym] = ($cost_map[$ym] ?? 0.0) + (float) ($hr['total'] ?? 0);
         }
     }
 
@@ -767,7 +895,7 @@ function fin_daily(array $f): array
     $bbm = fin_rental_bbm_source($f);
     if ($bbm !== null) {
         $bbmRows = report_run(
-            "SELECT DATE_FORMAT(r.start_date, '%Y-%m-%d') AS d,
+            "SELECT DATE_FORMAT(COALESCE(r.start_date, r.date), '%Y-%m-%d') AS d,
                     COALESCE(SUM(r.bbm), 0) AS total
              FROM {$bbm['sql']}
              GROUP BY d",
@@ -781,6 +909,25 @@ function fin_daily(array $f): array
             }
             $ensure($d);
             $map[$d]['trip_cost'] += (float) ($br['total'] ?? 0);
+        }
+    }
+    $hpp = fin_tour_hpp_source($f);
+    if ($hpp !== null) {
+        $hppRows = report_run(
+            "SELECT DATE_FORMAT(tb.date, '%Y-%m-%d') AS d,
+                    COALESCE(SUM(tb.total_cost_hpp), 0) AS total
+             FROM {$hpp['sql']}
+             GROUP BY d",
+            $hpp['types'],
+            $hpp['params']
+        );
+        foreach ($hppRows as $hr) {
+            $d = (string) ($hr['d'] ?? '');
+            if ($d === '') {
+                continue;
+            }
+            $ensure($d);
+            $map[$d]['trip_cost'] += (float) ($hr['total'] ?? 0);
         }
     }
 

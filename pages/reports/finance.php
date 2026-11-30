@@ -121,7 +121,7 @@ require __DIR__ . '/../../includes/header.php';
                 <div class="col-12 col-sm-4 col-lg-2">
                     <label class="form-label small mb-1">Jenis Booking</label>
                     <select class="form-select form-select-sm" name="booking_type">
-                        <?php foreach (['all' => 'Semua', 'travel' => 'Travel', 'rental' => 'Rental'] as $k => $lbl): ?>
+                        <?php foreach (['all' => 'Semua', 'travel' => 'Travel', 'rental' => 'Rental', 'tour' => 'Paket Wisata'] as $k => $lbl): ?>
                             <option value="<?= e($k) ?>"<?= $f['booking_type'] === $k ? ' selected' : '' ?>><?= e($lbl) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -178,6 +178,7 @@ require __DIR__ . '/../../includes/header.php';
                         Operasional: <?= e(rupiah((float) ($cash['out_operating'] ?? $cash['out_other']))) ?>
                         <?php if ((float) ($cash['out_commission'] ?? 0) > 0): ?> · Komisi Kru: <?= e(rupiah((float) $cash['out_commission'])) ?><?php endif; ?>
                         <?php if ((float) ($cash['out_bbm'] ?? 0) > 0): ?> · BBM Trip: <?= e(rupiah((float) $cash['out_bbm'])) ?><?php endif; ?>
+                        <?php if ((float) ($cash['out_tour_hpp'] ?? 0) > 0): ?> · HPP Wisata: <?= e(rupiah((float) $cash['out_tour_hpp'])) ?><?php endif; ?>
                     </div>
                 </div>
                 <div class="col-6 col-md-3">
@@ -237,6 +238,9 @@ require __DIR__ . '/../../includes/header.php';
                 }
                 if ((float) ($netSum['out_bbm'] ?? 0) > 0) {
                     $syncedParts[] = 'BBM Trip ' . rupiah((float) $netSum['out_bbm']);
+                }
+                if ((float) ($netSum['out_tour_hpp'] ?? 0) > 0) {
+                    $syncedParts[] = 'HPP Wisata ' . rupiah((float) $netSum['out_tour_hpp']);
                 }
             ?>
             <div class="text-muted mt-2 pt-2 border-top" style="font-size:.78rem;">
@@ -327,25 +331,33 @@ require __DIR__ . '/../../includes/header.php';
         <div class="card-header bg-white fw-semibold">Pendapatan per Jenis Booking</div>
         <div class="table-responsive">
             <table class="table table-sm mb-0 align-middle">
-                <thead><tr><th>Jenis</th><th class="text-end">Pendapatan</th><th class="text-end">Terbayar</th><th class="text-end">Piutang</th></tr></thead>
+                <thead class="table-light"><tr><th>Jenis</th><th class="text-end">Pendapatan</th><th class="text-end">Terbayar</th><th class="text-end">Piutang</th></tr></thead>
                 <tbody>
                     <tr>
                         <td>Travel</td>
-                        <td class="text-end"><?= e(rupiah($rev['travel'])) ?></td>
-                        <td class="text-end text-muted" colspan="2">—</td>
+                        <td class="text-end"><?= e(rupiah((float) ($rev['travel'] ?? 0))) ?></td>
+                        <td class="text-end text-success"><?= e(rupiah((float) ($rev['travel_paid'] ?? 0))) ?></td>
+                        <td class="text-end <?= (float) ($rev['travel_receivable'] ?? 0) > 0.01 ? 'text-danger' : 'text-muted' ?>"><?= e(rupiah((float) ($rev['travel_receivable'] ?? 0))) ?></td>
                     </tr>
                     <tr>
                         <td>Rental</td>
-                        <td class="text-end"><?= e(rupiah($rev['rental'])) ?></td>
-                        <td class="text-end text-muted" colspan="2">—</td>
+                        <td class="text-end"><?= e(rupiah((float) ($rev['rental'] ?? 0))) ?></td>
+                        <td class="text-end text-success"><?= e(rupiah((float) ($rev['rental_paid'] ?? 0))) ?></td>
+                        <td class="text-end <?= (float) ($rev['rental_receivable'] ?? 0) > 0.01 ? 'text-danger' : 'text-muted' ?>"><?= e(rupiah((float) ($rev['rental_receivable'] ?? 0))) ?></td>
+                    </tr>
+                    <tr>
+                        <td>Paket Wisata</td>
+                        <td class="text-end"><?= e(rupiah((float) ($rev['tour'] ?? 0))) ?></td>
+                        <td class="text-end text-success"><?= e(rupiah((float) ($rev['tour_paid'] ?? 0))) ?></td>
+                        <td class="text-end <?= (float) ($rev['tour_receivable'] ?? 0) > 0.01 ? 'text-danger' : 'text-muted' ?>"><?= e(rupiah((float) ($rev['tour_receivable'] ?? 0))) ?></td>
                     </tr>
                 </tbody>
                 <tfoot class="table-light fw-semibold">
                     <tr>
                         <td>Total</td>
-                        <td class="text-end"><?= e(rupiah($rev['total'])) ?></td>
-                        <td class="text-end"><?= e(rupiah($rev['paid'])) ?></td>
-                        <td class="text-end"><?= e(rupiah($rev['receivable'])) ?></td>
+                        <td class="text-end"><?= e(rupiah((float) $rev['total'])) ?></td>
+                        <td class="text-end text-success"><?= e(rupiah((float) $rev['paid'])) ?></td>
+                        <td class="text-end text-danger"><?= e(rupiah((float) $rev['receivable'])) ?></td>
                     </tr>
                 </tfoot>
             </table>
@@ -380,7 +392,8 @@ require __DIR__ . '/../../includes/header.php';
                 ?>
                     <tr>
                         <td><?= e((string) $r['category_label']) ?></td>
-                        <td><span class="badge <?= $r['booking_type'] === 'rental' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle' ?>"><?= e((string) $r['service_label']) ?></span></td>
+                        <?php $catSrvCls = match ($r['booking_type'] ?? 'travel') { 'rental' => 'bg-success-subtle text-success border border-success-subtle', 'tour' => 'bg-info-subtle text-info-emphasis border border-info-subtle', default => 'bg-primary-subtle text-primary border border-primary-subtle' }; ?>
+                        <td><span class="badge <?= e($catSrvCls) ?>"><?= e((string) $r['service_label']) ?></span></td>
                         <td class="text-end"><?= (int) $r['booking_count'] ?></td>
                         <td class="text-end"><?= e(rupiah((float) $r['revenue'])) ?></td>
                         <td class="text-end"><?= e(rupiah((float) $r['paid'])) ?></td>
@@ -635,12 +648,14 @@ require __DIR__ . '/../../includes/header.php';
                 </tr></thead>
                 <tbody>
                 <?php foreach ($unpaid as $r):
-                    $unpHref = APP_URL . '/pages/' . ($r['booking_type'] === 'rental' ? 'rental' : 'travel') . '/bookings/detail.php?id=' . (int) $r['id'] . '&tab=payment#tab-payment';
+                    $unpDir  = match ($r['booking_type'] ?? 'travel') { 'rental' => 'rental', 'tour' => 'tour', default => 'travel' };
+                    $unpLbl  = match ($r['booking_type'] ?? 'travel') { 'rental' => 'Rental', 'tour' => 'Paket Wisata', default => 'Travel' };
+                    $unpHref = APP_URL . '/pages/' . $unpDir . '/bookings/detail.php?id=' . (int) $r['id'] . '&tab=payment#tab-payment';
                 ?>
                     <tr>
                         <td><a class="text-decoration-none fw-medium" href="<?= e($unpHref) ?>"><?= e((string) $r['document_number']) ?></a></td>
                         <td><?= e(tanggal_indo((string) $r['date'])) ?></td>
-                        <td><?= e(ucfirst((string) $r['booking_type'])) ?></td>
+                        <td><?= e($unpLbl) ?></td>
                         <td class="text-end"><?= e(rupiah((float) $r['total_price'])) ?></td>
                         <td class="text-end"><?= e(rupiah((float) $r['total_payment'])) ?></td>
                         <td class="text-end fw-semibold text-danger"><?= e(rupiah((float) $r['outstanding'])) ?></td>
@@ -828,10 +843,10 @@ require __DIR__ . '/../../includes/header.php';
     charts.push(new Chart(elType, {
       type: 'doughnut',
       data: {
-        labels: ['Travel', 'Rental'],
+        labels: ['Travel', 'Rental', 'Paket Wisata'],
         datasets: [{
-          data: [<?= (float) $rev['travel'] ?>, <?= (float) $rev['rental'] ?>],
-          backgroundColor: ['#0d6efd', '#fd7e14'],
+          data: [<?= (float) $rev['travel'] ?>, <?= (float) $rev['rental'] ?>, <?= (float) ($rev['tour'] ?? 0) ?>],
+          backgroundColor: ['#0d6efd', '#fd7e14', '#198754'],
           borderColor: initPal.surface,
           borderWidth: 2
         }]

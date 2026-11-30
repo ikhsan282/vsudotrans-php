@@ -48,10 +48,11 @@ array_unshift($table, ['Ringkasan', ''],
     ['Arus Kas Bersih', (float) $cash['net_cash_flow']], ['']);
 
 $table[] = ['Pendapatan per Jenis', ''];
-$table[] = ['Jenis', 'Pendapatan'];
-$table[] = ['Travel', (float) $rev['travel']];
-$table[] = ['Rental', (float) $rev['rental']];
-$table[] = ['TOTAL', (float) $rev['total']];
+$table[] = ['Jenis', 'Pendapatan', 'Terbayar', 'Piutang'];
+$table[] = ['Travel', (float) ($rev['travel'] ?? 0), (float) ($rev['travel_paid'] ?? 0), (float) ($rev['travel_receivable'] ?? 0)];
+$table[] = ['Rental', (float) ($rev['rental'] ?? 0), (float) ($rev['rental_paid'] ?? 0), (float) ($rev['rental_receivable'] ?? 0)];
+$table[] = ['Paket Wisata', (float) ($rev['tour'] ?? 0), (float) ($rev['tour_paid'] ?? 0), (float) ($rev['tour_receivable'] ?? 0)];
+$table[] = ['TOTAL', (float) $rev['total'], (float) $rev['paid'], (float) $rev['receivable']];
 $table[] = [''];
 
 $table[] = ['', 'Pendapatan & Laba per Kategori Layanan'];
@@ -130,7 +131,8 @@ $table[] = [''];
 $table[] = ['', 'Tagihan Belum Lunas'];
 $table[] = ['No. Dokumen', 'Tanggal', 'Jenis', 'Nilai', 'Terbayar', 'Sisa'];
 foreach ($unpaid as $r) {
-    $table[] = [(string) $r['document_number'], (string) $r['date'], (string) $r['booking_type'],
+    $btLbl = match ($r['booking_type'] ?? 'travel') { 'rental' => 'Rental', 'tour' => 'Paket Wisata', default => 'Travel' };
+    $table[] = [(string) $r['document_number'], (string) $r['date'], $btLbl,
         (float) $r['total_price'], (float) $r['total_payment'], (float) $r['outstanding']];
 }
 $table[] = ['TOTAL', '', '', (float) $ut['price'], (float) $ut['paid'], (float) $ut['outstanding']];

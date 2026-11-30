@@ -2156,12 +2156,19 @@ function tour_partner_balances(int $companyId): array
     return $rows;
 }
 
-/** Laporan Profitabilitas Paket Wisata & Batch Open Trip. */
+/** Laporan Profitabilitas Paket Wisata & Batch Open Trip (`$companyId <= 0` = semua perusahaan). */
 function tour_profit_report(int $companyId, string $from, string $to, string $tripModeFilter = ''): array
 {
     tour_ensure_schema();
     $db = db();
     $modeSql = in_array($tripModeFilter, ['private', 'open_trip'], true) ? " AND tb.trip_mode = '" . $db->real_escape_string($tripModeFilter) . "'" : '';
+
+    $bindCid = $companyId > 0;
+    $tbCidSql = $bindCid ? 'tb.company_id = ?' : 'tb.company_id > 0';
+    $stCidSql = $bindCid ? 'company_id = ?' : 'company_id > 0';
+    $tsCidSql = $bindCid ? 'ts.company_id = ?' : 'ts.company_id > 0';
+    $types    = $bindCid ? 'iss' : 'ss';
+    $params   = $bindCid ? [$companyId, $from, $to] : [$from, $to];
 
     $stKpi = $db->prepare("SELECT
             COUNT(*) AS booking_count,
@@ -2171,11 +2178,11 @@ function tour_profit_report(int $companyId, string $from, string $to, string $tr
             COALESCE(SUM(tb.total_cost_hpp), 0) AS total_hpp,
             COALESCE(SUM(tb.estimated_profit), 0) AS gross_profit
         FROM tour_bookings tb
-        WHERE tb.company_id = ? AND tb.date BETWEEN ? AND ? {$modeSql}
+        WHERE {$tbCidSql} AND tb.date BETWEEN ? AND ? {$modeSql}
           AND COALESCE((SELECT h.to_status FROM booking_status_history h
                          WHERE h.booking_type = 'tour' AND h.booking_id = tb.id
                          ORDER BY h.id DESC LIMIT 1), 'draft') <> 'cancelled'");
-    $stKpi->bind_param('iss', $companyId, $from, $to);
+    $stKpi->bind_param($types, ...$params);
     $stKpi->execute();
     $kpi = $stKpi->get_result()->fetch_assoc() ?: [];
     $stKpi->close();
@@ -2185,8 +2192,8 @@ function tour_profit_report(int $companyId, string $from, string $to, string $tr
     $hpp  = (float) ($kpi['total_hpp'] ?? 0);
     $prof = (float) ($kpi['gross_profit'] ?? 0);
 
-    $stSett = $db->prepare('SELECT COALESCE(SUM(amount), 0) FROM tour_partner_settlements WHERE company_id = ? AND settlement_date BETWEEN ? AND ?');
-    $stSett->bind_param('iss', $companyId, $from, $to);
+    $stSett = $db->prepare("SELECT COALESCE(SUM(amount), 0) FROM tour_partner_settlements WHERE {$stCidSql} AND settlement_date BETWEEN ? AND ?");
+    $stSett->bind_param($types, ...$params);
     $stSett->execute();
     $settledPeriod = (float) ($stSett->get_result()->fetch_column() ?: 0);
     $stSett->close();
@@ -2200,13 +2207,13 @@ function tour_profit_report(int $companyId, string $from, string $to, string $tr
             COALESCE(SUM(tb.estimated_profit), 0) AS profit
         FROM tour_bookings tb
         JOIN tour_packages tp ON tp.id = tb.package_id
-        WHERE tb.company_id = ? AND tb.date BETWEEN ? AND ? {$modeSql}
+        WHERE {$tbCidSql} AND tb.date BETWEEN ? AND ? {$modeSql}
           AND COALESCE((SELECT h.to_status FROM booking_status_history h
                          WHERE h.booking_type = 'tour' AND h.booking_id = tb.id
                          ORDER BY h.id DESC LIMIT 1), 'draft') <> 'cancelled'
         GROUP BY tp.id, tp.code, tp.name, tp.trip_mode, tp.destination
         ORDER BY revenue DESC");
-    $stPkg->bind_param('iss', $companyId, $from, $to);
+    $stPkg->bind_param($types, ...$params);
     $stPkg->execute();
     $byPackage = $stPkg->get_result()->fetch_all(MYSQLI_ASSOC);
     $stPkg->close();
@@ -2224,13 +2231,32 @@ function tour_profit_report(int $companyId, string $from, string $to, string $tr
           AND COALESCE((SELECT h.to_status FROM booking_status_history h
                          WHERE h.booking_type = 'tour' AND h.booking_id = tb.id
                          ORDER BY h.id DESC LIMIT 1), 'draft') <> 'cancelled'
-        WHERE ts.company_id = ? AND ts.start_date BETWEEN ? AND ?
+        WHERE {$tsCidSql} AND ts.start_date BETWEEN ? AND ?
         GROUP BY ts.id, ts.code, ts.start_date, ts.end_date, ts.quota_max, ts.status, tp.name
         ORDER BY ts.start_date DESC");
-    $stSch->bind_param('iss', $companyId, $from, $to);
+    $stSch->bind_param($types, ...$params);
     $stSch->execute();
     $bySchedule = $stSch->get_result()->fetch_all(MYSQLI_ASSOC);
     $stSch->close();
+
+    $stBk = $db->prepare("SELECT tb.id, tb.company_id, tb.document_number, tb.date, tb.trip_mode,
+            tb.pax_count, tb.total_price, tb.total_payment, tb.total_cost_hpp, tb.estimated_profit,
+            tp.name AS package_name, COALESCE(p.name, '-') AS passenger_name,
+            COALESCE((SELECT h.to_status FROM booking_status_history h
+                       WHERE h.booking_type = 'tour' AND h.booking_id = tb.id
+                       ORDER BY h.id DESC LIMIT 1), 'draft') AS status
+        FROM tour_bookings tb
+        JOIN tour_packages tp ON tp.id = tb.package_id
+        LEFT JOIN passengers p ON p.id = tb.passenger_id
+        WHERE {$tbCidSql} AND tb.date BETWEEN ? AND ? {$modeSql}
+          AND COALESCE((SELECT h.to_status FROM booking_status_history h
+                         WHERE h.booking_type = 'tour' AND h.booking_id = tb.id
+                         ORDER BY h.id DESC LIMIT 1), 'draft') <> 'cancelled'
+        ORDER BY tb.date DESC, tb.id DESC");
+    $stBk->bind_param($types, ...$params);
+    $stBk->execute();
+    $bookings = $stBk->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stBk->close();
 
     return [
         'summary' => [
@@ -2246,5 +2272,6 @@ function tour_profit_report(int $companyId, string $from, string $to, string $tr
         ],
         'by_package'  => $byPackage,
         'by_schedule' => $bySchedule,
+        'bookings'    => $bookings,
     ];
 }

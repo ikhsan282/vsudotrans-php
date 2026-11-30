@@ -30,6 +30,7 @@ function ops_assign_source(array $f, string $alias = 'ta'): array
     [$w, $wt, $wp] = report_scope("{$alias}.company_id", $f);
     $cond  = $w !== '' ? $w . ' AND ' : '';
     $cond .= "{$alias}.started_at >= ? AND {$alias}.started_at < DATE_ADD(?, INTERVAL 1 DAY)";
+    $cond .= ' AND ' . report_not_cancelled_sql("{$alias}.booking_type", "{$alias}.booking_id");
     $types  = $wt . 'ss';
     $params = array_merge($wp, [$f['from'], $f['to']]);
     if ($f['booking_type'] !== 'all') {
@@ -115,11 +116,12 @@ function ops_completion(array $f): array
  */
 function ops_booking_status(array $f): array
 {
-    // report_joined() membungkus sumber sekali lagi → alias `x` valid di JOIN.
-    $j = report_joined($f);
-    return report_run("SELECT COALESCE(h.to_status, 'draft') AS status,
+    // Sertakan semua status (termasuk cancelled) agar tabel status mencerminkan sebaran penuh.
+    $j = report_joined(array_merge($f, ['status' => 'all', 'pay_status' => 'all']));
+    $rows = report_run("SELECT COALESCE(h.to_status, 'draft') AS status,
         SUM(x.booking_type = 'travel') AS travel,
         SUM(x.booking_type = 'rental') AS rental,
+        SUM(x.booking_type = 'tour') AS tour,
         COUNT(*) AS total
         FROM {$j['sql']}
         LEFT JOIN booking_status_history h
@@ -128,37 +130,51 @@ function ops_booking_status(array $f): array
                              AND h2.booking_id = x.id
                              AND h2.company_id = x.company_id)
         GROUP BY status ORDER BY total DESC, status ASC", $j['types'], $j['params']);
+    foreach ($rows as &$r) {
+        $r['status_label'] = booking_status_label((string) $r['status']);
+    }
+    unset($r);
+    return $rows;
 }
 
 /** Operasional booking per kategori layanan (aktif/berjalan, selesai, batal, tingkat selesai %). */
 function ops_by_category(array $f): array
 {
-    $j = report_joined($f);
+    $j = report_joined(array_merge($f, ['status' => 'all', 'pay_status' => 'all']));
+    $hasTour = report_has_tour_table();
+    $tpJoin  = $hasTour ? " LEFT JOIN tour_packages tp ON x.booking_type = 'tour' AND tp.id = x.tour_package_id" : '';
+    $tpSel   = $hasTour ? ", COALESCE(tp.name, '') AS tour_package_name" : ", '' AS tour_package_name";
+    $tpGrp   = $hasTour ? ', tour_package_name' : '';
     $rows = report_run(
         "SELECT COALESCE(x.category_vehicle_id, 0) AS category_id,
                 x.booking_type,
                 COALESCE(cv.code, '') AS category_code,
-                COALESCE(cv.name, '') AS category_name,
+                COALESCE(cv.name, '') AS category_name{$tpSel},
                 COUNT(*) AS total,
                 COALESCE(SUM(COALESCE(h.to_status, 'draft') NOT IN ('done', 'cancelled')), 0) AS berjalan,
                 COALESCE(SUM(COALESCE(h.to_status, 'draft') = 'done'), 0) AS selesai,
                 COALESCE(SUM(COALESCE(h.to_status, 'draft') = 'cancelled'), 0) AS dibatalkan
            FROM {$j['sql']}
-           LEFT JOIN category_vehicles cv ON cv.id = x.category_vehicle_id
+           LEFT JOIN category_vehicles cv ON cv.id = x.category_vehicle_id{$tpJoin}
            LEFT JOIN booking_status_history h
                   ON h.id = (SELECT MAX(h2.id) FROM booking_status_history h2
                               WHERE h2.booking_type = x.booking_type
                                 AND h2.booking_id = x.id
                                 AND h2.company_id = x.company_id)
-          GROUP BY category_id, x.booking_type, category_code, category_name
+          GROUP BY category_id, x.booking_type, category_code, category_name{$tpGrp}
           ORDER BY total DESC, category_name ASC",
         $j['types'],
         $j['params']
     );
     foreach ($rows as &$r) {
-        $lbl = trim(($r['category_code'] !== '' ? $r['category_code'] . ' - ' : '') . $r['category_name']);
-        $r['category_label'] = $lbl !== '' ? $lbl : 'Tanpa Kategori';
-        $r['service_label']  = $r['booking_type'] === 'rental' ? 'Rental' : 'Travel';
+        if ($r['booking_type'] === 'tour') {
+            $r['category_label'] = ($r['tour_package_name'] ?? '') !== '' ? (string) $r['tour_package_name'] : 'Paket Wisata';
+            $r['service_label']  = 'Paket Wisata';
+        } else {
+            $lbl = trim(($r['category_code'] !== '' ? $r['category_code'] . ' - ' : '') . $r['category_name']);
+            $r['category_label'] = $lbl !== '' ? $lbl : 'Tanpa Kategori';
+            $r['service_label']  = $r['booking_type'] === 'rental' ? 'Rental' : 'Travel';
+        }
         $activeCnt = max(0, (int) $r['total'] - (int) $r['dibatalkan']);
         $r['persen'] = $activeCnt > 0 ? round(((int) $r['selesai'] * 100) / $activeCnt, 1) : 0.0;
     }

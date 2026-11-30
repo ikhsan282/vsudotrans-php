@@ -13,6 +13,8 @@ function ok(bool $c, string $msg): void { global $fails; echo ($c ? '  ok  ' : '
 $c = db();
 // Fixture sementara: perusahaan B + booking travel B untuk uji scoping. Dibersihkan di akhir.
 // DB fresh kosong: fixture wajib lengkap (wilayah + penumpang) agar FK booking terpenuhi.
+$c->query("DELETE FROM booking_status_history WHERE changed_by = 'reports-check'");
+$c->query("DELETE FROM rental_car_bookings WHERE document_number LIKE 'RNT-CHK%'");
 $c->query("DELETE FROM travel_ticket_bookings WHERE document_number LIKE 'TRV-CHK%'");
 $c->query("DELETE FROM passengers WHERE code = 'CHK-PAX'");
 $c->query("DELETE FROM branches WHERE code = 'CHK-BR' OR id = 9901");
@@ -31,22 +33,41 @@ $c->query("INSERT INTO travel_ticket_bookings
     (id, company_id, branch_id, document_number, date, time, pickup_point_district_id, delivery_point_district_id,
      total_price, total_payment, passenger_id, created_user)
     VALUES ($bid, 990, 9901, 'TRV-CHKB01', '2026-10-15', '09:00:00', 1, 1, 777777, 0, 990, 'reports-check')");
+// Rental dibuat 2026-09-29 tapi start_date 2026-10-20 -> harus ikut Oktober
+$c->query("INSERT INTO rental_car_bookings
+    (id, company_id, branch_id, document_number, date, start_date, end_date, time,
+     pickup_point_district_id, delivery_point_district_id, total_price, total_payment, passenger_id, created_user)
+    VALUES (99002, 990, 9901, 'RNT-CHKB02', '2026-09-29', '2026-10-20', '2026-10-22', '08:00:00', 1, 1, 500000, 500000, 990, 'reports-check')");
+// Travel cancelled pada 2026-10-18 -> dikecualikan di filter default (status=active)
+$c->query("INSERT INTO travel_ticket_bookings
+    (id, company_id, branch_id, document_number, date, time, pickup_point_district_id, delivery_point_district_id,
+     total_price, total_payment, passenger_id, created_user)
+    VALUES (99003, 990, 9901, 'TRV-CHKCXL', '2026-10-18', '10:00:00', 1, 1, 333000, 0, 990, 'reports-check')");
+$c->query("INSERT INTO booking_status_history (company_id, booking_type, booking_id, from_status, to_status, reason, changed_by)
+    VALUES (990, 'travel', 99003, 'draft', 'cancelled', 'Uji batal reports_check', 'reports-check')");
 
 try {
-    // --- 1. Rentang uji: super admin (lihat semua) vs scoped company 1 ---
+    // --- 1. Rentang uji: super admin (lihat semua, default status=active mengecualikan cancelled) ---
     $f_all = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'booking_type' => 'all']);
 
-    // Super Admin: cocokkan dengan COUNT/SUM langsung di DB.
+    // Super Admin: cocokkan dengan COUNT/SUM langsung di DB (non-cancelled, rental pakai start_date, termasuk tour jika ada).
     $_SESSION['role_name'] = 'Super Admin';
     $_SESSION['company_id'] = 1;
     $s = report_summary($f_all);
-    $direct = $c->query("SELECT (SELECT COUNT(*) FROM travel_ticket_bookings WHERE date BETWEEN '2026-10-01' AND '2026-10-31')
-        + (SELECT COUNT(*) FROM rental_car_bookings WHERE date BETWEEN '2026-10-01' AND '2026-10-31') AS n")->fetch_assoc();
+    $nc = static fn(string $tp, string $col): string =>
+        "COALESCE((SELECT h.to_status FROM booking_status_history h WHERE h.booking_type='{$tp}' AND h.booking_id={$col} ORDER BY h.id DESC LIMIT 1),'draft') <> 'cancelled'";
+    $hasTour = report_has_tour_table();
+    $tourCntSql = $hasTour ? " + (SELECT COUNT(*) FROM tour_bookings tb WHERE tb.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('tour', 'tb.id') . ")" : '';
+    $tourSumSql = $hasTour ? " + (SELECT COALESCE(SUM(total_price),0) FROM tour_bookings tb WHERE tb.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('tour', 'tb.id') . ")" : '';
+    $tourPaySql = $hasTour ? " + (SELECT COALESCE(SUM(total_payment),0) FROM tour_bookings tb WHERE tb.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('tour', 'tb.id') . ")" : '';
+
+    $direct = $c->query("SELECT (SELECT COUNT(*) FROM travel_ticket_bookings b WHERE b.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('travel', 'b.id') . ")
+        + (SELECT COUNT(*) FROM rental_car_bookings b WHERE COALESCE(b.start_date, b.date) BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('rental', 'b.id') . "){$tourCntSql} AS n")->fetch_assoc();
     $dsum = $c->query("SELECT
-        (SELECT COALESCE(SUM(total_price),0) FROM travel_ticket_bookings WHERE date BETWEEN '2026-10-01' AND '2026-10-31')
-      + (SELECT COALESCE(SUM(total_price),0) FROM rental_car_bookings WHERE date BETWEEN '2026-10-01' AND '2026-10-31') AS tp,
-        (SELECT COALESCE(SUM(total_payment),0) FROM travel_ticket_bookings WHERE date BETWEEN '2026-10-01' AND '2026-10-31')
-      + (SELECT COALESCE(SUM(total_payment),0) FROM rental_car_bookings WHERE date BETWEEN '2026-10-01' AND '2026-10-31') AS pay")->fetch_assoc();
+        (SELECT COALESCE(SUM(total_price),0) FROM travel_ticket_bookings b WHERE b.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('travel', 'b.id') . ")
+      + (SELECT COALESCE(SUM(total_price),0) FROM rental_car_bookings b WHERE COALESCE(b.start_date, b.date) BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('rental', 'b.id') . "){$tourSumSql} AS tp,
+        (SELECT COALESCE(SUM(total_payment),0) FROM travel_ticket_bookings b WHERE b.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('travel', 'b.id') . ")
+      + (SELECT COALESCE(SUM(total_payment),0) FROM rental_car_bookings b WHERE COALESCE(b.start_date, b.date) BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('rental', 'b.id') . "){$tourPaySql} AS pay")->fetch_assoc();
     ok((int) $s['total_bookings'] === (int) $direct['n'],
         "summary.total_bookings cocok DB ({$s['total_bookings']} = {$direct['n']})");
     ok(abs((float) $s['total_price'] - (float) $dsum['tp']) < 0.01,
@@ -55,8 +76,17 @@ try {
         "summary.total_payment cocok DB ({$s['total_payment']} = {$dsum['pay']})");
     ok(abs((float) $s['total_receivable'] - ((float) $dsum['tp'] - (float) $dsum['pay'])) < 0.01,
         'summary.total_receivable = nilai - terbayar');
+    // Verifikasi cancelled dikecualikan secara default, rental start_date masuk, dan filter status=cancelled menemukan TRV-CHKCXL
+    $detAll = report_details($f_all, null);
+    $detDocs = array_column($detAll, 'document_number');
+    ok(count($detAll) === (int) $s['total_bookings'], 'report_details cocok dengan summary.total_bookings');
+    ok(in_array('RNT-CHKB02', $detDocs, true), 'rental start_date 2026-10-20 masuk periode Oktober');
+    ok(!in_array('TRV-CHKCXL', $detDocs, true), 'booking cancelled (TRV-CHKCXL) dikecualikan di filter default active');
+    $f_cxl = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'status' => 'cancelled']);
+    $cxlDocs = array_column(report_details($f_cxl, null), 'document_number');
+    ok(in_array('TRV-CHKCXL', $cxlDocs, true), 'filter status=cancelled menampilkan TRV-CHKCXL');
     // Booking company 990 harus terlihat oleh Super Admin.
-    ok((int) $s['total_bookings'] >= 1, 'Super Admin melihat lintas perusahaan');
+    ok((int) $s['total_bookings'] >= 2, 'Super Admin melihat lintas perusahaan');
 
     // --- 2. Scoping: perusahaan 1 tidak boleh melihat baris company 990 ---
     $_SESSION['role_name'] = 'Admin Perusahaan';
@@ -65,14 +95,15 @@ try {
     $p1 = report_by_period($f_all);
     $seen_b = false;
     foreach ($p1 as $r) { if ((float) $r['total_receivable'] > 700000) { $seen_b = true; } }
-    $own = $c->query("SELECT COUNT(*) FROM travel_ticket_bookings WHERE company_id = 1 AND date BETWEEN '2026-10-01' AND '2026-10-31'")->fetch_row()[0];
-    $own_rental = $c->query("SELECT COUNT(*) FROM rental_car_bookings WHERE company_id = 1 AND date BETWEEN '2026-10-01' AND '2026-10-31'")->fetch_row()[0];
-    ok((int) $s1['total_bookings'] === (int) $own + (int) $own_rental,
-        "scoping: company 1 hanya melihat booking-nya ({$s1['total_bookings']} = $own + $own_rental)");
+    $own = $c->query("SELECT COUNT(*) FROM travel_ticket_bookings b WHERE b.company_id = 1 AND b.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('travel', 'b.id'))->fetch_row()[0];
+    $own_rental = $c->query("SELECT COUNT(*) FROM rental_car_bookings b WHERE b.company_id = 1 AND COALESCE(b.start_date, b.date) BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('rental', 'b.id'))->fetch_row()[0];
+    $own_tour = $hasTour ? (int) $c->query("SELECT COUNT(*) FROM tour_bookings b WHERE b.company_id = 1 AND b.date BETWEEN '2026-10-01' AND '2026-10-31' AND " . $nc('tour', 'b.id'))->fetch_row()[0] : 0;
+    ok((int) $s1['total_bookings'] === (int) $own + (int) $own_rental + $own_tour,
+        "scoping: company 1 hanya melihat booking-nya ({$s1['total_bookings']} = $own + $own_rental + $own_tour)");
     ok(!$seen_b, 'scoping: baris company 990 (777777) tidak bocor ke laporan company 1');
     // Query mentah sebagai cross-check
     $leak = $c->query("SELECT COUNT(*) FROM travel_ticket_bookings WHERE company_id = 990")->fetch_row()[0];
-    ok((int) $leak === 1, 'fixture company 990 memang ada di DB (bukti uji scoping valid)');
+    ok((int) $leak >= 1, 'fixture company 990 memang ada di DB (bukti uji scoping valid)');
 
     // --- 3. booking_type ngawur tidak error & tidak bocor ---
     $fx = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'booking_type' => 'xxx']);
@@ -200,6 +231,8 @@ try {
 
 } finally {
     // Bersihkan fixture.
+    $c->query("DELETE FROM booking_status_history WHERE changed_by = 'reports-check'");
+    $c->query("DELETE FROM rental_car_bookings WHERE document_number LIKE 'RNT-CHK%'");
     $c->query("DELETE FROM travel_ticket_bookings WHERE document_number LIKE 'TRV-CHK%'");
     $c->query("DELETE FROM passengers WHERE code = 'CHK-PAX'");
     $c->query("DELETE FROM branches WHERE code = 'CHK-BR'");

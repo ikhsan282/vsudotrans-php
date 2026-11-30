@@ -33,55 +33,109 @@ function rpt_is_total(array $row): bool
     return false;
 }
 
-/** Buat HTML laporan generik dari $table. */
+/** Buat HTML laporan generik dari $table (tiap bagian berdiri dengan jumlah kolom aslinya). */
 function rpt_table_html(array $table, string $title, string $sub, ?array $company = null): string
 {
     $css = pdf_base_css();
-    $cols = 0;
-    foreach ($table as $r) {
-        $cols = max($cols, count($r));
-    }
 
-    $body = '';
-    $in_table = false;
+    $sections = [];
+    $cur = ['title' => null, 'rows' => []];
     foreach ($table as $row) {
-        if (!$row) {
+        if (!$row || (count($row) === 1 && trim((string) $row[0]) === '')) {
+            if ($cur['rows'] || $cur['title'] !== null) {
+                $sections[] = $cur;
+                $cur = ['title' => null, 'rows' => []];
+            }
             continue;
         }
         if (rpt_is_section($row)) {
-            if ($in_table) {
-                $body .= '</tbody></table>';
-                $in_table = false;
+            if ($cur['rows'] || $cur['title'] !== null) {
+                $sections[] = $cur;
             }
-            $body .= '<h3>' . htmlspecialchars((string) $row[1], ENT_QUOTES, 'UTF-8') . '</h3>';
+            $cur = ['title' => (string) $row[1], 'rows' => []];
             continue;
         }
-        if (!$in_table) {
-            $body .= '<table><tbody>';
-            $in_table = true;
-        }
-        $is_total = rpt_is_total($row);
-        $body .= '<tr' . ($is_total ? ' class="tot"' : '') . '>';
-        for ($i = 0; $i < $cols; $i++) {
-            $v = $row[$i] ?? '';
-            if (is_bool($v)) {
-                $v = $v ? 'Ya' : 'Tidak';
-            }
-            $is_num = is_int($v) || is_float($v);
-            $txt = $is_num
-                ? (is_float($v) && abs($v - round($v)) > 0.0001 ? number_format((float) $v, 2, ',', '.') : number_format((float) $v, 0, ',', '.'))
-                : (string) $v;
-            $body .= '<td' . ($is_num ? ' class="right"' : '') . '>' . htmlspecialchars($txt, ENT_QUOTES, 'UTF-8') . '</td>';
-        }
-        $body .= '</tr>';
+        $cur['rows'][] = $row;
     }
-    if ($in_table) {
+    if ($cur['rows'] || $cur['title'] !== null) {
+        $sections[] = $cur;
+    }
+
+    $renderCell = static function ($v): array {
+        if (is_bool($v)) {
+            $v = $v ? 'Ya' : 'Tidak';
+        }
+        $is_num = is_int($v) || is_float($v);
+        $txt = $is_num
+            ? (is_float($v) && abs($v - round($v)) > 0.0001 ? number_format((float) $v, 2, ',', '.') : number_format((float) $v, 0, ',', '.'))
+            : (string) $v;
+        return [$is_num, htmlspecialchars($txt, ENT_QUOTES, 'UTF-8')];
+    };
+
+    $body = '';
+    foreach ($sections as $sec) {
+        $rows = $sec['rows'];
+        if (!$rows && $sec['title'] === null) {
+            continue;
+        }
+        $secTitle = $sec['title'];
+        $secRows  = $rows;
+        // Dukung pola ['Judul Bagian', ''] di baris awal bagian (tanpa leading empty cell)
+        if ($secTitle === null && count($secRows) >= 2 && count($secRows[0]) === 2 && trim((string) $secRows[0][0]) !== '' && trim((string) $secRows[0][1]) === '') {
+            $secTitle = (string) $secRows[0][0];
+            array_shift($secRows);
+        }
+        if ($secTitle !== null) {
+            $body .= '<h3>' . htmlspecialchars($secTitle, ENT_QUOTES, 'UTF-8') . '</h3>';
+        }
+        if (!$secRows) {
+            continue;
+        }
+
+        $secCols = 0;
+        foreach ($secRows as $sr) {
+            $secCols = max($secCols, count($sr));
+        }
+
+        $hasHeaderRow = false;
+        $isKvSummary  = $secTitle !== null && stripos($secTitle, 'Ringkasan') !== false && $secCols === 2;
+        if (!$isKvSummary && count($secRows) >= 2) {
+            $firstRow = $secRows[0];
+            $strCells = 0;
+            foreach ($firstRow as $fc) {
+                if (is_string($fc) && trim($fc) !== '' && !is_numeric(trim($fc))) {
+                    $strCells++;
+                }
+            }
+            $hasHeaderRow = $strCells >= 2 && !rpt_is_total($firstRow);
+        }
+
+        $body .= '<table>';
+        if ($hasHeaderRow) {
+            $hdr = array_shift($secRows);
+            $body .= '<thead><tr class="hdr">';
+            for ($i = 0; $i < $secCols; $i++) {
+                $body .= '<th>' . htmlspecialchars((string) ($hdr[$i] ?? ''), ENT_QUOTES, 'UTF-8') . '</th>';
+            }
+            $body .= '</tr></thead>';
+        }
+        $body .= '<tbody>';
+        foreach ($secRows as $row) {
+            $is_total = rpt_is_total($row);
+            $body .= '<tr' . ($is_total ? ' class="tot"' : '') . '>';
+            for ($i = 0; $i < $secCols; $i++) {
+                [$is_num, $txt] = $renderCell($row[$i] ?? '');
+                $body .= '<td' . ($is_num ? ' class="right"' : '') . '>' . $txt . '</td>';
+            }
+            $body .= '</tr>';
+        }
         $body .= '</tbody></table>';
     }
 
-    return '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><meta charset="utf-8">'
+    return '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">'
         . '<title>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</title><style>' . $css . '
            body { padding: 12px; }
+           tr.hdr th { font-weight: bold; background: #eef3f8; color: #0d3b66; text-align: left; }
            tr.tot td { font-weight: bold; background: #f1f3f5; }
            .toolbar { margin-bottom: 12px; }
            .btn { font-family: "DejaVu Sans", sans-serif; font-size: 12px; padding: 7px 12px;
