@@ -188,9 +188,11 @@ try {
         && ($r3['new_passenger']['name'] ?? '') === 'Rina Kusuma'
         && ($r3['new_passenger']['phone'] ?? '') === '6285799887766', 'C3: Pelanggan baru a.n. Rina Kusuma & normalisasi HP 628...');
 
-    // Case 4: Sapaan kasual WA tidak boleh memicu false-positive pelanggan baru "Mau Pesan"
+    // Case 4: Sapaan kasual WA & kata "antar" tidak boleh memicu false-positive pelanggan baru
     $r4 = $runLocal('travel', 'Halo kak mau pesan travel besok ke Bandung');
     bap_ok(empty($r4['new_passenger']), 'C4: "Halo kak mau pesan travel" tidak menghasilkan new_passenger palsu');
+    $r4b = $runLocal('travel', 'Travel reguler 2 orang besok jam 08.00 jemput Pondok Aren Tangsel antar ke Cirebon');
+    bap_ok(empty($r4b['new_passenger']), 'C4b: Kata "antar" tidak menghasilkan new_passenger palsu "Tar"');
 
     // Case 5: Input noise / basa-basi tanpa entitas
     $r5 = $runLocal('travel', 'halo min apa kabar tes 123 oke sip');
@@ -251,6 +253,7 @@ try {
         && ($r20['candidate']['end_date'] ?? '') === '2026-12-12'
         && (int) ($r20['candidate']['duration_days'] ?? 0) === 3, 'C20: Range rental 10-12 Des -> duration_days=3');
     bap_ok((int) ($r20['candidate']['branch_id'] ?? 0) === 996002, 'C20: Cabang Pamulang terdeteksi');
+    bap_ok(empty($r20['candidate']['pickup_point_district_id']) && empty($r20['candidate']['pickup_point_city_id']), 'C20: "cabang Pamulang" tidak bocor menjadi lokasi penjemputan');
 
     $r21 = $runLocal('rental', 'Sewa hiace 30 Des - 2 Jan');
     bap_ok(($r21['candidate']['start_date'] ?? '') === '2026-12-30'

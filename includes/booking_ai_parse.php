@@ -536,8 +536,8 @@ function _booking_ai_extract_new_passenger(string $raw): array
     };
 
     $name = '';
-    // Pola 1: label eksplisit ("Nama: Budi Santoso", "a/n Siti Rahayu", "Penumpang - Agus")
-    if (preg_match('/\b(?:nama(?:\s+penumpang|\s+pemesan)?|a\.?\s*n\.?|atas\s+nama|penumpang|pemesan|pelanggan|cust(?:omer)?)\s*[:=\-]?\s*([^\r\n,;|\/\(]+)/iu', $raw, $nm)) {
+    // Pola 1: label eksplisit ("Nama: Budi Santoso", "a/n Siti Rahayu", "Penumpang - Agus") - wajib spasi atau pemisah setelah label
+    if (preg_match('/\b(?:nama(?:\s+penumpang|\s+pemesan)?|a\.?\s*n\.?|atas\s+nama|penumpang|pemesan|pelanggan|cust(?:omer)?)(?:\s*[:=\-]\s*|\s+)([^\r\n,;|\/\(]+)/iu', $raw, $nm)) {
         $name = $cleanName($nm[1]);
     }
     // Pola 2: sapaan/kehormatan ("Pak Budi Santoso", "Ibu Dewi", "Kak Rina") - wajib huruf awal nama Kapital
@@ -1057,7 +1057,7 @@ function booking_ai_local_parse(string $mode, string $raw, array $masters, strin
     $bestPaxScore = 0;
     $paxMatchedByPhone = false;
     $explicitPax  = '';
-    if (preg_match('/\b(?:nama(?:\s+penumpang|\s+pemesan)?|a\.?\s*n\.?|atas\s+nama|penumpang|pemesan|pelanggan|cust(?:omer)?)\s*[:=\-]?\s*([^\r\n,;|\(]+)/iu', $raw, $epm)) {
+    if (preg_match('/\b(?:nama(?:\s+penumpang|\s+pemesan)?|a\.?\s*n\.?|atas\s+nama|penumpang|pemesan|pelanggan|cust(?:omer)?)(?:\s*[:=\-]\s*|\s+)([^\r\n,;|\(]+)/iu', $raw, $epm)) {
         $explicitPax = mb_strtolower(trim($epm[1]), 'UTF-8');
     }
 
@@ -1283,9 +1283,10 @@ function booking_ai_local_parse(string $mode, string $raw, array $masters, strin
     $pkGeo    = $clauses['pickup'] !== '' ? _booking_ai_match_geo_in_fragment($clauses['pickup'], $masters, $qLowerExpanded) : ['city_id' => 0, 'district_id' => 0, 'province_id' => 0];
     $dlGeo    = $clauses['delivery'] !== '' ? _booking_ai_match_geo_in_fragment($clauses['delivery'], $masters, $qLowerExpanded) : ['city_id' => 0, 'district_id' => 0, 'province_id' => 0];
 
-    // Fallback posisi kemunculan jika klausa eksplisit hanya mengisi 0 atau 1 sisi
+    // Fallback posisi kemunculan jika klausa eksplisit hanya mengisi 0 atau 1 sisi (abaikan konteks "cabang/kantor/pool X")
     if ($pkGeo['city_id'] === 0 || $dlGeo['city_id'] === 0) {
-        $allGeo = _booking_ai_match_geo_in_fragment($raw, $masters, $qLowerExpanded);
+        $rawNoBranch = preg_replace('/\b(?:cabang|kantor|pool)\s+[a-z0-9.\-]+(?:\s+[a-z0-9.\-]+)?\b/iu', ' ', $raw) ?? $raw;
+        $allGeo = _booking_ai_match_geo_in_fragment($rawNoBranch, $masters, _booking_ai_expand_geo_aliases(mb_strtolower($rawNoBranch, 'UTF-8')));
         $hits   = [];
         foreach ($allGeo['dist_hits'] ?? [] as $dh) {
             $hits[] = ['pos' => $dh['pos'], 'city_id' => $dh['city_id'], 'district_id' => $dh['id'], 'province_id' => $dh['province_id'], 'pri' => 2];
@@ -1582,7 +1583,8 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
         $rawCandidate = $localParsed;
     } else {
         $rawLower         = mb_strtolower($raw, 'UTF-8');
-        $rawExpandedLower = _booking_ai_expand_geo_aliases($rawLower);
+        $rawNoBranchLow   = preg_replace('/\b(?:cabang|kantor|pool)\s+[a-z0-9.\-]+(?:\s+[a-z0-9.\-]+)?\b/iu', ' ', $rawLower) ?? $rawLower;
+        $rawExpandedLower = _booking_ai_expand_geo_aliases($rawNoBranchLow);
 
         // Guard 1: Hapus ID cabang/penumpang/kendaraan/geo dari LLM bila label/namanya sama sekali tidak ada di teks & tidak lolos parser lokal
         if (empty($localParsed['branch_id']) && !empty($rawCandidate['branch_id'])) {

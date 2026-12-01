@@ -219,8 +219,14 @@ if ($ai_endpoint === '') {
                 if (o.j.tariff_source === 'route' && o.j.route_info) {
                     metaParts.push('Tarif resmi rute' + (o.j.route_info.name ? ' (' + o.j.route_info.name + ')' : ''));
                 }
-                if ((cand.pickup_point_city_id && !cand.pickup_point_district_id) || (cand.delivery_point_city_id && !cand.delivery_point_district_id)) {
-                    metaParts.push('Kecamatan belum disebut (opsional pilih manual jika perlu radius)');
+                var missPkDist = Boolean(cand.pickup_point_city_id && !cand.pickup_point_district_id);
+                var missDlDist = Boolean(cand.delivery_point_city_id && !cand.delivery_point_district_id);
+                if (missPkDist && missDlDist) {
+                    metaParts.push('Kecamatan asal & tujuan belum disebut (opsional pilih manual jika perlu radius)');
+                } else if (missPkDist) {
+                    metaParts.push('Kecamatan asal belum disebut (opsional pilih manual jika perlu radius)');
+                } else if (missDlDist) {
+                    metaParts.push('Kecamatan tujuan belum disebut (opsional pilih manual jika perlu radius)');
                 }
                 st.textContent = metaParts.join(' · ');
                 tampil(cand);
