@@ -179,9 +179,7 @@ require __DIR__ . '/../../../includes/header.php';
     <!-- Top Action Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div class="d-flex align-items-center gap-2">
-            <span class="badge bg-primary text-white"><i class="bi bi-sliders me-1"></i>Peraturan Komisi Karyawan</span>
             <span class="badge bg-secondary-subtle text-secondary border"><?= $reg ? 'Ubah Peraturan #' . (int) $reg['id'] : 'Draft Peraturan Baru' ?></span>
-            <span class="small text-muted d-none d-md-inline">Akses: <strong><?= e($reg ? ($reg['company_code'] . ' - ' . $reg['company_name']) : active_company_name()) ?></strong></span>
         </div>
         <div class="d-flex flex-wrap gap-2 ms-auto">
             <a href="<?= e(APP_URL) ?>/pages/transport/regulations/index.php" class="btn btn-sm btn-outline-secondary">

@@ -280,9 +280,7 @@ require __DIR__ . '/../../../includes/header.php';
     <!-- Header Toolbar Halaman -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="badge bg-primary text-white"><i class="bi bi-ticket-perforated-fill me-1"></i>Pemesanan Tiket Perjalanan</span>
             <span class="badge bg-secondary-subtle text-secondary border">Draft Baru</span>
-            <span class="small text-muted d-none d-md-inline">Akses: <strong><?= e($curCompany['label']) ?></strong></span>
         </div>
         <div class="d-flex flex-wrap gap-2 ms-auto">
             <a class="btn btn-outline-secondary btn-sm" href="<?= e(APP_URL) ?>/pages/travel/bookings/index.php">

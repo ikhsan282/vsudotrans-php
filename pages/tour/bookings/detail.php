@@ -564,16 +564,13 @@ require __DIR__ . '/../../../includes/header.php';
     <!-- Top Action Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="badge bg-primary text-white"><i class="bi bi-compass me-1"></i>Pemesanan Paket Wisata</span>
             <?php if ($isEdit): ?>
-                <strong class="fs-6"><?= e($existing['document_number']) ?></strong>
                 <?= tour_mode_badge((string) $existing['trip_mode']) ?>
                 <span id="bookingStatusBadgeWrap"><?= status_badge($bookingStatus) ?></span>
                 <span id="qrisLiveSyncBadge" class="badge bg-info-subtle text-info-emphasis border d-none"><span class="vst-live-dot vst-live-dot--info me-1" role="status" aria-hidden="true"></span>QRIS Live</span>
             <?php else: ?>
                 <span class="badge bg-secondary-subtle text-secondary border">Draft Baru</span>
             <?php endif; ?>
-            <span class="small text-muted d-none d-md-inline">Akses: <strong><?= e($curCompany['label']) ?></strong></span>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">

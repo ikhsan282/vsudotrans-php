@@ -465,10 +465,7 @@ require __DIR__ . '/../../../includes/header.php';
     <!-- Top Action Toolbar -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="badge bg-primary text-white"><i class="bi bi-car-front me-1"></i>Pemesanan Sewa Kendaraan</span>
-            <strong><?= e($b['document_number']) ?></strong>
             <span id="bookingStatusBadgeWrap"><?= status_badge($status) ?></span>
-            <span class="small text-muted d-none d-md-inline">Akses: <strong><?= e($curCompany['label']) ?></strong></span>
         </div>
         <div class="d-flex flex-wrap gap-2 ms-auto">
             <a class="btn btn-outline-secondary btn-sm" href="<?= e(APP_URL) ?>/pages/rental/bookings/index.php">
