@@ -3,19 +3,27 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
 import { WebSocketServer } from 'ws';
 import makeWASocket, {
+  DEFAULT_CONNECTION_CONFIG,
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore,
   proto,
   useMultiFileAuthState,
 } from '@whiskeysockets/baileys';
+import {
+  compute405BackoffMs,
+  createWaVersionManager,
+  formatWaVersion,
+} from './wa_version.js';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3005);
@@ -29,6 +37,16 @@ const HISTORY_SYNC_DAYS = Math.max(0, Number(process.env.WA_HISTORY_SYNC_DAYS ??
 const HISTORY_MAX_PER_CHAT = Math.max(5, Number(process.env.WA_HISTORY_MAX_PER_CHAT ?? 80));
 const HISTORY_MAX_TOTAL = Math.max(50, Number(process.env.WA_HISTORY_MAX_TOTAL ?? 3000));
 const HISTORY_BATCH_SIZE = 80;
+const VERSION_CACHE_TTL_MS = Math.max(5, Number(process.env.WA_VERSION_CACHE_MINUTES || 120)) * 60 * 1000;
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let BAILEYS_PKG_VERSION = 'unknown';
+try {
+  const bPkg = JSON.parse(
+    fs.readFileSync(path.join(__dirname, 'node_modules', '@whiskeysockets', 'baileys', 'package.json'), 'utf8')
+  );
+  if (bPkg?.version) BAILEYS_PKG_VERSION = String(bPkg.version);
+} catch {}
 
 fs.mkdirSync(AUTH_DIR, { recursive: true });
 
@@ -40,8 +58,17 @@ const logger = pino({ level: LOG_LEVEL });
 const sessions = new Map();       // session_key -> state object
 const groupCache = new Map();     // `${sessionKey}:${jid}` -> { subject, ts }
 const wsClients = new Set();      // Set<{ ws, cid, keys: Set<string> }>
-let cachedWaVersion = null;
-let cachedWaVersionAt = 0;
+const waVersionManager = createWaVersionManager({
+  envVersion: process.env.WA_WEB_VERSION,
+  ttlMs: VERSION_CACHE_TTL_MS,
+  fetchLatestWaWebVersionFn: fetchLatestWaWebVersion,
+  fetchLatestBaileysVersionFn: fetchLatestBaileysVersion,
+  bundledVersion: DEFAULT_CONNECTION_CONFIG?.version,
+  logFn: (lvl, msg) => {
+    if (lvl === 'warn') console.warn(`[wa-gateway] ${msg}`);
+    else if (lvl === 'info') console.log(`[wa-gateway] ${msg}`);
+  },
+});
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -144,19 +171,10 @@ async function postWebhook(payload) {
   return false;
 }
 
-async function getWaVersion() {
-  const now = Date.now();
-  if (cachedWaVersion && now - cachedWaVersionAt < 6 * 3600 * 1000) {
-    return cachedWaVersion;
-  }
-  try {
-    const { version } = await fetchLatestBaileysVersion();
-    cachedWaVersion = version;
-    cachedWaVersionAt = now;
-    return version;
-  } catch {
-    return undefined;
-  }
+function hasSavedCreds(sessionKey) {
+  const cleanKey = String(sessionKey || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanKey) return false;
+  return fs.existsSync(path.join(AUTH_DIR, cleanKey, 'creds.json'));
 }
 
 function parseMsgTimestamp(rawTs) {
@@ -189,6 +207,8 @@ function getOrInitState(sessionKey) {
       phoneNumber: null,
       lastError: null,
       reconnectAttempts: 0,
+      consecutive405: 0,
+      lastUsedWaVersion: null,
       reconnectTimer: null,
       closing: false,
       queue: Promise.resolve(),
@@ -439,7 +459,7 @@ function extractMessageDetails(rawMsg) {
   };
 }
 
-async function startSession(sessionKey) {
+async function startSession(sessionKey, opts = {}) {
   const state = getOrInitState(sessionKey);
   if (state.reconnectTimer) {
     clearTimeout(state.reconnectTimer);
@@ -460,7 +480,8 @@ async function startSession(sessionKey) {
   fs.mkdirSync(sessionAuthPath, { recursive: true });
   loadMsgStore(state);
   const { state: authState, saveCreds } = await useMultiFileAuthState(sessionAuthPath);
-  const version = await getWaVersion();
+  const verInfo = await waVersionManager.getVersion({ forceRefresh: Boolean(opts.forceVersionRefresh) });
+  state.lastUsedWaVersion = verInfo.version || null;
 
   const retryMap = new Map();
   const msgRetryCounterCache = {
@@ -477,7 +498,7 @@ async function startSession(sessionKey) {
   };
 
   const sock = makeWASocket({
-    version,
+    ...(verInfo.version ? { version: verInfo.version } : {}),
     auth: {
       creds: authState.creds,
       keys: makeCacheableSignalKeyStore(authState.keys, logger),
@@ -531,7 +552,10 @@ async function startSession(sessionKey) {
       state.pairingCode = null;
       state.lastError = null;
       state.reconnectAttempts = 0;
+      state.consecutive405 = 0;
       state.phoneNumber = sock.user?.id || state.phoneNumber || '';
+      const activeVer = formatWaVersion(state.lastUsedWaVersion) || 'unknown';
+      console.log(`[wa-gateway] session=${state.sessionKey} connected phone=${state.phoneNumber} wa_version=${activeVer}`);
       const ev = {
         event: 'connection',
         session_key: state.sessionKey,
@@ -551,6 +575,7 @@ async function startSession(sessionKey) {
       state.qrCode = null;
 
       if (isLoggedOut) {
+        state.consecutive405 = 0;
         state.lastError = 'Sesi logout dari HP. Silakan scan QR atau Pairing Code ulang.';
         if (state.msgStoreSaveTimer) {
           clearTimeout(state.msgStoreSaveTimer);
@@ -572,8 +597,55 @@ async function startSession(sessionKey) {
         return;
       }
 
+      if (code === DisconnectReason.restartRequired || code === 515) {
+        state.lastError = 'Memulai ulang koneksi WhatsApp...';
+        const ev = {
+          event: 'connection',
+          session_key: state.sessionKey,
+          status: 'disconnected',
+          error: state.lastError,
+        };
+        broadcastWs(state.sessionKey, ev);
+        postWebhook(ev);
+        state.reconnectTimer = setTimeout(() => {
+          startSession(state.sessionKey).catch((e) => logger.error({ e: String(e) }, 'Restart-required reconnect failed'));
+        }, 1500);
+        return;
+      }
+
+      if (code === 405) {
+        state.consecutive405 += 1;
+        state.reconnectAttempts += 1;
+        waVersionManager.invalidateOn405(state.lastUsedWaVersion);
+        const delayMs = compute405BackoffMs(state.consecutive405);
+        const usedVer = formatWaVersion(state.lastUsedWaVersion) || 'unknown';
+        console.warn(`[wa-gateway] session=${state.sessionKey} close code=405 wa_version=${usedVer} attempt=${state.consecutive405} retry_in_ms=${delayMs}`);
+        state.lastError =
+          state.consecutive405 <= 3
+            ? `Terputus (kode 405, versi ${usedVer}), memperbarui versi WA Web & menyambung ulang...`
+            : `Terputus (kode 405, versi ${usedVer} ditolak WA). Klik "Refresh Versi WA" atau update @whiskeysockets/baileys di server.`;
+        const ev = {
+          event: 'connection',
+          session_key: state.sessionKey,
+          status: 'disconnected',
+          error: state.lastError,
+        };
+        broadcastWs(state.sessionKey, ev);
+        postWebhook(ev);
+
+        state.reconnectTimer = setTimeout(() => {
+          startSession(state.sessionKey, { forceVersionRefresh: true }).catch((e) =>
+            logger.error({ e: String(e) }, 'Reconnect after 405 failed')
+          );
+        }, delayMs);
+        return;
+      }
+
+      state.consecutive405 = 0;
       state.reconnectAttempts += 1;
-      const delayMs = Math.min(60000, 3000 * Math.pow(2, Math.min(4, state.reconnectAttempts - 1)));
+      const delayMs =
+        Math.min(60000, 3000 * Math.pow(2, Math.min(4, state.reconnectAttempts - 1))) +
+        Math.floor(Math.random() * 1500);
       state.lastError = `Terputus (kode ${code || 'network'}), mencoba sambung ulang...`;
       const ev = {
         event: 'connection',
@@ -866,11 +938,19 @@ app.get('/health', (_req, res) => {
       status: st.status,
       phone_number: st.phoneNumber,
       last_error: st.lastError,
+      consecutive_405: st.consecutive405,
+      wa_version: formatWaVersion(st.lastUsedWaVersion) || null,
       history_synced: st.historySyncedCount,
       last_history_sync_at: st.lastHistorySyncAt,
     };
   }
-  res.json({ ok: true, uptime_sec: Math.round(process.uptime()), sessions: list });
+  res.json({
+    ok: true,
+    uptime_sec: Math.round(process.uptime()),
+    baileys_version: BAILEYS_PKG_VERSION,
+    ...waVersionManager.getSnapshot(),
+    sessions: list,
+  });
 });
 
 app.get('/sessions', verifyHmacReq, (_req, res) => {
@@ -882,11 +962,73 @@ app.get('/sessions', verifyHmacReq, (_req, res) => {
       pairing_code: st.pairingCode,
       phone_number: st.phoneNumber,
       last_error: st.lastError,
+      consecutive_405: st.consecutive405,
+      wa_version: formatWaVersion(st.lastUsedWaVersion) || null,
       history_synced: st.historySyncedCount,
       last_history_sync_at: st.lastHistorySyncAt,
     };
   }
   res.json({ ok: true, data: list });
+});
+
+app.post('/version/refresh', verifyHmacReq, async (req, res) => {
+  try {
+    const verInfo = await waVersionManager.getVersion({ forceRefresh: true });
+    const wantReconnect = req.body?.reconnect_disconnected !== false;
+    const rawKeys = Array.isArray(req.body?.session_keys) ? req.body.session_keys : null;
+    const allowSet = rawKeys
+      ? new Set(rawKeys.map((k) => String(k || '').replace(/[^a-zA-Z0-9_-]/g, '')).filter(Boolean))
+      : null;
+
+    const candidates = new Set(sessions.keys());
+    try {
+      for (const entry of fs.readdirSync(AUTH_DIR, { withFileTypes: true })) {
+        if (entry.isDirectory() && entry.name) {
+          candidates.add(entry.name);
+        }
+      }
+    } catch {}
+
+    const reconnected = [];
+    if (wantReconnect) {
+      let idx = 0;
+      for (const key of candidates) {
+        if (allowSet && !allowSet.has(key)) continue;
+        if (!hasSavedCreds(key)) continue;
+        const st = sessions.get(key);
+        if (st && (st.status === 'connected' || st.status === 'connecting' || st.status === 'qr')) {
+          continue;
+        }
+        if (st) {
+          st.consecutive405 = 0;
+          st.reconnectAttempts = 0;
+          if (st.reconnectTimer) {
+            clearTimeout(st.reconnectTimer);
+            st.reconnectTimer = null;
+          }
+        }
+        reconnected.push(key);
+        const delayMs = idx * 300;
+        idx += 1;
+        setTimeout(() => {
+          startSession(key, { forceVersionRefresh: false }).catch((e) =>
+            logger.error({ err: String(e), key }, 'Manual refresh reconnect failed')
+          );
+        }, delayMs);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      data: {
+        ...waVersionManager.getSnapshot(),
+        is_live: verInfo.isLive,
+        reconnected,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
 });
 
 app.post('/sessions/start', verifyHmacReq, async (req, res) => {
@@ -1181,10 +1323,18 @@ wss.on('connection', (ws, req) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[wa-gateway] Listening on http://${HOST}:${PORT} (WS /ws)`);
+  // Hangatkan cache versi WA Web saat startup + refresh berkala tiap 6 jam agar selalu siap
+  waVersionManager.getVersion({ forceRefresh: true }).catch(() => {});
+  const versionRefreshTimer = setInterval(() => {
+    waVersionManager.getVersion({ forceRefresh: true }).catch(() => {});
+  }, 6 * 3600 * 1000);
+  if (typeof versionRefreshTimer.unref === 'function') {
+    versionRefreshTimer.unref();
+  }
   // Auto-restore semua session yang sudah tersimpan di AUTH_DIR
   try {
     for (const entry of fs.readdirSync(AUTH_DIR, { withFileTypes: true })) {
-      if (entry.isDirectory() && entry.name) {
+      if (entry.isDirectory() && entry.name && hasSavedCreds(entry.name)) {
         startSession(entry.name).catch((e) => logger.error({ err: String(e), key: entry.name }, 'Restore session failed'));
       }
     }

@@ -230,6 +230,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', 'Pengaturan Alert WA berhasil disimpan.');
             redirect('pages/wa/sessions.php' . ($returnQs !== '' ? $returnQs . '&tab=automation' : '?tab=automation'));
         }
+
+        if ($postAct === 'refresh_wa_version') {
+            $stKeys = $db->prepare('SELECT session_key FROM wa_sessions WHERE company_id = ? AND is_active = 1');
+            $stKeys->bind_param('i', $cid);
+            $stKeys->execute();
+            $keys = array_values(array_filter(array_map(
+                static fn($r) => (string) ($r['session_key'] ?? ''),
+                $stKeys->get_result()->fetch_all(MYSQLI_ASSOC)
+            )));
+            $stKeys->close();
+
+            $res = wa_omni_gateway_request('POST', '/version/refresh', [
+                'reconnect_disconnected' => true,
+                'session_keys'           => $keys,
+            ], 15);
+            if (!$res['ok']) {
+                throw new RuntimeException($res['error'] ?: 'Gagal memperbarui versi WA Web di gateway.');
+            }
+            $data   = (array) ($res['data'] ?? []);
+            $ver    = (string) ($data['wa_version'] ?? '-');
+            $src    = (string) ($data['wa_version_source'] ?? '-');
+            $reconn = is_array($data['reconnected'] ?? null) ? $data['reconnected'] : [];
+            $reconnCnt = count($reconn);
+            audit('wa.version.refresh', "Refresh versi WA Web -> {$ver} ({$src}), reconnect {$reconnCnt} session pada company #{$cid}");
+            flash('success', "Versi WA Web diperbarui ke v{$ver} ({$src}). " . ($reconnCnt > 0 ? "Menyambungkan ulang {$reconnCnt} perangkat..." : 'Semua perangkat aktif tetap terhubung.'));
+            redirect('pages/wa/sessions.php' . $returnQs);
+        }
     } catch (Throwable $e) {
         flash('error', $e->getMessage());
         redirect('pages/wa/sessions.php' . $returnQs);
@@ -308,6 +335,15 @@ $stQr->execute();
 $quickReplies = $stQr->get_result()->fetch_all(MYSQLI_ASSOC);
 $stQr->close();
 
+$has405Error = false;
+foreach ($sessions as $srCheck) {
+    if (($srCheck['status'] ?? '') !== 'connected' && str_contains((string) ($srCheck['last_error'] ?? ''), '405')) {
+        $has405Error = true;
+        break;
+    }
+}
+$gwWaVersion = $gwHealth['ok'] ? trim((string) ($gwHealth['data']['wa_version'] ?? '')) : '';
+
 $omniCfg = wa_omni_settings_get($cid);
 $tab = (string) ($_GET['tab'] ?? 'devices');
 $active = 'wa_sessions';
@@ -315,16 +351,22 @@ $title  = 'Perangkat & Akses WhatsApp';
 require __DIR__ . '/../../includes/header.php';
 ?>
 <main class="p-3 p-lg-4 w-100 flex-grow-1">
-    <?= ui_page_header(
-        'Perangkat & Akses WhatsApp',
-        ['Dashboard' => 'pages/dashboard/index.php', 'WhatsApp Omnichannel' => 'pages/wa/inbox.php', 'Perangkat & Akses' => null],
-        [
+    <?php
+        $hdrBadges = [
             ['text' => count($sessions) . ' Nomor Terdaftar', 'class' => 'bg-light text-secondary border'],
             [
                 'text'  => $gwHealth['ok'] ? 'WA Gateway Online' : 'WA Gateway Offline',
                 'class' => $gwHealth['ok'] ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle',
             ],
-        ],
+        ];
+        if ($gwWaVersion !== '') {
+            $hdrBadges[] = ['text' => 'WA Web v' . $gwWaVersion, 'class' => 'bg-light text-secondary border'];
+        }
+    ?>
+    <?= ui_page_header(
+        'Perangkat & Akses WhatsApp',
+        ['Dashboard' => 'pages/dashboard/index.php', 'WhatsApp Omnichannel' => 'pages/wa/inbox.php', 'Perangkat & Akses' => null],
+        $hdrBadges,
         [
             ['label' => 'Buka Inbox WA', 'icon' => 'chat-dots', 'href' => 'pages/wa/inbox.php', 'class' => 'btn btn-sm btn-outline-success'],
         ]
@@ -346,6 +388,22 @@ require __DIR__ . '/../../includes/header.php';
             <i class="bi bi-exclamation-triangle-fill me-1"></i>
             <strong>WA Gateway (Node.js) belum menyala</strong> di <code><?= e(WA_GATEWAY_URL) ?></code>.
             Kamu tetap bisa menyiapkan 4 nomor & checklist akses user sekarang; nanti setelah <code>cd wa-gateway &amp;&amp; npm start</code> (atau PM2 di VPS Tencent) dijalankan, langsung klik <strong>Scan QR / Hubungkan</strong>.
+        </div>
+    <?php elseif ($has405Error): ?>
+        <div class="alert alert-warning small py-2 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                <strong>Koneksi WA ditolak server WhatsApp (kode 405).</strong>
+                Biasanya terjadi saat WhatsApp menaikkan versi protokol web. Klik tombol di kanan untuk memperbarui versi WA Web dan menyambungkan ulang perangkat yang terputus.
+            </div>
+            <form method="post" class="d-inline flex-shrink-0">
+                <?= csrf_field() ?>
+                <input type="hidden" name="company_id" value="<?= $cid ?>">
+                <input type="hidden" name="form_action" value="refresh_wa_version">
+                <button type="submit" class="btn btn-sm btn-warning fw-semibold">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Refresh Versi WA Web &amp; Sambungkan Ulang
+                </button>
+            </form>
         </div>
     <?php endif; ?>
 
@@ -479,6 +537,16 @@ require __DIR__ . '/../../includes/header.php';
                         <input type="hidden" name="form_action" value="seed_default_4">
                         <button type="submit" class="btn btn-sm btn-outline-primary">
                             <i class="bi bi-magic me-1"></i>Buat Template 4 Nomor (Pusat, 2 Cabang, Hermes)
+                        </button>
+                    </form>
+                <?php endif; ?>
+                <?php if ($gwHealth['ok']): ?>
+                    <form method="post" class="d-inline">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="company_id" value="<?= $cid ?>">
+                        <input type="hidden" name="form_action" value="refresh_wa_version">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Ambil versi WA Web terbaru &amp; sambungkan ulang perangkat yang terputus">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Refresh Versi WA
                         </button>
                     </form>
                 <?php endif; ?>
