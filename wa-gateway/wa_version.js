@@ -2,8 +2,9 @@
  * VSudoTrans WA Gateway — Resilient WhatsApp Web Version Resolver & 405 Recovery Helpers
  *
  * Mencegah disconnect loop `kode 405` saat WhatsApp menaikkan versi protokol web:
- * 1. Prioritaskan versi live dari `web.whatsapp.com/sw.js` dan `/check-update`.
- * 2. Jangan pernah meng-cache hasil fallback gagal (isLatest = false).
+ * 1. Prioritaskan versi live dari `web.whatsapp.com/sw.js` (dengan header Sec-Fetch-* Service Worker)
+ *    dan header `reporting-endpoints` / `report-to` (`cv=...`) pada `web.whatsapp.com`.
+ * 2. Tolak versi usang (< 2.3000.1000000000 seperti legacy 2.2413.51) & hasil fallback gagal (isLatest = false).
  * 3. Invalidate cache langsung ketika terjadi kode 405 + backoff bertahap.
  */
 
@@ -17,6 +18,15 @@ export function isValidWaVersionTuple(v) {
     Array.isArray(v) &&
     v.length === 3 &&
     v.every((n) => Number.isInteger(n) && n > 0)
+  );
+}
+
+export function isModernWaWebVersion(v) {
+  return (
+    isValidWaVersionTuple(v) &&
+    v[0] >= 2 &&
+    v[1] >= 3000 &&
+    v[2] >= 1_000_000_000
   );
 }
 
@@ -44,8 +54,35 @@ export function extractClientRevisionFromSw(jsText) {
   const match = txt.match(/\\?"client_revision\\?"\s*:\s*(\d+)/);
   if (!match?.[1]) return null;
   const rev = Number(match[1]);
-  if (!Number.isInteger(rev) || rev <= 0) return null;
-  return [2, 3000, rev];
+  const tuple = [2, 3000, rev];
+  return isModernWaWebVersion(tuple) ? tuple : null;
+}
+
+function readHeaderCaseInsensitive(headers, targetKey) {
+  if (!headers) return '';
+  if (typeof headers.get === 'function') {
+    return String(headers.get(targetKey) ?? '');
+  }
+  const needle = targetKey.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (String(k).toLowerCase() === needle && v !== undefined && v !== null) {
+      return Array.isArray(v) ? v.join(', ') : String(v);
+    }
+  }
+  return '';
+}
+
+export function extractClientRevisionFromHeaders(headers) {
+  if (!headers) return null;
+  const raw =
+    readHeaderCaseInsensitive(headers, 'reporting-endpoints') ||
+    readHeaderCaseInsensitive(headers, 'report-to');
+  if (!raw) return null;
+  const match = raw.match(/[?&]cv=(\d{9,12})\b/);
+  if (!match?.[1]) return null;
+  const rev = Number(match[1]);
+  const tuple = [2, 3000, rev];
+  return isModernWaWebVersion(tuple) ? tuple : null;
 }
 
 export function compute405BackoffMs(consecutive405, jitterFn = Math.random) {
@@ -62,6 +99,15 @@ function makeTimeoutSignal(ms) {
     ? AbortSignal.timeout(ms)
     : undefined;
 }
+
+const SW_JS_HEADERS = {
+  'User-Agent': DEFAULT_WA_BROWSER_UA,
+  Accept: '*/*',
+  'Sec-Fetch-Dest': 'serviceworker',
+  'Sec-Fetch-Mode': 'same-origin',
+  'Sec-Fetch-Site': 'same-origin',
+  'Service-Worker': 'script',
+};
 
 export function createWaVersionManager(opts = {}) {
   const envVersionRaw = opts.envVersion ?? '';
@@ -86,17 +132,20 @@ export function createWaVersionManager(opts = {}) {
     if (typeof fetchFn !== 'function') return null;
     try {
       const resp = await fetchFn('https://web.whatsapp.com/sw.js', {
-        headers: {
-          'User-Agent': DEFAULT_WA_BROWSER_UA,
-          Accept: '*/*',
-        },
+        headers: SW_JS_HEADERS,
         signal: makeTimeoutSignal(8000),
       });
-      if (!resp || !resp.ok) return null;
-      const text = await resp.text();
-      const version = extractClientRevisionFromSw(text);
-      if (isValidWaVersionTuple(version)) {
-        return { version, source: 'wa_web_sw', isLive: true };
+      if (!resp) return null;
+      if (resp.ok) {
+        const text = await resp.text();
+        const version = extractClientRevisionFromSw(text);
+        if (isModernWaWebVersion(version)) {
+          return { version, source: 'wa_web_sw', isLive: true };
+        }
+      }
+      const fromHdr = extractClientRevisionFromHeaders(resp.headers);
+      if (isModernWaWebVersion(fromHdr)) {
+        return { version: fromHdr, source: 'wa_web_header', isLive: true };
       }
     } catch (err) {
       logFn('debug', `sw.js fetch failed: ${String(err?.message || err)}`);
@@ -104,27 +153,27 @@ export function createWaVersionManager(opts = {}) {
     return null;
   }
 
-  async function tryFetchCheckUpdate() {
+  async function tryFetchWaWebHeaders() {
     if (typeof fetchFn !== 'function') return null;
     try {
-      const resp = await fetchFn(
-        'https://web.whatsapp.com/check-update?version=2.3000.1000000000&platform=web',
-        {
-          headers: {
-            'User-Agent': DEFAULT_WA_BROWSER_UA,
-            Accept: 'application/json',
-          },
-          signal: makeTimeoutSignal(8000),
-        }
-      );
-      if (!resp || !resp.ok) return null;
-      const json = await resp.json();
-      const version = parseWaVersionString(json?.currentVersion);
-      if (isValidWaVersionTuple(version)) {
-        return { version, source: 'wa_web_check_update', isLive: true };
+      const resp = await fetchFn('https://web.whatsapp.com/', {
+        method: 'HEAD',
+        headers: {
+          'User-Agent': DEFAULT_WA_BROWSER_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Sec-Fetch-Dest': 'document',
+          'Sec-Fetch-Mode': 'navigate',
+          'Sec-Fetch-Site': 'none',
+        },
+        signal: makeTimeoutSignal(8000),
+      });
+      if (!resp) return null;
+      const version = extractClientRevisionFromHeaders(resp.headers);
+      if (isModernWaWebVersion(version)) {
+        return { version, source: 'wa_web_header', isLive: true };
       }
     } catch (err) {
-      logFn('debug', `check-update fetch failed: ${String(err?.message || err)}`);
+      logFn('debug', `web.whatsapp.com HEAD failed: ${String(err?.message || err)}`);
     }
     return null;
   }
@@ -138,16 +187,16 @@ export function createWaVersionManager(opts = {}) {
     const fromSw = await tryFetchSwJs();
     if (fromSw) return fromSw;
 
-    const fromCheckUpdate = await tryFetchCheckUpdate();
-    if (fromCheckUpdate) return fromCheckUpdate;
+    const fromHdr = await tryFetchWaWebHeaders();
+    if (fromHdr) return fromHdr;
 
     if (typeof fetchLatestWaWebVersionFn === 'function') {
       try {
         const res = await fetchLatestWaWebVersionFn({
-          headers: { 'User-Agent': DEFAULT_WA_BROWSER_UA },
+          headers: SW_JS_HEADERS,
           timeout: 8000,
         });
-        if (res?.isLatest === true && isValidWaVersionTuple(res.version)) {
+        if (res?.isLatest === true && isModernWaWebVersion(res.version)) {
           return { version: [...res.version], source: 'baileys_wa_web', isLive: true };
         }
       } catch (err) {
@@ -158,7 +207,7 @@ export function createWaVersionManager(opts = {}) {
     if (typeof fetchLatestBaileysVersionFn === 'function') {
       try {
         const res = await fetchLatestBaileysVersionFn({ timeout: 8000 });
-        if (res?.isLatest === true && isValidWaVersionTuple(res.version)) {
+        if (res?.isLatest === true && isModernWaWebVersion(res.version)) {
           return { version: [...res.version], source: 'baileys_github', isLive: true };
         }
       } catch (err) {
