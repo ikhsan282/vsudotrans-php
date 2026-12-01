@@ -52,7 +52,7 @@ require __DIR__ . '/../../includes/header.php';
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
-            <form class="row g-2 align-items-end erp-filter-bar" method="get">
+            <form class="row g-2 align-items-end erp-filter-bar erp-filter-bar-wide" method="get">
                 <?= report_company_filter_col($f) ?>
                 <div class="col-6 col-sm-4 col-lg-2">
                     <label class="form-label small mb-1">Dari Tanggal</label>

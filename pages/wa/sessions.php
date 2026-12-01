@@ -894,7 +894,7 @@ require __DIR__ . '/../../includes/header.php';
                 <div class="modal-body text-center">
                     <div id="mqStatus" class="small text-muted mb-2">Meminta QR Code ke WA Gateway...</div>
                     <div id="mqQrBox" class="p-3 bg-white border rounded d-inline-block mb-3 d-none">
-                        <img id="mqQrImg" src="" alt="QR WhatsApp" style="width:260px;height:260px">
+                        <img id="mqQrImg" alt="QR WhatsApp" style="width:260px;height:260px">
                     </div>
                     <div id="mqPairBox" class="alert alert-success py-2 d-none">
                         <div class="small">Kode Pairing 8-Digit (masukkan di HP &rarr; Perangkat Tertaut &rarr; Tautkan dengan Nomor Telepon):</div>
@@ -1012,6 +1012,7 @@ require __DIR__ . '/../../includes/header.php';
       box.classList.remove('d-none');
       stEl.textContent = 'Scan QR ini lewat WhatsApp di HP > Perangkat Tertaut > Tautkan Perangkat.';
     } else {
+      img.removeAttribute('src');
       box.classList.add('d-none');
       stEl.textContent = errText || ('Status: ' + status + ' — menunggu QR Code dari WA Gateway...');
     }

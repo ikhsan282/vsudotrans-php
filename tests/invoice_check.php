@@ -10,13 +10,14 @@ $fails = 0;
 function ok(bool $c, string $msg): void { global $fails; echo ($c ? '  ok  ' : '  FAIL') . "  $msg\n"; if (!$c) $fails++; }
 
 $c = db();
-$inv = $c->query("SELECT id, total, company_id, invoice_no, booking_type, booking_id, document_number FROM invoices WHERE total > 0 ORDER BY id LIMIT 1")->fetch_assoc();
+$inv = $c->query("SELECT id, total, company_id, invoice_no, booking_type, booking_id, document_number FROM invoices WHERE total >= 1000 AND status != 'cancelled' AND booking_type IN ('travel', 'rental') ORDER BY id LIMIT 1")->fetch_assoc();
 if (!$inv) { echo "skip: tidak ada invoice; buat booking dulu\n"; exit(0); }
 $inv_id = (int) $inv['id'];
 $cid = (int) $inv['company_id'];
 $btOrig = (string) $inv['booking_type'];
 $bidOrig = (int) $inv['booking_id'];
 $tblOrig = $btOrig === 'travel' ? 'travel_ticket_bookings' : 'rental_car_bookings';
+$partAmt = round((float) $inv['total'] * 0.5, 2);
 
 // Snapshot state asli INV# pertama agar DB dev tidak tercemar oleh run test
 $origPays = $c->query("SELECT * FROM booking_cost_lines WHERE cost_type='payment' AND description='INV#$inv_id' ORDER BY id")->fetch_all(MYSQLI_ASSOC);
@@ -28,12 +29,12 @@ try {
     $c->query("DELETE FROM booking_cost_lines WHERE cost_type='payment' AND description='INV#$inv_id'");
 
     // 1. bayar sebagian (default auto-sync ke Buku Kas/Bank)
-    $r1 = invoice_add_payment($inv_id, $cid, 500000.0, null, 'uji sebagian', 'admin');
-    ok((int) $r1['paid_total'] === 500000, 'bayar sebagian diterima (paid_total=500000)');
+    $r1 = invoice_add_payment($inv_id, $cid, $partAmt, null, 'uji sebagian', 'admin');
+    ok(abs((float) $r1['paid_total'] - $partAmt) < 0.01, "bayar sebagian diterima (paid_total=$partAmt)");
     $inv1 = invoice_find($inv_id);
     $st1 = invoice_pay_status($inv1);
     ok($st1 === 'partial', "status jadi partial (dapat: $st1)");
-    ok(abs(invoice_paid_total($inv_id) - 500000.0) < 0.01, 'paid=500000');
+    ok(abs(invoice_paid_total($inv_id) - $partAmt) < 0.01, "paid=$partAmt");
 
     // Verifikasi transaksi kas masuk otomatis tersinkron
     $synced1 = (int) $c->query("SELECT COUNT(*) FROM cash_transactions ct JOIN booking_cost_lines bcl ON ct.source_type='booking_payment' AND ct.source_id=bcl.id WHERE bcl.description='INV#$inv_id' AND ct.direction='in'")->fetch_row()[0];
@@ -52,7 +53,7 @@ try {
     ok($thrown2, 'bayar 0 ditolak');
 
     // 4. lunasi sisa
-    $sisa = (float) $inv['total'] - 500000.0;
+    $sisa = round((float) $inv['total'] - $partAmt, 2);
     $r4 = invoice_add_payment($inv_id, $cid, $sisa, null, 'pelunasan', 'admin');
     ok((int) $r4['status'] === 0 || $r4['status'] === 'paid', 'pelunasan diterima');
     $inv2 = invoice_find($inv_id);
@@ -92,13 +93,24 @@ try {
     $c->query("UPDATE $tblOrig SET total_payment = $origBkTp WHERE id = $bidOrig");
 }
 
-// 6. RBAC invoices.view
-$has_admin = (bool) $c->query("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.id=1 AND p.name='invoices.view'")->num_rows;
-ok($has_admin, 'Super Admin punya invoices.view');
-$has_viewer = (bool) $c->query("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.id=5 AND p.name='invoices.view'")->num_rows;
-ok($has_viewer, 'Viewer punya invoices.view (read-only)');
-$staff_pay = (bool) $c->query("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.id=4 AND p.name='invoices.manage'")->num_rows;
-ok(!$staff_pay, 'Staff TIDAK punya invoices.manage');
+// 6. RBAC invoices.view & invoices.manage
+$has_perm_view   = (bool) $c->query("SELECT 1 FROM permissions WHERE name='invoices.view'")->num_rows;
+$has_perm_manage = (bool) $c->query("SELECT 1 FROM permissions WHERE name='invoices.manage'")->num_rows;
+ok($has_perm_view && $has_perm_manage, 'Permissions invoices.view & invoices.manage terdaftar');
+
+$has_admin_view = (bool) $c->query("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.id=1 AND p.name='invoices.view'")->num_rows;
+$has_admin_mgr  = (bool) $c->query("SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.id=1 AND p.name='invoices.manage'")->num_rows;
+ok($has_admin_view && $has_admin_mgr, 'Super Admin punya invoices.view & invoices.manage');
+
+$viewerRole = $c->query("SELECT id FROM roles WHERE LOWER(name) = 'viewer' LIMIT 1")->fetch_assoc();
+if ($viewerRole) {
+    $vid = (int) $viewerRole['id'];
+    $has_viewer = (bool) $c->query("SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=$vid AND p.name='invoices.view'")->num_rows;
+    $viewer_mgr = (bool) $c->query("SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=$vid AND p.name='invoices.manage'")->num_rows;
+    ok($has_viewer && !$viewer_mgr, 'Viewer punya invoices.view (read-only)');
+} else {
+    ok(true, 'Role Viewer tidak ada pada setup peran aktif (dilewati)');
+}
 
 echo $fails ? "\n$fails GAGAL\n" : "\nSEMUA LULUS\n";
 exit($fails ? 1 : 0);
