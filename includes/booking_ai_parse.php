@@ -109,8 +109,165 @@ function _booking_ai_generic_geo_words(): array
     ];
 }
 
+/** Bersihkan emoji, simbol dekoratif, bullet, dan markdown di awal baris template WA. */
+function _booking_ai_clean_line_prefix(string $line): string
+{
+    $s = trim($line);
+    $s = preg_replace('/^[\s\x{200D}\x{FE0E}\x{FE0F}\p{So}\p{Sk}\p{Cf}\p{Mn}\*\•\▪\▸\➤\►\|]+/u', '', $s) ?? $s;
+    return trim($s);
+}
+
+/**
+ * Bersihkan boilerplate template form WA (URL, garis pemisah, blok NOTE/disclaimer syarat, salam penutup)
+ * agar kata seperti "travel carter" di dalam disclaimer tidak membajak kategori/lokasi.
+ */
+function _booking_ai_strip_boilerplate(string $raw): string
+{
+    $raw   = str_replace(["\r\n", "\r"], "\n", $raw);
+    $lines = explode("\n", $raw);
+    $kept  = [];
+    $skipNoteBlock = false;
+
+    foreach ($lines as $idx => $line) {
+        $clean = _booking_ai_clean_line_prefix($line);
+        // Hapus markdown link / URL mentah
+        $clean = preg_replace('/\[[^\]]*\]\((?:https?:\/\/|www\.)[^)]+\)/iu', ' ', $clean) ?? $clean;
+        $clean = preg_replace('/(?:https?:\/\/|www\.)\S+/iu', ' ', $clean) ?? $clean;
+        $clean = trim((string) preg_replace('/[*`]+/', '', $clean));
+
+        if ($clean === '' || preg_match('/^[━─═\-_*~.=]{4,}$/u', $clean)) {
+            if ($skipNoteBlock) {
+                $skipNoteBlock = false;
+            }
+            continue;
+        }
+        // Deteksi blok NOTE / CATATAN yang diikuti syarat bernomor ("1. Jika ...")
+        if (preg_match('/^(?:note|catatan|syarat|ketentuan)\s*:\s*$/iu', $clean)) {
+            $nextClean = isset($lines[$idx + 1]) ? _booking_ai_clean_line_prefix((string) $lines[$idx + 1]) : '';
+            if (preg_match('/^(?:\d+\.|•|-|\*)\s*jika\b/iu', $nextClean)) {
+                $skipNoteBlock = true;
+                continue;
+            }
+        }
+        if ($skipNoteBlock) {
+            if (preg_match('/^(?:\d+\.|•|-|\*|jika\b|terima\s+kasih\b)/iu', $clean)) {
+                continue;
+            }
+            $skipNoteBlock = false;
+        }
+        if (preg_match('/^\d+\.\s*(?:jika\b|harap\b|apabila\b|disarankan\b)/iu', $clean)) {
+            continue;
+        }
+        if (preg_match('/^(?:terima\s+kasih|thank\s+you|wassalam|salam)\b[\s.!]*$/iu', $clean)) {
+            continue;
+        }
+        $kept[] = $clean;
+    }
+
+    $res = trim(implode("\n", $kept));
+    return $res !== '' ? $res : trim($raw);
+}
+
+/**
+ * Resolve nama kota & kecamatan hasil inferensi geografis AI secara langsung ke tabel `cities` & `districts`.
+ *
+ * @return array{city_id:int,city_name:string,district_id:int,district_name:string,province_id:int}
+ */
+function _booking_ai_resolve_geo_by_name(string $cityName, string $distName = '', array $routeCityIds = []): array
+{
+    $out = ['city_id' => 0, 'city_name' => '', 'district_id' => 0, 'district_name' => '', 'province_id' => 0];
+    $db  = db();
+
+    $cityRaw = trim($cityName);
+    if ($cityRaw !== '') {
+        $cityExp   = _booking_ai_expand_geo_aliases(mb_strtolower($cityRaw, 'UTF-8'));
+        $cityClean = _booking_ai_clean_geo_name($cityExp);
+        if (mb_strlen($cityClean, 'UTF-8') >= 3) {
+            $like = '%' . $cityClean . '%';
+            $st   = $db->prepare('SELECT id, name, province_id FROM cities WHERE name LIKE ? ORDER BY LENGTH(name) ASC LIMIT 12');
+            $st->bind_param('s', $like);
+            $st->execute();
+            $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+            $st->close();
+
+            $wantKab   = (bool) preg_match('/\bkab(?:upaten)?\b/iu', $cityExp);
+            $bestScore = -999;
+            foreach ($rows as $r) {
+                $rId    = (int) $r['id'];
+                $rName  = (string) $r['name'];
+                $rLow   = mb_strtolower(trim($rName), 'UTF-8');
+                $rClean = _booking_ai_clean_geo_name($rLow);
+                $sc     = 0;
+                if ($rClean === $cityClean) {
+                    $sc += 80;
+                } elseif (str_contains($rClean, $cityClean)) {
+                    $sc += 25;
+                }
+                $isKab = str_starts_with($rLow, 'kabupaten ') || str_starts_with($rLow, 'kab.');
+                if ($wantKab) {
+                    $sc += $isKab ? 30 : -15;
+                } else {
+                    $sc += $isKab ? -5 : 20;
+                }
+                if (!empty($routeCityIds[$rId])) {
+                    $sc += 12;
+                }
+                if ($sc > $bestScore) {
+                    $bestScore          = $sc;
+                    $out['city_id']     = $rId;
+                    $out['city_name']   = $rName;
+                    $out['province_id'] = (int) ($r['province_id'] ?? 0);
+                }
+            }
+        }
+    }
+
+    $distClean = trim((string) preg_replace('/^(?:kec(?:amatan)?\.?\s+)/iu', '', trim($distName)));
+    if ($distClean !== '' && mb_strlen($distClean, 'UTF-8') >= 3) {
+        $dLow  = mb_strtolower($distClean, 'UTF-8');
+        $dLike = '%' . $dLow . '%';
+        if ($out['city_id'] > 0) {
+            $stD = $db->prepare(
+                'SELECT id, name, city_id, province_id FROM districts WHERE city_id = ? AND (LOWER(name) = ? OR name LIKE ?)
+                  ORDER BY CASE WHEN LOWER(name) = ? THEN 0 ELSE 1 END, LENGTH(name) ASC LIMIT 1'
+            );
+            $stD->bind_param('isss', $out['city_id'], $dLow, $dLike, $dLow);
+            $stD->execute();
+            $dRow = $stD->get_result()->fetch_assoc();
+            $stD->close();
+            if ($dRow) {
+                $out['district_id']   = (int) $dRow['id'];
+                $out['district_name'] = (string) $dRow['name'];
+                if ((int) ($dRow['province_id'] ?? 0) > 0) {
+                    $out['province_id'] = (int) $dRow['province_id'];
+                }
+            }
+        } else {
+            $stD = $db->prepare(
+                'SELECT d.id, d.name, d.city_id, d.province_id, c.name AS city_name
+                   FROM districts d LEFT JOIN cities c ON c.id = d.city_id
+                  WHERE LOWER(d.name) = ? OR d.name LIKE ?
+                  ORDER BY CASE WHEN LOWER(d.name) = ? THEN 0 ELSE 1 END, LENGTH(d.name) ASC LIMIT 1'
+            );
+            $stD->bind_param('sss', $dLow, $dLike, $dLow);
+            $stD->execute();
+            $dRow = $stD->get_result()->fetch_assoc();
+            $stD->close();
+            if ($dRow) {
+                $out['district_id']   = (int) $dRow['id'];
+                $out['district_name'] = (string) $dRow['name'];
+                $out['city_id']       = (int) ($dRow['city_id'] ?? 0);
+                $out['city_name']     = (string) ($dRow['city_name'] ?? '');
+                $out['province_id']   = (int) ($dRow['province_id'] ?? 0);
+            }
+        }
+    }
+
+    return $out;
+}
+
 /** Ambil token kata kunci, bigram lokasi, nomor telepon, dan plat nomor dari teks user. */
-function _booking_ai_extract_tokens(string $raw): array
+function _booking_ai_extract_tokens(string $raw, string $geoPriorityText = ''): array
 {
     $stop = [
         'yang', 'dan', 'atau', 'untuk', 'dengan', 'dari', 'pada', 'jam', 'pukul', 'pkl',
@@ -126,49 +283,49 @@ function _booking_ai_extract_tokens(string $raw): array
         'order', 'mau', 'ingin', 'butuh', 'minta', 'tolong', 'mohon', 'bantu', 'halo', 'hallo', 'hai',
         'kak', 'min', 'admin', 'bos', 'pak', 'bapak', 'ibu', 'mas', 'mba', 'mbak', 'bang', 'selamat',
         'rp', 'idr', 'ribu', 'juta', 'sampai', 'menuju', 'ke', 'di', 'via', 'cabang', 'kantor',
+        'form', 'pemesanan', 'tiket', 'door', 'bawaan', 'jumlah', 'berangkat', 'terima', 'kasih',
         'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'ahad',
         'januari', 'februari', 'pebruari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus',
         'september', 'oktober', 'november', 'nopember', 'desember',
         'jan', 'feb', 'peb', 'mar', 'apr', 'jun', 'jul', 'agu', 'agst', 'agt', 'sep', 'sept',
         'okt', 'nov', 'nop', 'des',
     ];
-    $stopMap = array_flip($stop);
-
-    $expanded = _booking_ai_expand_geo_aliases(mb_strtolower($raw, 'UTF-8'));
-    $cleaned  = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $expanded) ?? $expanded;
-    $parts    = preg_split('/\s+/u', trim($cleaned)) ?: [];
+    $stopMap           = array_flip($stop);
+    $nonStopBigramStop = array_flip(array_diff($stop, ['barat', 'timur', 'utara', 'selatan', 'pusat', 'tengah', 'baru', 'lama']));
 
     $words   = [];
-    $seqForBigram = [];
-    foreach ($parts as $w) {
-        if (mb_strlen($w, 'UTF-8') < 3 || preg_match('/^\d+$/', $w)) {
-            continue;
-        }
-        if (isset($stopMap[$w])) {
-            // Putus rantai bigram jika terkena stopword non-geo, kecuali kata arah wilayah seperti barat/selatan/baru
-            $seqForBigram = [];
-            continue;
-        }
-        $words[$w] = true;
-        $seqForBigram[] = $w;
-    }
-
-    // Bangun bigram berurutan dari teks asli yang sudah diekspansi agar "pondok aren", "cikarang barat", "tangerang selatan" utuh
     $bigrams = [];
-    $allLowerParts = preg_split('/\s+/u', trim($cleaned)) ?: [];
-    $nonStopBigramStop = array_flip(array_diff($stop, ['barat', 'timur', 'utara', 'selatan', 'pusat', 'tengah', 'baru', 'lama']));
-    $prev = '';
-    foreach ($allLowerParts as $tok) {
-        if (mb_strlen($tok, 'UTF-8') < 2 || preg_match('/^\d+$/', $tok) || isset($nonStopBigramStop[$tok])) {
-            $prev = '';
-            continue;
+    $scanChunk = static function (string $txt) use ($stopMap, $nonStopBigramStop, &$words, &$bigrams): void {
+        if (trim($txt) === '') {
+            return;
         }
-        if ($prev !== '' && $prev !== $tok) {
-            $bg = $prev . ' ' . $tok;
-            $bigrams[$bg] = true;
+        $expanded = _booking_ai_expand_geo_aliases(mb_strtolower($txt, 'UTF-8'));
+        $cleaned  = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $expanded) ?? $expanded;
+        $parts    = preg_split('/\s+/u', trim($cleaned)) ?: [];
+
+        foreach ($parts as $w) {
+            if (mb_strlen($w, 'UTF-8') < 3 || preg_match('/^\d+$/', $w) || isset($stopMap[$w])) {
+                continue;
+            }
+            $words[$w] = true;
         }
-        $prev = $tok;
-    }
+
+        $prev = '';
+        foreach ($parts as $tok) {
+            if (mb_strlen($tok, 'UTF-8') < 2 || preg_match('/^\d+$/', $tok) || isset($nonStopBigramStop[$tok])) {
+                $prev = '';
+                continue;
+            }
+            if ($prev !== '' && $prev !== $tok) {
+                $bigrams[$prev . ' ' . $tok] = true;
+            }
+            $prev = $tok;
+        }
+    };
+
+    // Prioritaskan token & bigram dari klausa alamat/lokasi lebih dulu sebelum sisa teks
+    $scanChunk($geoPriorityText);
+    $scanChunk($raw);
 
     // Ekstrak nomor HP
     $phones = [];
@@ -193,8 +350,8 @@ function _booking_ai_extract_tokens(string $raw): array
     }
 
     return [
-        'words'   => array_slice(array_keys($words), 0, 24),
-        'bigrams' => array_slice(array_keys($bigrams), 0, 20),
+        'words'   => array_slice(array_keys($words), 0, 28),
+        'bigrams' => array_slice(array_keys($bigrams), 0, 24),
         'phones'  => array_keys($phones),
         'plates'  => array_keys($plates),
     ];
@@ -496,6 +653,7 @@ function _booking_ai_parse_dates_and_time(string $raw, string $mode, string $tod
 /** Ekstrak kandidat nama & nomor HP pelanggan baru dari berbagai pola chat/template WA. */
 function _booking_ai_extract_new_passenger(string $raw): array
 {
+    $raw   = _booking_ai_strip_boilerplate($raw);
     $phone = '';
     if (preg_match('/(?:(?:\+62|62|0)8[0-9]{1,3}(?:[\s.-]?[0-9]{2,5}){2,3})/u', $raw, $pm)) {
         $phone = _booking_ai_norm_phone($pm[0]);
@@ -684,7 +842,7 @@ function _booking_ai_load_masters(int $cid, string $mode, string $raw, array $to
             $cityTerms[$w] = true;
         }
     }
-    $cityTermsList = array_slice(array_keys($cityTerms), 0, 14);
+    $cityTermsList = array_slice(array_keys($cityTerms), 0, 24);
     if ($cityTermsList) {
         $conds = [];
         $types = '';
@@ -719,7 +877,7 @@ function _booking_ai_load_masters(int $cid, string $mode, string $raw, array $to
             $distTerms[$w] = true;
         }
     }
-    $distTermsList = array_slice(array_keys($distTerms), 0, 14);
+    $distTermsList = array_slice(array_keys($distTerms), 0, 24);
     if ($distTermsList) {
         $conds = [];
         $types = '';
@@ -792,10 +950,10 @@ function _booking_ai_split_geo_clauses(string $raw): array
     $pickupClauses   = [];
     $deliveryClauses = [];
 
-    // 1. Cek baris terstruktur ("Jemput: ...", "Tujuan: ...", "Dari: ...", "Ke: ...")
+    // 1. Cek baris terstruktur ("Jemput: ...", "Alamat Penjemputan: ...", "Tujuan: ...", "Alamat Tujuan: ...")
     $lines = preg_split('/\r\n|\r|\n/', $raw) ?: [];
     foreach ($lines as $line) {
-        $l = trim($line);
+        $l = _booking_ai_clean_line_prefix($line);
         if ($l === '') {
             continue;
         }
@@ -986,6 +1144,7 @@ function booking_ai_local_parse(string $mode, string $raw, array $masters, strin
     if (trim($raw) === '') {
         return $out;
     }
+    $raw = _booking_ai_strip_boilerplate($raw);
     if ($todayYmd === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $todayYmd)) {
         $todayYmd = date('Y-m-d');
     }
@@ -1000,9 +1159,14 @@ function booking_ai_local_parse(string $mode, string $raw, array $masters, strin
         $out[$k] = $v;
     }
 
-    // 2. Jumlah pax/penumpang (untuk kalkulasi tarif per kursi pada Travel)
+    // 2. Jumlah pax/penumpang (dukung "2 orang" maupun "Jumlah Tiket/Kursi : 1")
     if (preg_match('/\b(\d{1,2})\s*(?:orang|org|pax|kursi|seat|penumpang)\b/iu', $qLower, $pxm)) {
         $paxCnt = (int) $pxm[1];
+        if ($paxCnt >= 1 && $paxCnt <= 50) {
+            $out['_pax_count'] = $paxCnt;
+        }
+    } elseif (preg_match('/\bjumlah(?:\s+tiket|\s+kursi|\s+penumpang|\s+orang)?(?:\s*\/\s*(?:kursi|orang|tiket|pax))?\s*[:=\-]?\s*(\d{1,2})\b/iu', $qLower, $pxm2)) {
+        $paxCnt = (int) $pxm2[1];
         if ($paxCnt >= 1 && $paxCnt <= 50) {
             $out['_pax_count'] = $paxCnt;
         }
@@ -1236,7 +1400,7 @@ function booking_ai_local_parse(string $mode, string $raw, array $masters, strin
             'CHC' => ['carter hiace', 'drop hiace', 'carter drop hiace'],
             'CEL' => ['carter elf', 'drop elf', 'carter drop elf'],
             'CMB' => ['carter', 'drop off', 'dropoff', 'carteran', 'private drop'],
-            'REG' => ['reguler', 'regular', 'travel reguler', 'perjalanan', 'kursi', 'seat'],
+            'REG' => ['reguler', 'regular', 'travel reguler', 'tiket travel', 'door to door', 'jumlah tiket', 'perjalanan', 'kursi', 'seat'],
         ];
 
     foreach ($masters['categories'] as $cat) {
@@ -1367,7 +1531,7 @@ function booking_ai_local_parse(string $mode, string $raw, array $masters, strin
 
     $lines = preg_split('/\r\n|\r|\n/', $raw) ?: [];
     foreach ($lines as $line) {
-        $l = trim($line);
+        $l = _booking_ai_clean_line_prefix($line);
         if (empty($out['pickup_address']) && preg_match('/^(?:alamat\s+(?:jemput|penjemputan|asal)|titik\s+jemput|jemput)\s*[:=\-]\s*(.+)$/iu', $l, $am)) {
             $v = $cleanAddr($am[1]);
             if ($v !== '') {
@@ -1380,9 +1544,9 @@ function booking_ai_local_parse(string $mode, string $raw, array $masters, strin
                 $out['delivery_address'] = $v;
             }
         }
-        if (empty($out['note']) && preg_match('/^(?:catatan|ket(?:erangan)?|note|request)\s*[:=\-]\s*(.+)$/iu', $l, $nm)) {
+        if (empty($out['note']) && preg_match('/^(?:catatan|ket(?:erangan)?|note|request|barang\s+bawaan)\s*[:=\-]\s*(.+)$/iu', $l, $nm)) {
             $nv = trim((string) preg_replace('/\s+/', ' ', $nm[1]));
-            if ($nv !== '') {
+            if ($nv !== '' && $nv !== '-') {
                 $out['note'] = mb_substr($nv, 0, 500, 'UTF-8');
             }
         }
@@ -1437,8 +1601,12 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
         return $m;
     };
 
-    $tokens  = _booking_ai_extract_tokens($raw);
-    $masters = _booking_ai_load_masters($cid, $mode, $raw, $tokens);
+    $cleanRaw     = _booking_ai_strip_boilerplate($raw);
+    $cleanClauses = _booking_ai_split_geo_clauses($cleanRaw);
+    $geoPrioTxt   = trim($cleanClauses['pickup'] . ' ' . $cleanClauses['delivery']);
+
+    $tokens  = _booking_ai_extract_tokens($cleanRaw, $geoPrioTxt);
+    $masters = _booking_ai_load_masters($cid, $mode, $cleanRaw, $tokens);
 
     $peta = [
         'branch_id'                  => $mapIdName($masters['branches']),
@@ -1465,7 +1633,7 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
         ];
 
     // Selalu jalankan parser deterministik lokal terlebih dahulu (instan <5ms)
-    $localParsed  = booking_ai_local_parse($mode, $raw, $masters, $todayYmd);
+    $localParsed  = booking_ai_local_parse($mode, $cleanRaw, $masters, $todayYmd);
     $paxCount     = max(1, (int) ($localParsed['_pax_count'] ?? 1));
     $paxByPhone   = !empty($localParsed['_pax_by_phone']);
     unset($localParsed['_pax_count'], $localParsed['_pax_by_phone']);
@@ -1551,22 +1719,24 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
                 . "Kembalikan JSON SAJA: "
                 . '{"branch_id":int|null,"category_vehicle_id":int|null,"vehicle_id":int|null,"passenger_id":int|null,'
                 . '"pickup_point_city_id":int|null,"pickup_point_district_id":int|null,"delivery_point_city_id":int|null,"delivery_point_district_id":int|null,'
+                . '"pickup_city_name":string|null,"pickup_district_name":string|null,"delivery_city_name":string|null,"delivery_district_name":string|null,'
                 . '"start_date":"YYYY-MM-DD"|null,"end_date":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"trip":number|null,"bbm":number|null,'
                 . '"pickup_address":string|null,"delivery_address":string|null,"total_price":number|null,"note":string|null}. '
-                . 'ATURAN KERAS: Jika field TIDAK disebut eksplisit di Input, WAJIB null (JANGAN pilih default/menebak ID dari daftar). Sewa N hari => end_date = start_date + (N-1) hari. Jangan campur bbm ke total_price.';
+                . 'ATURAN KERAS: Jika field TIDAK disebut di Input, WAJIB null (JANGAN tebak ID). Jika alamat hanya menyebut nama jalan/kelurahan (mis. Jl. Terusan Cikutra Baru -> Kota Bandung), isi *_city_name; *_district_name isi HANYA jika yakin kecamatannya (jika ragu, null). Sewa N hari => end_date = start_date + (N-1) hari. Jangan campur bbm ke total_price.';
         } else {
             $system = "Parser cepat booking TRAVEL Indonesia. "
                 . "Hari ini {$dowName} {$todayYmd}, besok {$besokYmd}, lusa {$lusaYmd} (tahun " . date('Y', $todayTs) . "). "
                 . "Kembalikan JSON SAJA: "
                 . '{"branch_id":int|null,"category_vehicle_id":int|null,"vehicle_id":int|null,"passenger_id":int|null,'
                 . '"pickup_point_city_id":int|null,"pickup_point_district_id":int|null,"delivery_point_city_id":int|null,"delivery_point_district_id":int|null,'
+                . '"pickup_city_name":string|null,"pickup_district_name":string|null,"delivery_city_name":string|null,"delivery_district_name":string|null,'
                 . '"date":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"pickup_address":string|null,"delivery_address":string|null,"total_price":number|null,"note":string|null}. '
-                . 'ATURAN KERAS: Jika field TIDAK disebut eksplisit di Input, WAJIB null (JANGAN pilih default/menebak ID dari daftar).';
+                . 'ATURAN KERAS: Jika field TIDAK disebut di Input, WAJIB null (JANGAN tebak ID). Jika alamat hanya menyebut nama jalan/kelurahan (mis. Jl. Terusan Cikutra Baru -> Kota Bandung), isi *_city_name berdasarkan geografi Indonesia; *_district_name isi HANYA jika yakin kecamatannya (jika ragu, null). Abaikan teks disclaimer NOTE/Syarat.';
         }
 
         $res = ai_chat_json([
             ['role' => 'system', 'content' => $system],
-            ['role' => 'user', 'content' => "Pilihan:\n{$pilihTxt}\nInput:\n{$raw}"],
+            ['role' => 'user', 'content' => "Pilihan:\n{$pilihTxt}\nInput:\n{$cleanRaw}"],
         ], ['_purpose' => 'fast_json', 'max_tokens' => 650, 'stream' => false], 8, 3);
 
         if (!empty($res['ok']) && !empty($res['data']) && is_array($res['data'])) {
@@ -1582,7 +1752,7 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
     if (!$usedAi || !$rawCandidate) {
         $rawCandidate = $localParsed;
     } else {
-        $rawLower         = mb_strtolower($raw, 'UTF-8');
+        $rawLower         = mb_strtolower($cleanRaw, 'UTF-8');
         $rawNoBranchLow   = preg_replace('/\b(?:cabang|kantor|pool)\s+[a-z0-9.\-]+(?:\s+[a-z0-9.\-]+)?\b/iu', ' ', $rawLower) ?? $rawLower;
         $rawExpandedLower = _booking_ai_expand_geo_aliases($rawNoBranchLow);
 
@@ -1631,7 +1801,7 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
             $vLbl = mb_strtolower((string) ($peta['vehicle_id'][(int) $rawCandidate['vehicle_id']] ?? ''), 'UTF-8');
             $vWords = array_filter(preg_split('/[\s\-–\/]+/u', $vLbl) ?: [], static fn (string $w): bool => mb_strlen($w, 'UTF-8') >= 4 && !in_array($w, ['toyota', 'isuzu', 'honda', 'suzuki', 'daihatsu', 'mitsubishi', 'putih', 'hitam', 'silver', 'grey', 'biru', 'merah'], true));
             $vHit = false;
-            $rawCmp = strtoupper((string) preg_replace('/\s+/', '', $raw));
+            $rawCmp = strtoupper((string) preg_replace('/\s+/', '', $cleanRaw));
             foreach ($vWords as $vw) {
                 if (str_contains($rawLower, $vw) || str_contains($rawCmp, strtoupper($vw))) {
                     $vHit = true;
@@ -1663,14 +1833,50 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
                 }
             }
         }
-        // Guard 2: Hapus time/trip dari LLM bila input sama sekali tidak menyebut indikator jam/km
+
+        // Resolve nama kota/kecamatan inferensi jalan dari LLM HANYA bila sisi tsb memang memiliki teks alamat/klausa lokasi
+        $hasPickupText = !empty($cleanClauses['pickup']) || !empty($localParsed['pickup_address']) || !empty($localParsed['pickup_point_city_id']);
+        $hasDeliveryText = !empty($cleanClauses['delivery']) || !empty($localParsed['delivery_address']) || !empty($localParsed['delivery_point_city_id']);
+        foreach ([
+            ['side' => 'pickup', 'has' => $hasPickupText],
+            ['side' => 'delivery', 'has' => $hasDeliveryText],
+        ] as $geoSide) {
+            $sd   = $geoSide['side'];
+            $cKey = $sd . '_point_city_id';
+            $dKey = $sd . '_point_district_id';
+            $pKey = $sd . '_point_province_id';
+            if ($geoSide['has'] && empty($localParsed[$cKey]) && empty($rawCandidate[$cKey])) {
+                $cName = trim((string) ($rawCandidate[$sd . '_city_name'] ?? ''));
+                $dName = trim((string) ($rawCandidate[$sd . '_district_name'] ?? ''));
+                if ($cName !== '' || $dName !== '') {
+                    $resolved = _booking_ai_resolve_geo_by_name($cName, $dName, $masters['route_city_ids']);
+                    if ($resolved['city_id'] > 0) {
+                        $rawCandidate[$cKey]              = $resolved['city_id'];
+                        $peta[$cKey][$resolved['city_id']] = $resolved['city_name'];
+                        if ($resolved['province_id'] > 0) {
+                            $rawCandidate[$pKey] = $resolved['province_id'];
+                        }
+                        if ($resolved['district_id'] > 0) {
+                            $rawCandidate[$dKey]                  = $resolved['district_id'];
+                            $peta[$dKey][$resolved['district_id']] = $resolved['district_name'];
+                        }
+                    }
+                }
+            }
+        }
+
+        // Guard 2: Hapus time/trip/note dari LLM bila tidak berdasar atau menyalin disclaimer boilerplate
         if (empty($localParsed['time']) && !empty($rawCandidate['time'])
-            && !preg_match('/\b(?:jam|pukul|pkl|wib|wita|wit|pagi|siang|sore|malam|malem)\b|\b\d{1,2}[:.]\d{2}\b/iu', $raw)) {
+            && !preg_match('/\b(?:jam|pukul|pkl|wib|wita|wit|pagi|siang|sore|malam|malem)\b|\b\d{1,2}[:.]\d{2}\b/iu', $cleanRaw)) {
             unset($rawCandidate['time']);
         }
         if (empty($localParsed['trip']) && !empty($rawCandidate['trip'])
-            && !preg_match('/\b(?:\d+\s*km|trip|jarak)\b/iu', $raw)) {
+            && !preg_match('/\b(?:\d+\s*km|trip|jarak)\b/iu', $cleanRaw)) {
             unset($rawCandidate['trip']);
+        }
+        if (empty($localParsed['note']) && !empty($rawCandidate['note'])
+            && preg_match('/\bjika\s+barang\b|\bkejar\s+waktu\b|\bmemilih\s+travel\s+carter\b/iu', (string) $rawCandidate['note'])) {
+            unset($rawCandidate['note']);
         }
 
         // Prioritaskan fakta deterministik lokal untuk tanggal tervalidasi, penumpang via HP, BBM terpisah, dan kecamatan pasti

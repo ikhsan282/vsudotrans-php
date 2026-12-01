@@ -299,6 +299,35 @@ try {
         && str_contains((string) ($r27['candidate']['pickup_address'] ?? ''), 'Perum Puri Indah')
         && str_contains((string) ($r27['candidate']['note'] ?? ''), 'Bawa 2 koper'), 'C27: Template WA alamat jemput/tujuan/catatan');
 
+    // Case 28: Template Form Pemesanan WA ber-emoji + URL + boilerplate NOTE berisi kata "travel carter" + alamat jalan tanpa kota di jemput
+    $waDoorTpl = "Form Pemesanan Tiket Travel Door to Door\n"
+        . "━━━━━━━━━━━━━━━━━━━━━━\n"
+        . "*[https://mauratransmandiri.com*](https://mauratransmandiri.com%2A/)\n"
+        . "👱♂️ Nama : Bella Vista\n"
+        . "📱 No. HP : 087704409574\n"
+        . "🏠 Alamat Penjemputan : Jl. Terusan Cikutra Baru No. 40A\n"
+        . "🚘 Alamat Tujuan : Jl. Kebon Nanas V No. 24A, Jakarta Selatan\n"
+        . "👨👩👦 Jumlah Tiket/Kursi : 1\n"
+        . "📆 Hari & Tanggal : Jumat, 4 Desember 2026\n"
+        . "⏰ Jam Berangkat : 07:00\n"
+        . "🛍️ Barang Bawaan :\n"
+        . "💰 Tarif : Rp250.000\n"
+        . "NOTE :\n"
+        . "1. Jika barang bawaan lebih dari satu harap info ke admin 🙏🙏\n"
+        . "2. Jika ada keperluan kejar waktu untuk acara atau kerjaan lain yang mendesak disarankan memilih travel carter agar tidak terlambat\n"
+        . "Terima kasih 🙏";
+    $r28 = $runLocal('travel', $waDoorTpl);
+    bap_ok((int) ($r28['candidate']['category_vehicle_id'] ?? 0) === 996011, 'C28: Template WA Door-to-Door memilih REG (bukan CMB dari boilerplate NOTE)');
+    bap_ok((int) ($r28['candidate']['delivery_point_city_id'] ?? 0) === (int) $cJaksel['id'], 'C28: Tujuan Jakarta Selatan terdeteksi di DB walau banyak teks header');
+    bap_ok(($r28['candidate']['date'] ?? '') === '2026-12-04' && ($r28['candidate']['time'] ?? '') === '07:00', 'C28: Emoji tanggal Jumat 4 Desember 2026 & 07:00 terparse');
+    bap_ok((int) ($r28['candidate']['total_price'] ?? 0) === 250000, 'C28: Emoji Tarif Rp250.000 terparse');
+    bap_ok(($r28['candidate']['pickup_address'] ?? '') === 'Jl. Terusan Cikutra Baru No. 40A'
+        && ($r28['candidate']['delivery_address'] ?? '') === 'Jl. Kebon Nanas V No. 24A, Jakarta Selatan', 'C28: Emoji Alamat Penjemputan & Tujuan bersih');
+    bap_ok(empty($r28['candidate']['passenger_id'])
+        && ($r28['new_passenger']['name'] ?? '') === 'Bella Vista'
+        && ($r28['new_passenger']['phone'] ?? '') === '6287704409574', 'C28: Emoji Nama Bella Vista & HP 087704409574 terdeteksi sebagai new_passenger');
+    bap_ok(!str_contains((string) ($r28['candidate']['note'] ?? ''), 'kejar waktu'), 'C28: Disclaimer NOTE boilerplate tidak bocor ke note');
+
     if ($liveAiMode) {
         echo "\n=== 4. LIVE AI LATENCY & ACCURACY BENCHMARK (--live-ai) ===\n";
         $hasComp1 = (bool) $db->query('SELECT id FROM companies WHERE id = 1 LIMIT 1')->fetch_assoc();
@@ -312,6 +341,7 @@ try {
             ['rental', 'Sewa mini bus avanza 3 hari tgl 5 Des harga 500rb/hari bbm 200rb', ['start_date', 'end_date', 'duration_days', 'total_price', 'bbm']],
             ['rental', 'Carter drop elf besok dari Cikarang Barat Bekasi ke Bandung jam 2 siang deal 1.8jt', ['start_date', 'pickup_point_district_id', 'delivery_point_city_id', 'total_price']],
             ['travel', 'halo kak mau tanya travel ke cirebon kapan aja?', []],
+            ['travel', $waDoorTpl, ['category_vehicle_id', 'pickup_point_city_id', 'delivery_point_city_id', 'date', 'time', 'pickup_address', 'delivery_address', 'total_price']],
         ];
         $times = [];
         foreach ($liveCases as $i => $lc) {
@@ -336,6 +366,14 @@ try {
                 implode(',', array_keys($cand)),
                 $missing ? ' MISSING=' . implode(',', $missing) : ''
             ));
+            if ($i === 8) {
+                $pkCityName = (string) ($res['peta']['pickup_point_city_id'][$cand['pickup_point_city_id'] ?? 0] ?? '');
+                $dlCityName = (string) ($res['peta']['delivery_point_city_id'][$cand['delivery_point_city_id'] ?? 0] ?? '');
+                $catName    = (string) ($res['peta']['category_vehicle_id'][$cand['category_vehicle_id'] ?? 0] ?? '');
+                bap_ok(str_contains($pkCityName, 'Bandung') && str_contains($dlCityName, 'Jakarta Selatan'), "LIVE #9 Geo inferensi: {$pkCityName} -> {$dlCityName}");
+                bap_ok(str_contains($catName, 'REG') && (int) ($cand['total_price'] ?? 0) === 250000
+                    && ($res['new_passenger']['name'] ?? '') === 'Bella Vista', "LIVE #9 Detail: cat={$catName}, harga={$cand['total_price']}, pax=" . ($res['new_passenger']['name'] ?? '-'));
+            }
         }
         sort($times);
         $avg = count($times) ? round(array_sum($times) / count($times)) : 0;
