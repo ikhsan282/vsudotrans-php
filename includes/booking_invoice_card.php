@@ -77,7 +77,7 @@ $invCardManage  = !empty($invCardCanManage);
                     <div class="rnt-field">
                         <textarea class="form-control form-control-sm" id="invoiceNoteInput" name="invoice_note" form="<?= e($invCardFormId) ?>" rows="2" maxlength="2000" <?= $invCardManage ? '' : 'readonly' ?> placeholder="mis. Pelunasan H-1 sebelum keberangkatan; pembatalan &lt; 24 jam dikenakan potongan DP 50%."><?= e($invCardNote) ?></textarea>
                         <div class="form-text small text-muted mb-0">
-                            Ketentuan standar: Tagihan diterbitkan otomatis per pemesanan. Pembayaran DP/Pelunasan otomatis tercatat ke Buku Kas dan ikut tercetak di PDF/Cetak Invoice.
+                            Pembayaran otomatis tercatat ke Buku Kas &amp; catatan ikut tercetak di PDF/Cetak Invoice.
                         </div>
                     </div>
                 </div>

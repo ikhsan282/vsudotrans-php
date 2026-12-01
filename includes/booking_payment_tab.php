@@ -84,31 +84,6 @@ $isPayActive   = ($activeTab === 'payment');
     }
     ?>
 
-    <!-- Field Atas: Total Pembayaran (+ Info Tagihan & QRIS di mode Detail) -->
-    <div class="rnt-panel">
-        <div class="rnt-panel-body">
-            <div class="rnt-row">
-                <div class="rnt-label">Total Pembayaran</div>
-                <div class="rnt-field d-flex flex-wrap align-items-center gap-3">
-                    <input type="text" class="form-control form-control-sm fw-bold bg-light" id="payTotalDisplay"
-                        value="<?= e(format_nominal($topPaidValue)) ?>" readonly<?= $isDetailMode ? ' style="max-width:240px;"' : '' ?>>
-                    <?php if ($isDetailMode): ?>
-                        <span class="small text-muted d-inline-flex flex-wrap align-items-center gap-1">
-                            <span id="qrisRemainingLabel">Sisa Tagihan:</span>
-                            <strong id="qrisRemainingDisplay" class="<?= $remainingVal > 0 ? 'text-danger' : 'text-success' ?>">
-                                <?= $remainingVal > 0 ? ('Rp ' . e(format_nominal($remainingVal))) : 'Lunas (Rp 0)' ?>
-                            </strong>
-                            <span id="qrisOverpayBadge" class="badge bg-danger-subtle text-danger border fw-semibold d-none"></span>
-                        </span>
-                        <?php if ($payBadgeHtml !== ''): ?>
-                            <span><?= $payBadgeHtml ?></span>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <?php if ($isDetailMode): ?>
         <div id="qrisAutoNewRowBanner" class="alert alert-success alert-dismissible fade show py-2 px-3 small d-none align-items-center justify-content-between mb-3" role="alert">
             <div><i class="bi bi-check-circle-fill me-1"></i><span id="qrisAutoNewRowMsg">Pembayaran QRIS berhasil diterima dan ditambahkan ke tabel.</span></div>
@@ -119,7 +94,18 @@ $isPayActive   = ($activeTab === 'payment');
     <!-- Grid Pembayaran (Lampiran | Tipe Pembayaran | Metode Pembayaran | Tanggal | Nominal) -->
     <div class="rnt-panel mb-0">
         <div class="rnt-panel-header">
-            <span><?= e($tabTitle) ?></span>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span><?= e($tabTitle) ?></span>
+                <?php if ($isDetailMode): ?>
+                    <span class="small text-muted fw-normal d-inline-flex flex-wrap align-items-center gap-1">
+                        · <span id="qrisRemainingLabel">Sisa:</span>
+                        <strong id="qrisRemainingDisplay" class="<?= $remainingVal > 0 ? 'text-danger' : 'text-success' ?>">
+                            <?= $remainingVal > 0 ? ('Rp ' . e(format_nominal($remainingVal))) : 'Lunas (Rp 0)' ?>
+                        </strong>
+                        <span id="qrisOverpayBadge" class="badge bg-danger-subtle text-danger border fw-semibold d-none"></span>
+                    </span>
+                <?php endif; ?>
+            </div>
             <?php if ($canManage):
                 $payActionsDisabled = $isDetailMode && ($bookingStatus === 'cancelled' || ($invoiceTotal > 0 && $remainingVal <= 0));
             ?>
@@ -196,7 +182,7 @@ $isPayActive   = ($activeTab === 'payment');
                                             <i class="bi bi-image me-1"></i>Lihat Bukti
                                         </a>
                                     <?php else: ?>
-                                        <span class="text-muted small pay-file-label">No image data</span>
+                                        <span class="text-muted small pay-file-label">Belum ada bukti</span>
                                     <?php endif; ?>
                                     <?php if ($canManage && !$isQris): ?>
                                         <label class="btn btn-sm btn-outline-secondary py-0 px-2 ms-auto mb-0" title="Unggah/ganti bukti pembayaran">
@@ -268,19 +254,12 @@ $isPayActive   = ($activeTab === 'payment');
                 </tbody>
                 <tfoot class="table-light">
                     <tr>
-                        <td colspan="5" class="py-2">
-                            <div class="d-flex align-items-center gap-2 small text-muted">
-                                <span id="payRecordCount">Record <?= count($payRowsIn) ? 1 : 0 ?> of <?= count($payRowsIn) ?></span>
-                                <?php if ($canManage): ?>
-                                    <div class="btn-group btn-group-sm ms-2">
-                                        <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnPayFooterAdd" title="Tambah Baris" <?= !empty($payActionsDisabled) ? 'disabled' : '' ?>>+</button>
-                                        <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnPayFooterRemove" title="Hapus Baris Terakhir">&minus;</button>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
+                        <td colspan="4" class="py-2">
+                            <span class="small text-muted" id="payRecordCount"><?= count($payRowsIn) ?> pembayaran</span>
                         </td>
-                        <td class="py-2">
-                            <input type="text" class="form-control form-control-sm text-end fw-bold bg-white" id="paySubtotalDisplay" value="<?= e(format_nominal($paySubtotal)) ?>" readonly>
+                        <td class="py-2 text-end small fw-semibold text-muted">Total Dibayar</td>
+                        <td class="py-2 text-end fw-bold">
+                            <span id="paySubtotalDisplay">Rp <?= e(format_nominal($paySubtotal)) ?></span>
                         </td>
                         <?php if ($canManage): ?><td></td><?php endif; ?>
                     </tr>

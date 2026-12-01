@@ -266,7 +266,7 @@
         else subtotalEl.textContent = 'Rp ' + subFmt;
       }
       if (totalOpsEl) totalOpsEl.value = fmtRp(bbmAmt + crewSum) || '0';
-      if (countEl) countEl.textContent = 'Record ' + (rows.length ? 1 : 0) + ' of ' + rows.length;
+      if (countEl) countEl.textContent = rows.length + ' baris';
     }
 
     function syncEmpMeta(tr) {
@@ -604,7 +604,7 @@
         if (subtotalEl.tagName === 'INPUT') subtotalEl.value = sumFmt;
         else subtotalEl.textContent = 'Rp ' + sumFmt;
       }
-      if (countEl) countEl.textContent = 'Record ' + (rows.length ? 1 : 0) + ' of ' + rows.length;
+      if (countEl) countEl.textContent = rows.length + ' pembayaran';
 
       const st = getValidationState(sum);
       const billTotal = st.billTotal;
@@ -720,7 +720,7 @@
         '<td>' +
         '<input type="hidden" name="pay_id[]" form="' + escHtml(formId) + '" value="0">' +
         '<div class="d-flex align-items-center gap-2">' +
-        '<span class="text-muted small pay-file-label">No image data</span>' +
+        '<span class="text-muted small pay-file-label">Belum ada bukti</span>' +
         '<label class="btn btn-sm btn-outline-secondary py-0 px-2 ms-auto mb-0" title="Pilih bukti pembayaran">' +
         '<i class="bi bi-paperclip"></i>' +
         '<input type="file" name="pay_proof[]" form="' + escHtml(formId) + '" class="d-none pay-file-input" accept="image/*,application/pdf">' +

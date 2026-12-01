@@ -55,16 +55,16 @@ $isCrewActive    = ($activeTab === 'crew');
         <?php endif; ?>
     <?php endif; ?>
 
-    <!-- Ringkasan Biaya Operasional -->
-    <div class="rnt-panel">
-        <div class="rnt-panel-body">
-            <div class="rnt-row">
-                <div class="rnt-label">Total Biaya Operasional</div>
-                <div class="rnt-field">
-                    <input type="text" class="form-control form-control-sm fw-bold bg-light" id="crewTotalOpsDisplay" value="<?= e(format_nominal($totalOpsPreview)) ?>" readonly>
+    <?php if ($showBbm): ?>
+        <!-- Ringkasan Biaya Operasional -->
+        <div class="rnt-panel">
+            <div class="rnt-panel-body">
+                <div class="rnt-row">
+                    <div class="rnt-label">Total Biaya Operasional</div>
+                    <div class="rnt-field">
+                        <input type="text" class="form-control form-control-sm fw-bold bg-light" id="crewTotalOpsDisplay" value="<?= e(format_nominal($totalOpsPreview)) ?>" readonly>
+                    </div>
                 </div>
-            </div>
-            <?php if ($showBbm): ?>
                 <div class="rnt-row">
                     <div class="rnt-label">Bahan Bakar Minyak (BBM)</div>
                     <div class="rnt-field">
@@ -72,9 +72,9 @@ $isCrewActive    = ($activeTab === 'crew');
                         <input type="hidden" name="bbm" id="bbmValue" form="<?= e($formId) ?>" value="<?= (int) round($bbmVal) ?>">
                     </div>
                 </div>
-            <?php endif; ?>
+            </div>
         </div>
-    </div>
+    <?php endif; ?>
 
     <!-- Sub-panel Karyawan (Grid Premi / Biaya Kru) -->
     <div class="rnt-panel<?= empty($assignments) && $dispatchUrl === '' ? ' mb-0' : '' ?>">
@@ -188,19 +188,12 @@ $isCrewActive    = ($activeTab === 'crew');
                 </tbody>
                 <tfoot class="table-light">
                     <tr>
-                        <td colspan="5" class="py-2">
-                            <div class="d-flex align-items-center gap-2 small text-muted">
-                                <span id="crewRecordCount">Record <?= count($crewRowsIn) ? 1 : 0 ?> of <?= count($crewRowsIn) ?></span>
-                                <?php if ($canManage): ?>
-                                    <div class="btn-group btn-group-sm ms-2">
-                                        <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnCrewFooterAdd" title="Tambah Baris">+</button>
-                                        <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnCrewFooterRemove" title="Hapus Baris Terakhir">&minus;</button>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
+                        <td colspan="4" class="py-2">
+                            <span class="small text-muted" id="crewRecordCount"><?= count($crewRowsIn) ?> baris</span>
                         </td>
-                        <td class="py-2">
-                            <input type="text" class="form-control form-control-sm text-end fw-bold bg-white" id="crewSubtotalDisplay" value="<?= e(format_nominal($crewSubtotal)) ?>" readonly>
+                        <td class="py-2 text-end small fw-semibold text-muted">Total Premi</td>
+                        <td class="py-2 text-end fw-bold">
+                            <span id="crewSubtotalDisplay">Rp <?= e(format_nominal($crewSubtotal)) ?></span>
                         </td>
                         <?php if ($canManage): ?><td></td><?php endif; ?>
                     </tr>

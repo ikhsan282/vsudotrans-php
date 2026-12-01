@@ -970,19 +970,12 @@ require __DIR__ . '/../../../includes/header.php';
                                 </tbody>
                                 <tfoot class="table-light">
                                     <tr>
-                                        <td colspan="5" class="py-2">
-                                            <div class="d-flex align-items-center gap-2 small text-muted">
-                                                <span id="crewRecordCount">Record 1 of <?= count($crew_rows) ?></span>
-                                                <?php if ($canManage): ?>
-                                                <div class="btn-group btn-group-sm ms-2">
-                                                    <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterAddCrew" title="Tambah Baris">+</button>
-                                                    <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterDelCrew" title="Hapus Baris Terakhir">&minus;</button>
-                                                </div>
-                                                <?php endif; ?>
-                                            </div>
+                                        <td colspan="4" class="py-2">
+                                            <span class="small text-muted" id="crewRecordCount"><?= count($crew_rows) ?> baris</span>
                                         </td>
-                                        <td class="py-2">
-                                            <input type="text" class="form-control form-control-sm text-end fw-bold bg-white" id="crew_subtotal_display" value="0" readonly>
+                                        <td class="py-2 text-end small fw-semibold text-muted">Total Premi</td>
+                                        <td class="py-2 text-end fw-bold">
+                                            <span id="crew_subtotal_display">Rp 0</span>
                                         </td>
                                         <?php if ($canManage): ?><td></td><?php endif; ?>
                                     </tr>
@@ -1002,24 +995,6 @@ require __DIR__ . '/../../../includes/header.php';
                         require __DIR__ . '/../../../includes/booking_invoice_card.php';
                     }
                     ?>
-                    <div class="rnt-panel">
-                        <div class="rnt-panel-body">
-                            <div class="rnt-row">
-                                <div class="rnt-label">Total Pembayaran</div>
-                                <div class="rnt-field d-flex flex-wrap align-items-center gap-3">
-                                    <input type="text" class="form-control form-control-sm fw-bold bg-light" id="pay_total_top_display" value="<?= format_nominal((float) ($invoice['paid_total'] ?? $b['total_payment'] ?? 0)) ?>" readonly style="max-width:240px;">
-                                    <span class="small text-muted d-inline-flex flex-wrap align-items-center gap-1">
-                                        <span id="qrisRemainingLabel">Sisa Tagihan:</span>
-                                        <strong id="qrisRemainingDisplay" class="<?= $qrisRemaining > 0 ? 'text-danger' : 'text-success' ?>">
-                                            <?= $qrisRemaining > 0 ? ('Rp ' . format_nominal($qrisRemaining)) : 'Lunas (Rp 0)' ?>
-                                        </strong>
-                                        <span id="qrisOverpayBadge" class="badge bg-danger-subtle text-danger border fw-semibold d-none"></span>
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
                     <div id="qrisAutoNewRowBanner" class="alert alert-success py-2 px-3 small d-none align-items-center justify-content-between mb-3" role="alert">
                         <div>
                             <i class="bi bi-check-circle-fill me-1"></i>
@@ -1030,7 +1005,16 @@ require __DIR__ . '/../../../includes/header.php';
 
                     <div class="rnt-panel mb-0">
                         <div class="rnt-panel-header">
-                            <span>Pembayaran Sewa</span>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span>Pembayaran Sewa</span>
+                                <span class="small text-muted fw-normal d-inline-flex flex-wrap align-items-center gap-1">
+                                    · <span id="qrisRemainingLabel">Sisa:</span>
+                                    <strong id="qrisRemainingDisplay" class="<?= $qrisRemaining > 0 ? 'text-danger' : 'text-success' ?>">
+                                        <?= $qrisRemaining > 0 ? ('Rp ' . format_nominal($qrisRemaining)) : 'Lunas (Rp 0)' ?>
+                                    </strong>
+                                    <span id="qrisOverpayBadge" class="badge bg-danger-subtle text-danger border fw-semibold d-none"></span>
+                                </span>
+                            </div>
                             <?php if ($canManage):
                                 $rntPayActionsDisabled = ($status === 'cancelled' || ($qrisInvTotal > 0 && $qrisRemaining <= 0));
                             ?>
@@ -1087,7 +1071,7 @@ require __DIR__ . '/../../../includes/header.php';
                                                         <i class="bi bi-image me-1"></i>Lihat Bukti
                                                     </a>
                                                 <?php else: ?>
-                                                    <span class="text-muted small pay-file-label">No image data</span>
+                                                    <span class="text-muted small pay-file-label">Belum ada bukti</span>
                                                 <?php endif; ?>
                                                 <?php if ($canManage && !$isAutoQris): ?>
                                                     <label class="btn btn-sm btn-outline-secondary py-0 px-2 ms-auto mb-0" title="Unggah/ganti bukti pembayaran">
@@ -1152,19 +1136,12 @@ require __DIR__ . '/../../../includes/header.php';
                                 </tbody>
                                 <tfoot class="table-light">
                                     <tr>
-                                        <td colspan="5" class="py-2">
-                                            <div class="d-flex align-items-center gap-2 small text-muted">
-                                                <span id="payRecordCount">Record <?= count($payment_rows) ? 1 : 0 ?> of <?= count($payment_rows) ?></span>
-                                                <?php if ($canManage): ?>
-                                                <div class="btn-group btn-group-sm ms-2">
-                                                    <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterAddPay" title="Tambah Baris" <?= !empty($rntPayActionsDisabled) ? 'disabled' : '' ?>>+</button>
-                                                    <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterDelPay" title="Hapus Baris Terakhir">&minus;</button>
-                                                </div>
-                                                <?php endif; ?>
-                                            </div>
+                                        <td colspan="4" class="py-2">
+                                            <span class="small text-muted" id="payRecordCount"><?= count($payment_rows) ?> pembayaran</span>
                                         </td>
-                                        <td class="py-2">
-                                            <input type="text" class="form-control form-control-sm text-end fw-bold bg-white" id="pay_subtotal_display" value="0" readonly>
+                                        <td class="py-2 text-end small fw-semibold text-muted">Total Dibayar</td>
+                                        <td class="py-2 text-end fw-bold">
+                                            <span id="pay_subtotal_display">Rp 0</span>
                                         </td>
                                         <?php if ($canManage): ?><td></td><?php endif; ?>
                                     </tr>
@@ -1346,9 +1323,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const hid = tr.querySelector('.crew-amt-value');
             crewSum += parseRupiah(hid ? hid.value : '0');
         });
-        if (subCrewDisp) subCrewDisp.value = formatRupiah(crewSum);
+        if (subCrewDisp) {
+            const crewFmt = formatRupiah(crewSum) || '0';
+            if (subCrewDisp.tagName === 'INPUT') subCrewDisp.value = crewFmt;
+            else subCrewDisp.textContent = 'Rp ' + crewFmt;
+        }
         if (totalOpDisp) totalOpDisp.value = formatRupiah(bbmNum + crewSum);
-        if (recCountEl)  recCountEl.textContent = 'Record ' + (rows.length ? 1 : 0) + ' of ' + rows.length;
+        if (recCountEl)  recCountEl.textContent = rows.length + ' baris';
     }
 
     function bindCrewRow(tr) {
@@ -2010,8 +1991,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const paySumFmt = formatRupiah(paySum) || '0';
         if (payTopDisp) payTopDisp.value = paySumFmt;
-        if (paySubDisp) paySubDisp.value = paySumFmt;
-        if (payCountEl) payCountEl.textContent = 'Record ' + (rows.length ? 1 : 0) + ' of ' + rows.length;
+        if (paySubDisp) {
+            if (paySubDisp.tagName === 'INPUT') paySubDisp.value = paySumFmt;
+            else paySubDisp.textContent = 'Rp ' + paySumFmt;
+        }
+        if (payCountEl) payCountEl.textContent = rows.length + ' pembayaran';
         updateDynamicInvoiceSisa(paySum);
     }
 
@@ -2053,7 +2037,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <td>
                 <input type="hidden" name="pay_id[]" form="rentalDetailForm" value="0">
                 <div class="d-flex align-items-center gap-2">
-                    <span class="text-muted small pay-file-label">No image data</span>
+                    <span class="text-muted small pay-file-label">Belum ada bukti</span>
                     <label class="btn btn-sm btn-outline-secondary py-0 px-2 ms-auto mb-0" title="Pilih bukti pembayaran">
                         <i class="bi bi-paperclip"></i>
                         <input type="file" name="pay_proof[]" form="rentalDetailForm" class="d-none pay-file-input" accept="image/*,application/pdf">

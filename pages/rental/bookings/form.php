@@ -885,17 +885,12 @@ require __DIR__ . '/../../../includes/header.php';
                             </tbody>
                             <tfoot class="table-light">
                                 <tr>
-                                    <td colspan="5" class="py-2">
-                                        <div class="d-flex align-items-center gap-2 small text-muted">
-                                            <span id="crewRecordCount">Record 1 of <?= count($in_crew) ?></span>
-                                            <div class="btn-group btn-group-sm ms-2">
-                                                <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterAddCrew" title="Tambah Baris">+</button>
-                                                <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterDelCrew" title="Hapus Baris Terakhir">&minus;</button>
-                                            </div>
-                                        </div>
+                                    <td colspan="4" class="py-2">
+                                        <span class="small text-muted" id="crewRecordCount"><?= count($in_crew) ?> baris</span>
                                     </td>
-                                    <td class="py-2">
-                                        <input type="text" class="form-control form-control-sm text-end fw-bold bg-white" id="crew_subtotal_display" value="0" readonly>
+                                    <td class="py-2 text-end small fw-semibold text-muted">Total Premi</td>
+                                    <td class="py-2 text-end fw-bold">
+                                        <span id="crew_subtotal_display">Rp 0</span>
                                     </td>
                                     <td></td>
                                 </tr>
@@ -909,18 +904,6 @@ require __DIR__ . '/../../../includes/header.php';
             <!-- TAB 3: PEMBAYARAN SEWA                                     -->
             <!-- ========================================================== -->
             <div class="tab-pane fade" id="tab-payment" role="tabpanel">
-                <!-- Field Atas: Total Pembayaran -->
-                <div class="rnt-panel">
-                    <div class="rnt-panel-body">
-                        <div class="rnt-row">
-                            <label class="rnt-label">Total Pembayaran</label>
-                            <div class="rnt-field">
-                                <input type="text" class="form-control form-control-sm fw-bold bg-light" id="pay_total_top_display" value="0" readonly>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <!-- Grid Pembayaran Sewa (Lampiran | Tipe Pembayaran | Metode Pembayaran | Tanggal | Nominal) -->
                 <div class="rnt-panel mb-0">
                     <div class="rnt-panel-header">
@@ -964,7 +947,7 @@ require __DIR__ . '/../../../includes/header.php';
                                     <td class="text-center text-muted pay-row-num"><?= $idx + 1 ?></td>
                                     <td>
                                         <div class="d-flex align-items-center gap-2">
-                                            <span class="text-muted small pay-file-label">No image data</span>
+                                            <span class="text-muted small pay-file-label">Belum ada bukti</span>
                                             <label class="btn btn-sm btn-outline-secondary py-0 px-2 ms-auto mb-0" title="Pilih bukti pembayaran">
                                                 <i class="bi bi-paperclip"></i>
                                                 <input type="file" name="pay_proof[]" class="d-none pay-file-input" accept="image/*,application/pdf">
@@ -1000,17 +983,12 @@ require __DIR__ . '/../../../includes/header.php';
                             </tbody>
                             <tfoot class="table-light">
                                 <tr>
-                                    <td colspan="5" class="py-2">
-                                        <div class="d-flex align-items-center gap-2 small text-muted">
-                                            <span id="payRecordCount">Record 1 of <?= count($in_payments) ?></span>
-                                            <div class="btn-group btn-group-sm ms-2">
-                                                <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterAddPay" title="Tambah Baris">+</button>
-                                                <button type="button" class="btn btn-outline-secondary py-0 px-2" id="btnFooterDelPay" title="Hapus Baris Terakhir">&minus;</button>
-                                            </div>
-                                        </div>
+                                    <td colspan="4" class="py-2">
+                                        <span class="small text-muted" id="payRecordCount"><?= count($in_payments) ?> pembayaran</span>
                                     </td>
-                                    <td class="py-2">
-                                        <input type="text" class="form-control form-control-sm text-end fw-bold bg-white" id="pay_subtotal_display" value="0" readonly>
+                                    <td class="py-2 text-end small fw-semibold text-muted">Total Dibayar</td>
+                                    <td class="py-2 text-end fw-bold">
+                                        <span id="pay_subtotal_display">Rp 0</span>
                                     </td>
                                     <td></td>
                                 </tr>
@@ -1573,9 +1551,13 @@ document.addEventListener('DOMContentLoaded', function () {
             var hid = tr.querySelector('.crew-amt-value');
             crewSum += parseRupiah(hid ? hid.value : '0');
         });
-        if (subCrewDisp) subCrewDisp.value = formatRupiah(crewSum);
+        if (subCrewDisp) {
+            var crewFmt = formatRupiah(crewSum) || '0';
+            if (subCrewDisp.tagName === 'INPUT') subCrewDisp.value = crewFmt;
+            else subCrewDisp.textContent = 'Rp ' + crewFmt;
+        }
         if (totalOpDisp) totalOpDisp.value = formatRupiah(bbmNum + crewSum);
-        if (recCountEl)  recCountEl.textContent = 'Record ' + (rows.length ? 1 : 0) + ' of ' + rows.length;
+        if (recCountEl)  recCountEl.textContent = rows.length + ' baris';
     }
 
     function bindCrewRow(tr) {
@@ -1832,8 +1814,11 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         var paySumFmt = formatRupiah(paySum) || '0';
         if (payTopDisp) payTopDisp.value = paySumFmt;
-        if (paySubDisp) paySubDisp.value = paySumFmt;
-        if (payCountEl) payCountEl.textContent = 'Record ' + (rows.length ? 1 : 0) + ' of ' + rows.length;
+        if (paySubDisp) {
+            if (paySubDisp.tagName === 'INPUT') paySubDisp.value = paySumFmt;
+            else paySubDisp.textContent = 'Rp ' + paySumFmt;
+        }
+        if (payCountEl) payCountEl.textContent = rows.length + ' pembayaran';
 
         var st = getPayValidationState(paySum);
         if (payOverAlert && payOverMsg) {
@@ -1880,7 +1865,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     fileLbl.classList.remove('text-muted');
                     fileLbl.classList.add('text-primary', 'fw-semibold');
                 } else {
-                    fileLbl.textContent = 'No image data';
+                    fileLbl.textContent = 'Belum ada bukti';
                     fileLbl.classList.add('text-muted');
                     fileLbl.classList.remove('text-primary', 'fw-semibold');
                 }
@@ -1907,7 +1892,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <td class="text-center text-muted pay-row-num">1</td>
             <td>
                 <div class="d-flex align-items-center gap-2">
-                    <span class="text-muted small pay-file-label">No image data</span>
+                    <span class="text-muted small pay-file-label">Belum ada bukti</span>
                     <label class="btn btn-sm btn-outline-secondary py-0 px-2 ms-auto mb-0" title="Pilih bukti pembayaran">
                         <i class="bi bi-paperclip"></i>
                         <input type="file" name="pay_proof[]" class="d-none pay-file-input" accept="image/*,application/pdf">
