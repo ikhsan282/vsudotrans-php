@@ -17,6 +17,8 @@ if (!$row) {
     flash('error', 'Transaksi pemasukan tidak dapat dihapus melalui menu Pengeluaran.');
 } elseif (($row['source_type'] ?? '') === 'booking_bbm') {
     flash('error', 'BBM sewa kendaraan tersinkron otomatis dari pemesanan rental dan hanya dapat diubah melalui detail booking asal.');
+} elseif (($row['source_type'] ?? '') === 'salary_adjustment') {
+    flash('error', 'Pengeluaran upah harian tersinkron otomatis dan hanya dapat diubah/dihapus melalui menu Upah & Gaji Harian.');
 } elseif (!empty($row['source_type'])) {
     flash('error', 'Transaksi sinkronisasi otomatis tidak dapat dihapus manual.');
 } elseif (finance_is_date_locked((int) $row['company_id'], (string) ($row['date'] ?? ''))) {

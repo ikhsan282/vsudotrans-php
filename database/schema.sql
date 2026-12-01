@@ -1557,4 +1557,42 @@ SELECT 2, `id` FROM `permissions` WHERE `module` = 'wa';
 INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
 SELECT 4, `id` FROM `permissions` WHERE `name` IN ('wa.view', 'wa.reply');
 
+CREATE TABLE IF NOT EXISTS `salary_adjustments` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `company_id` INT(11) NOT NULL,
+  `document_number` VARCHAR(40) NOT NULL,
+  `date` DATE NOT NULL,
+  `component_name` VARCHAR(100) NOT NULL DEFAULT 'Upah Dasar Harian',
+  `total_amount` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+  `employee_count` INT(11) NOT NULL DEFAULT 0,
+  `note` VARCHAR(2000) DEFAULT NULL,
+  `proof_blob_path` VARCHAR(255) DEFAULT NULL,
+  `created_user` VARCHAR(255) DEFAULT NULL,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `modified_user` VARCHAR(255) DEFAULT NULL,
+  `modified_date` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_sal_adj_doc` (`company_id`, `document_number`),
+  KEY `ix_sal_adj_comp_date` (`company_id`, `date`),
+  CONSTRAINT `fk_sal_adj_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `salary_adjustment_employees` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `salary_adjustment_id` INT(11) NOT NULL,
+  `company_id` INT(11) NOT NULL,
+  `employee_id` INT(11) NOT NULL,
+  `amount` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+  `note` VARCHAR(500) DEFAULT NULL,
+  `created_user` VARCHAR(255) DEFAULT NULL,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `modified_user` VARCHAR(255) DEFAULT NULL,
+  `modified_date` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `ix_sae_adj` (`salary_adjustment_id`),
+  KEY `ix_sae_comp_emp` (`company_id`, `employee_id`),
+  CONSTRAINT `fk_sae_adj` FOREIGN KEY (`salary_adjustment_id`) REFERENCES `salary_adjustments` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_sae_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 COMMIT;

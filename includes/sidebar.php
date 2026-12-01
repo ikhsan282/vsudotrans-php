@@ -91,7 +91,8 @@ $menu = [
     ]],
 
     // ── SDM ─────────────────────────────────────────────────────────────────
-    ['key' => 'employees',  'section' => 'SDM', 'label' => 'Karyawan',  'icon' => 'person-vcard', 'href' => 'pages/employees/index.php', 'perm' => 'employees.view'],
+    ['key' => 'employees',          'section' => 'SDM', 'label' => 'Karyawan',           'icon' => 'person-vcard', 'href' => 'pages/employees/index.php',              'perm' => 'employees.view'],
+    ['key' => 'salary_adjustments', 'section' => 'SDM', 'label' => 'Upah & Gaji Harian', 'icon' => 'wallet2',      'href' => 'pages/hr/salary_adjustments/index.php', 'perm' => ['employees.view', 'finance.view', 'hr.view']],
     ['key' => 'hr', 'section' => 'SDM', 'label' => 'Master HR', 'icon' => 'briefcase', 'perm' => 'hr.view', 'sub' => [
         ['label' => 'Jabatan',             'href' => 'pages/hr/job_titles/index.php',              'perms' => 'hr.view'],
         ['label' => 'Posisi',              'href' => 'pages/hr/job_positions/index.php',           'perms' => 'hr.view'],

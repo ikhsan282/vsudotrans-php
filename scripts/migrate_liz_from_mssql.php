@@ -44,6 +44,7 @@ if ($sqlPath === '' || !is_file($sqlPath)) {
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../includes/finance_sync.php';
+require_once __DIR__ . '/../includes/salary_adjustment_service.php';
 
 $db = db();
 $db->set_charset('utf8mb4');
@@ -273,6 +274,7 @@ $wantedTables = array_flip([
     'Rental.RentalCarBookingEmployee',
     'Rental.RentalCarBookingPayment',
     'Finance.BudgetTransaction',
+    'HumanPayroll.PayrollComponent',
     'HumanPayroll.SalaryAdjustment',
     'HumanPayroll.SalaryAdjustmentEmployee',
     'Identity.User',
@@ -465,7 +467,9 @@ echo sprintf("  Geo mapped: prov=%d/%d, city=%d/%d, dist=%d/%d\n", count($provMa
 
 if ($resetLizTx) {
     echo "[RESET] Menghapus data transaksi LIZ (#{$dstCid}) sebelumnya ...\n";
+    salary_adj_ensure_schema();
     $db->query("DELETE FROM cash_transactions WHERE company_id = {$dstCid}");
+    $db->query("DELETE FROM salary_adjustments WHERE company_id = {$dstCid}");
     $db->query("DELETE FROM booking_cost_lines WHERE company_id = {$dstCid}");
     $db->query("DELETE FROM booking_status_history WHERE company_id = {$dstCid} AND booking_type = 'rental'");
     $db->query("DELETE FROM invoices WHERE company_id = {$dstCid} AND booking_type = 'rental'");
@@ -1244,56 +1248,131 @@ try {
 }
 echo "  Inserted BudgetTransaction: {$insertedBt}\n";
 
-// 6. HumanPayroll.SalaryAdjustment + SalaryAdjustmentEmployee -> cash_transactions (Biaya Gaji Karyawan)
-echo "[6/7] Migrasi HumanPayroll.SalaryAdjustment ({$dstCid}) -> Biaya Gaji Karyawan ...\n";
-$saAgg = [];
+// 6. HumanPayroll.SalaryAdjustment + SalaryAdjustmentEmployee -> salary_adjustments + salary_adjustment_employees + cash_transactions (salary_adjustment)
+echo "[6/7] Migrasi HumanPayroll.SalaryAdjustment ({$dstCid}) -> modul Upah & Gaji Harian + Buku Kas ...\n";
+salary_adj_ensure_schema();
+
+// Hapus entri agregat sementara legacy_salary_adj agar digantikan oleh source_type='salary_adjustment' tanpa duplikasi kas
+$db->query("DELETE FROM cash_transactions WHERE company_id = {$dstCid} AND source_type = 'legacy_salary_adj'");
+
+$compNameByOldId = [];
+foreach ($data['HumanPayroll.PayrollComponent'] as $pc) {
+    if ((int) ($pc['CompanyId'] ?? $srcCid) === $srcCid) {
+        $compNameByOldId[(int) ($pc['Id'] ?? 0)] = mig_str_or_null($pc['Name'] ?? null, 100) ?: 'Upah Dasar Harian';
+    }
+}
+
+$saeBySaId = [];
+$missingSalEmps = 0;
 foreach ($data['HumanPayroll.SalaryAdjustmentEmployee'] as $sae) {
     $saId = (int) ($sae['SalaryAdjustmentId'] ?? 0);
-    if (!isset($saAgg[$saId])) {
-        $saAgg[$saId] = ['sum' => 0.0, 'cnt' => 0];
+    $oldEid = (int) ($sae['EmployeeId'] ?? 0);
+    if (!isset($empMap[$oldEid])) {
+        $missingSalEmps++;
+        continue;
     }
-    $saAgg[$saId]['sum'] += (float) ($sae['Amount'] ?? 0);
-    $saAgg[$saId]['cnt']++;
+    $saeBySaId[$saId][] = $sae;
 }
-$exSaIds = [];
-$res = $db->query("SELECT source_id FROM cash_transactions WHERE company_id = {$dstCid} AND source_type = 'legacy_salary_adj' AND source_id IS NOT NULL");
-while ($r = $res->fetch_row()) $exSaIds[(int) $r[0]] = true;
+if ($missingSalEmps > 0) {
+    throw new RuntimeException("Ditemukan {$missingSalEmps} baris SalaryAdjustmentEmployee tanpa padanan EmployeeId.");
+}
 
-$insertedSa = 0;
+$exAdjByDoc = [];
+$res = $db->query("SELECT id, document_number FROM salary_adjustments WHERE company_id = {$dstCid}");
+while ($r = $res->fetch_assoc()) $exAdjByDoc[(string) $r['document_number']] = (int) $r['id'];
+
+$exCashSalIds = [];
+$res = $db->query("SELECT source_id FROM cash_transactions WHERE company_id = {$dstCid} AND source_type = 'salary_adjustment' AND source_id IS NOT NULL");
+while ($r = $res->fetch_row()) $exCashSalIds[(int) $r[0]] = true;
+
+usort($oldSalAdjs, static fn ($a, $b) => ((int) $a['Id']) <=> ((int) $b['Id']));
+
+$insertedSaDocs = 0;
+$insertedSaLines = 0;
+$insertedSaCash = 0;
 $db->begin_transaction();
 try {
+    $insAdj = $db->prepare(
+        "INSERT INTO salary_adjustments
+            (company_id, document_number, date, component_name, total_amount, employee_count, note, created_user, created_date, modified_user, modified_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    );
+    $insAdjLine = $db->prepare(
+        "INSERT INTO salary_adjustment_employees
+            (salary_adjustment_id, company_id, employee_id, amount, created_user, created_date, modified_user, modified_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    );
     $insCash = $db->prepare(
         "INSERT INTO cash_transactions
             (company_id, date, direction, amount, category, description, source_type, source_id, created_user, created_date)
-         VALUES (?, ?, 'out', ?, 'Biaya Gaji Karyawan', ?, 'legacy_salary_adj', ?, ?, ?)"
+         VALUES (?, ?, 'out', ?, 'Biaya Gaji Karyawan', ?, 'salary_adjustment', ?, ?, ?)"
     );
+
     foreach ($oldSalAdjs as $sa) {
         $oldId = (int) ($sa['Id'] ?? 0);
-        if ($oldId <= 0 || isset($exSaIds[$oldId])) {
+        if ($oldId <= 0) {
             continue;
         }
-        $agg = $saAgg[$oldId] ?? ['sum' => 0.0, 'cnt' => 0];
-        $amt = round($agg['sum'], 2);
-        if ($amt <= 0.001) {
-            continue;
+        $linesForDoc = $saeBySaId[$oldId] ?? [];
+        $totAmt = 0.0;
+        foreach ($linesForDoc as $ln) {
+            $totAmt += (float) ($ln['Amount'] ?? 0);
         }
+        $totAmt = round($totAmt, 2);
+        $empCnt = count($linesForDoc);
+
         $dt = mig_date($sa['Date'] ?? null) ?? '2025-01-01';
-        $docNo = trim((string) ($sa['DocumentNumber'] ?? ''));
-        $notePart = mig_str_or_null($sa['Note'] ?? null, 300);
-        $desc = "Upah Dasar Harian ({$docNo}) — {$agg['cnt']} karyawan" . ($notePart ? " | {$notePart}" : '');
+        $docNo = mb_substr(trim((string) ($sa['DocumentNumber'] ?? '')), 0, 40, 'UTF-8');
+        if ($docNo === '') {
+            $docNo = 'GAJI-LEG-' . $oldId;
+        }
+        $compName = $compNameByOldId[(int) ($sa['PayrollComponentId'] ?? 0)] ?? 'Upah Dasar Harian';
+        $notePart = mig_str_or_null($sa['Note'] ?? null, 2000);
         $cu = mig_str_or_null($sa['CreatedUser'] ?? null, 255) ?? 'SYS';
         $cd = mig_dt($sa['CreatedDate'] ?? null) ?? ($dt . ' 00:00:00');
-        $insCash->bind_param('isdsiss', $dstCid, $dt, $amt, $desc, $oldId, $cu, $cd);
-        $insCash->execute();
-        $insertedSa++;
+        $mu = mig_str_or_null($sa['ModifiedUser'] ?? null, 255);
+        $md = mig_dt($sa['ModifiedDate'] ?? null);
+
+        if (isset($exAdjByDoc[$docNo])) {
+            $newAdjId = $exAdjByDoc[$docNo];
+        } else {
+            $insAdj->bind_param('isssdisssss', $dstCid, $docNo, $dt, $compName, $totAmt, $empCnt, $notePart, $cu, $cd, $mu, $md);
+            $insAdj->execute();
+            $newAdjId = (int) $db->insert_id;
+            $exAdjByDoc[$docNo] = $newAdjId;
+            $insertedSaDocs++;
+
+            foreach ($linesForDoc as $ln) {
+                $newEmpId = $empMap[(int) $ln['EmployeeId']];
+                $lAmt = round((float) ($ln['Amount'] ?? 0), 2);
+                $lCu = mig_str_or_null($ln['CreatedUser'] ?? null, 255) ?? $cu;
+                $lCd = mig_dt($ln['CreatedDate'] ?? null) ?? $cd;
+                $lMu = mig_str_or_null($ln['ModifiedUser'] ?? null, 255);
+                $lMd = mig_dt($ln['ModifiedDate'] ?? null);
+                $insAdjLine->bind_param('iiidssss', $newAdjId, $dstCid, $newEmpId, $lAmt, $lCu, $lCd, $lMu, $lMd);
+                $insAdjLine->execute();
+                $insertedSaLines++;
+            }
+        }
+
+        if ($totAmt > 0.001 && !isset($exCashSalIds[$newAdjId])) {
+            $desc = "{$compName} ({$docNo}) — {$empCnt} karyawan" . ($notePart ? ' | ' . mb_substr($notePart, 0, 300, 'UTF-8') : '');
+            $insCash->bind_param('isdsiss', $dstCid, $dt, $totAmt, $desc, $newAdjId, $cu, $cd);
+            $insCash->execute();
+            $exCashSalIds[$newAdjId] = true;
+            $insertedSaCash++;
+        }
     }
+
+    $insAdj->close();
+    $insAdjLine->close();
     $insCash->close();
     $db->commit();
 } catch (Throwable $e) {
     $db->rollback();
     throw $e;
 }
-echo "  Inserted SalaryAdjustment: {$insertedSa}\n";
+echo "  Inserted SalaryAdjustment: docs={$insertedSaDocs}, lines={$insertedSaLines}, cash={$insertedSaCash}\n";
 
 // Update document_sequences for INV LIZ
 $maxInvNo = (int) ($db->query("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(invoice_no, '/', -1) AS UNSIGNED)), 0) FROM invoices WHERE company_id = {$dstCid}")->fetch_row()[0] ?? 0);
@@ -1314,6 +1393,8 @@ $rec = $db->query(
 $recInv  = $db->query("SELECT COUNT(*) AS cnt, ROUND(COALESCE(SUM(total), 0), 2) AS sum_tot FROM invoices WHERE company_id = {$dstCid}")->fetch_assoc();
 $recCrew = $db->query("SELECT COUNT(*) AS cnt, ROUND(COALESCE(SUM(amount), 0), 2) AS sum_amt FROM booking_cost_lines WHERE company_id = {$dstCid} AND cost_type != 'payment'")->fetch_assoc();
 $recPay  = $db->query("SELECT COUNT(*) AS cnt, ROUND(COALESCE(SUM(amount), 0), 2) AS sum_amt FROM booking_cost_lines WHERE company_id = {$dstCid} AND cost_type = 'payment'")->fetch_assoc();
+$recSa   = $db->query("SELECT COUNT(*) AS docs, COALESCE(SUM(employee_count), 0) AS emp_cnt, ROUND(COALESCE(SUM(total_amount), 0), 2) AS sum_amt FROM salary_adjustments WHERE company_id = {$dstCid}")->fetch_assoc();
+$recSae  = $db->query("SELECT COUNT(*) AS lines_cnt, ROUND(COALESCE(SUM(amount), 0), 2) AS sum_amt FROM salary_adjustment_employees WHERE company_id = {$dstCid}")->fetch_assoc();
 $recCash = $db->query(
     "SELECT COALESCE(source_type, 'manual') AS st, direction, COUNT(*) AS cnt, ROUND(COALESCE(SUM(amount), 0), 2) AS sum_amt
        FROM cash_transactions WHERE company_id = {$dstCid}
@@ -1328,6 +1409,8 @@ echo "  RentalBookings : " . json_encode($rec) . "\n";
 echo "  Invoices       : " . json_encode($recInv) . "\n";
 echo "  CostLines Crew : " . json_encode($recCrew) . "\n";
 echo "  CostLines Pay  : " . json_encode($recPay) . "\n";
+echo "  SalaryAdj Docs : " . json_encode($recSa) . "\n";
+echo "  SalaryAdj Lines: " . json_encode($recSae) . "\n";
 echo "  CashTx Groups  :\n";
 $inTot = 0.0;
 $outTot = 0.0;

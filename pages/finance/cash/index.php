@@ -152,7 +152,9 @@ require __DIR__ . '/../../../includes/header.php';
                                 <a class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-decoration-none ms-1" href="<?= e($refBbmHref) ?>" title="Tersinkron otomatis dari BBM pemesanan rental"><i class="bi bi-link-45deg"></i>Auto BBM</a>
                             <?php elseif ($srcType === 'booking_bbm'): ?>
                                 <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1">Auto BBM</span>
-                            <?php elseif ($srcType === 'payroll_period'): ?>
+                            <?php elseif ($srcType === 'salary_adjustment' && !empty($r['source_id'])): ?>
+                                <a class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-decoration-none ms-1" href="../../hr/salary_adjustments/form.php?id=<?= (int) $r['source_id'] ?>" title="Tersinkron otomatis dari Upah &amp; Gaji Harian"><i class="bi bi-link-45deg"></i>Auto Gaji</a>
+                            <?php elseif ($srcType === 'payroll_period' || $srcType === 'salary_adjustment'): ?>
                                 <span class="badge bg-info-subtle text-info-emphasis border ms-1">Auto Gaji</span>
                             <?php elseif ($isAuto): ?>
                                 <span class="badge bg-secondary-subtle text-secondary border ms-1">Auto</span>
