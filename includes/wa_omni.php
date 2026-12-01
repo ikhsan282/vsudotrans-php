@@ -21,7 +21,7 @@ function wa_omni_ensure_schema(): void
     if ($done) {
         return;
     }
-    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v3'])) {
+    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v4'])) {
         $done = true;
         return;
     }
@@ -176,6 +176,15 @@ function wa_omni_ensure_schema(): void
               `company_id` INT(11) NOT NULL,
               `owner_alert_phone` VARCHAR(32) NOT NULL DEFAULT '',
               `alert_disconnect_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+              `telegram_bot_token` VARCHAR(160) NOT NULL DEFAULT '',
+              `telegram_chat_id` VARCHAR(64) NOT NULL DEFAULT '',
+              `alert_telegram_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+              `alert_webhook_url` VARCHAR(255) NOT NULL DEFAULT '',
+              `daily_digest_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+              `daily_digest_hour` TINYINT(2) NOT NULL DEFAULT 20,
+              `last_digest_sent_date` DATE DEFAULT NULL,
+              `last_gateway_alert_at` DATETIME DEFAULT NULL,
+              `last_auto_refresh_at` DATETIME DEFAULT NULL,
               `reminder_h1_enabled` TINYINT(1) NOT NULL DEFAULT 0,
               `reminder_h1_template` VARCHAR(2000) DEFAULT NULL,
               `reminder_session_key` VARCHAR(64) NOT NULL DEFAULT '',
@@ -224,6 +233,31 @@ function wa_omni_ensure_schema(): void
         $ixTs->close();
     }
 
+    // Upgrade kolom alert cadangan Telegram/Webhook, Daily Digest & auto-refresh watchdog pada wa_omni_settings
+    $settingsCols = [
+        'telegram_bot_token'    => "VARCHAR(160) NOT NULL DEFAULT '' AFTER `alert_disconnect_enabled`",
+        'telegram_chat_id'      => "VARCHAR(64) NOT NULL DEFAULT '' AFTER `telegram_bot_token`",
+        'alert_telegram_enabled' => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `telegram_chat_id`",
+        'alert_webhook_url'     => "VARCHAR(255) NOT NULL DEFAULT '' AFTER `alert_telegram_enabled`",
+        'daily_digest_enabled'  => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `alert_webhook_url`",
+        'daily_digest_hour'     => "TINYINT(2) NOT NULL DEFAULT 20 AFTER `daily_digest_enabled`",
+        'last_digest_sent_date' => "DATE DEFAULT NULL AFTER `daily_digest_hour`",
+        'last_gateway_alert_at' => "DATETIME DEFAULT NULL AFTER `last_digest_sent_date`",
+        'last_auto_refresh_at'  => "DATETIME DEFAULT NULL AFTER `last_gateway_alert_at`",
+    ];
+    $existingSetCols = [];
+    if ($rsSetCols = $db->query("SHOW COLUMNS FROM `wa_omni_settings`")) {
+        while ($cRow = $rsSetCols->fetch_assoc()) {
+            $existingSetCols[(string) ($cRow['Field'] ?? '')] = true;
+        }
+        $rsSetCols->close();
+    }
+    foreach ($settingsCols as $cName => $cDef) {
+        if (empty($existingSetCols[$cName])) {
+            $db->query("ALTER TABLE `wa_omni_settings` ADD COLUMN `{$cName}` {$cDef}");
+        }
+    }
+
     if (!$hasPerms) {
         $db->query("INSERT IGNORE INTO permissions (name, description, module) VALUES
             ('wa.view',   'Lihat Inbox WhatsApp Omnichannel & SLA', 'wa'),
@@ -235,7 +269,7 @@ function wa_omni_ensure_schema(): void
     }
 
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['_vst_schema_wa_omni_v3'] = 1;
+        $_SESSION['_vst_schema_wa_omni_v4'] = 1;
         // Refresh permission array di session bila baru ditambahkan agar halaman langsung bisa diakses
         if (!empty($_SESSION['user_id']) && !empty($_SESSION['role_name']) && function_exists('load_permissions')) {
             $_SESSION['permissions'] = load_permissions((int) $_SESSION['user_id'], (string) $_SESSION['role_name']);
@@ -2182,7 +2216,21 @@ function wa_omni_preset_tags(): array
     return ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up'];
 }
 
-/** Ambil pengaturan alert putus koneksi WA Omnichannel per perusahaan. */
+/** Masking token rahasia agar tidak pernah ditampilkan polos di UI. */
+function wa_omni_mask_secret(string $secret): string
+{
+    $secret = trim($secret);
+    if ($secret === '') {
+        return '';
+    }
+    $len = strlen($secret);
+    if ($len <= 4) {
+        return str_repeat('•', $len);
+    }
+    return '••••' . substr($secret, -4);
+}
+
+/** Ambil pengaturan alert putus koneksi & ringkasan harian WA Omnichannel per perusahaan. */
 function wa_omni_settings_get(int $companyId): array
 {
     wa_omni_ensure_schema();
@@ -2192,17 +2240,31 @@ function wa_omni_settings_get(int $companyId): array
     $row = $st->get_result()->fetch_assoc();
     $st->close();
 
+    $tgToken = (string) ($row['telegram_bot_token'] ?? '');
     return [
-        'company_id'               => $companyId,
-        'owner_alert_phone'        => (string) ($row['owner_alert_phone'] ?? ''),
-        'alert_disconnect_enabled' => (int) ($row['alert_disconnect_enabled'] ?? 0),
+        'company_id'                => $companyId,
+        'owner_alert_phone'         => (string) ($row['owner_alert_phone'] ?? ''),
+        'alert_disconnect_enabled'  => (int) ($row['alert_disconnect_enabled'] ?? 0),
+        'telegram_bot_token'        => $tgToken,
+        'telegram_bot_token_masked' => wa_omni_mask_secret($tgToken),
+        'has_telegram_token'        => $tgToken !== '',
+        'telegram_chat_id'          => (string) ($row['telegram_chat_id'] ?? ''),
+        'alert_telegram_enabled'    => (int) ($row['alert_telegram_enabled'] ?? 0),
+        'alert_webhook_url'         => (string) ($row['alert_webhook_url'] ?? ''),
+        'daily_digest_enabled'      => (int) ($row['daily_digest_enabled'] ?? 0),
+        'daily_digest_hour'         => max(0, min(23, (int) ($row['daily_digest_hour'] ?? 20))),
+        'last_digest_sent_date'     => $row['last_digest_sent_date'] ?? null,
+        'last_gateway_alert_at'     => $row['last_gateway_alert_at'] ?? null,
+        'last_auto_refresh_at'      => $row['last_auto_refresh_at'] ?? null,
     ];
 }
 
-/** Simpan pengaturan alert putus koneksi WA Omnichannel per perusahaan. */
+/** Simpan pengaturan alert putus koneksi & ringkasan harian WA Omnichannel per perusahaan. */
 function wa_omni_settings_save(int $companyId, array $in, ?string $user = null): void
 {
     wa_omni_ensure_schema();
+    $existing = wa_omni_settings_get($companyId);
+
     $phone = trim((string) ($in['owner_alert_phone'] ?? ''));
     if ($phone !== '') {
         $norm  = normalize_phone_62($phone);
@@ -2210,16 +2272,62 @@ function wa_omni_settings_save(int $companyId, array $in, ?string $user = null):
     }
     $alertEn = !empty($in['alert_disconnect_enabled']) ? 1 : 0;
 
+    $rawToken = trim((string) ($in['telegram_bot_token'] ?? ''));
+    if (!empty($in['clear_telegram_token'])) {
+        $tgToken = '';
+    } elseif ($rawToken !== '') {
+        $tgToken = substr($rawToken, 0, 160);
+    } else {
+        $tgToken = (string) ($existing['telegram_bot_token'] ?? '');
+    }
+
+    $tgChatId = preg_replace('/[^0-9-]/', '', trim((string) ($in['telegram_chat_id'] ?? '')));
+    $tgChatId = substr((string) $tgChatId, 0, 64);
+    $tgEn     = !empty($in['alert_telegram_enabled']) ? 1 : 0;
+
+    $webhookUrl = trim((string) ($in['alert_webhook_url'] ?? ''));
+    if ($webhookUrl !== '') {
+        $scheme = strtolower((string) parse_url($webhookUrl, PHP_URL_SCHEME));
+        if (!in_array($scheme, ['http', 'https'], true) || filter_var($webhookUrl, FILTER_VALIDATE_URL) === false) {
+            throw new InvalidArgumentException('URL Webhook Alert harus valid dan diawali http:// atau https://.');
+        }
+        $webhookUrl = substr($webhookUrl, 0, 255);
+    }
+
+    $digestEn   = !empty($in['daily_digest_enabled']) ? 1 : 0;
+    $digestHour = max(0, min(23, (int) ($in['daily_digest_hour'] ?? 20)));
+
     $st = db()->prepare("INSERT INTO wa_omni_settings
-        (company_id, owner_alert_phone, alert_disconnect_enabled, reminder_h1_enabled, reminder_h1_template, reminder_session_key, modified_user, modified_date)
-        VALUES (?, ?, ?, 0, NULL, '', ?, NOW())
+        (company_id, owner_alert_phone, alert_disconnect_enabled,
+         telegram_bot_token, telegram_chat_id, alert_telegram_enabled, alert_webhook_url,
+         daily_digest_enabled, daily_digest_hour,
+         reminder_h1_enabled, reminder_h1_template, reminder_session_key, modified_user, modified_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, '', ?, NOW())
         ON DUPLICATE KEY UPDATE
             owner_alert_phone = VALUES(owner_alert_phone),
             alert_disconnect_enabled = VALUES(alert_disconnect_enabled),
+            telegram_bot_token = VALUES(telegram_bot_token),
+            telegram_chat_id = VALUES(telegram_chat_id),
+            alert_telegram_enabled = VALUES(alert_telegram_enabled),
+            alert_webhook_url = VALUES(alert_webhook_url),
+            daily_digest_enabled = VALUES(daily_digest_enabled),
+            daily_digest_hour = VALUES(daily_digest_hour),
             reminder_h1_enabled = 0,
             modified_user = VALUES(modified_user),
             modified_date = NOW()");
-    $st->bind_param('isis', $companyId, $phone, $alertEn, $user);
+    $st->bind_param(
+        'isissisiis',
+        $companyId,
+        $phone,
+        $alertEn,
+        $tgToken,
+        $tgChatId,
+        $tgEn,
+        $webhookUrl,
+        $digestEn,
+        $digestHour,
+        $user
+    );
     $st->execute();
     $st->close();
 }
@@ -2411,5 +2519,159 @@ function wa_omni_build_qris_payment(string $btype, int $bookingId, int $companyI
         'caption'      => $caption,
         'order_id'     => (string) $order['order_id'],
         'total_amount' => $total,
+    ];
+}
+
+/** Helper POST JSON ringkas (curl dengan fallback stream) untuk kanal alert eksternal. */
+function wa_omni_http_post_json(string $url, array $payload, int $timeout = 8): array
+{
+    $json = (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $headers = [
+        'Content-Type: application/json',
+        'Accept: application/json',
+    ];
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $json,
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_CONNECTTIMEOUT => min(4, $timeout),
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+    } else {
+        $ctx = stream_context_create(['http' => [
+            'method'        => 'POST',
+            'header'        => implode("\r\n", $headers) . "\r\n",
+            'content'       => $json,
+            'timeout'       => $timeout,
+            'ignore_errors' => true,
+        ]]);
+        $resp = @file_get_contents($url, false, $ctx);
+        $code = (int) (explode(' ', (string) ($http_response_header[0] ?? ''))[1] ?? 0);
+        $err  = $resp === false ? 'Koneksi gagal' : '';
+    }
+
+    if ($resp === false || $code === 0) {
+        return ['ok' => false, 'status' => 0, 'body' => '', 'error' => $err ?: 'Tidak ada respons HTTP'];
+    }
+    $ok = $code >= 200 && $code < 300;
+    return [
+        'ok'     => $ok,
+        'status' => $code,
+        'body'   => (string) $resp,
+        'error'  => $ok ? '' : ('HTTP ' . $code),
+    ];
+}
+
+/** Kirim pesan teks melalui Bot API Telegram sebagai kanal alert cadangan di luar WA. */
+function wa_omni_send_telegram(string $botToken, string $chatId, string $text, int $timeout = 8): array
+{
+    $botToken = trim($botToken);
+    $chatId   = trim($chatId);
+    if ($botToken === '' || $chatId === '') {
+        return ['ok' => false, 'error' => 'Token bot atau Chat ID Telegram belum diisi.'];
+    }
+    $url = 'https://api.telegram.org/bot' . rawurlencode($botToken) . '/sendMessage';
+    // Token Telegram mengandung ":" yang harus dipertahankan pada segmen /bot<token>
+    $url = str_replace('%3A', ':', $url);
+    $res = wa_omni_http_post_json($url, [
+        'chat_id'                  => $chatId,
+        'text'                     => $text,
+        'disable_web_page_preview' => true,
+    ], $timeout);
+    $dec = json_decode($res['body'] ?? '', true);
+    if (!$res['ok'] || (is_array($dec) && array_key_exists('ok', $dec) && empty($dec['ok']))) {
+        $desc = is_array($dec) ? (string) ($dec['description'] ?? '') : '';
+        return ['ok' => false, 'error' => $desc !== '' ? $desc : ($res['error'] ?: 'Gagal mengirim ke Telegram.')];
+    }
+    return ['ok' => true, 'error' => ''];
+}
+
+/** Kirim payload JSON notifikasi ke endpoint Webhook (Discord/Slack/n8n/Custom). */
+function wa_omni_send_alert_webhook(string $url, array $payload, int $timeout = 8): array
+{
+    $url = trim($url);
+    $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+    if ($url === '' || !in_array($scheme, ['http', 'https'], true)) {
+        return ['ok' => false, 'error' => 'URL Webhook tidak valid.'];
+    }
+    $res = wa_omni_http_post_json($url, $payload, $timeout);
+    return ['ok' => $res['ok'], 'error' => $res['error']];
+}
+
+/**
+ * Kirim notifikasi ke Owner melalui semua kanal aktif secara berurutan (WA + Telegram + Webhook).
+ *
+ * @return array{ok:bool, sent_count:int, channels:array<string, array{ok:bool, skipped?:bool, error?:string}>}
+ */
+function wa_omni_dispatch_owner_alert(int $companyId, string $message, array $meta = []): array
+{
+    $cfg = wa_omni_settings_get($companyId);
+    $channels = [];
+    $sentCount = 0;
+
+    // 1. WhatsApp (jika nomor Owner terisi & minimal 1 session company ini online)
+    if ($cfg['owner_alert_phone'] !== '') {
+        $stOk = db()->prepare("SELECT session_key FROM wa_sessions
+            WHERE company_id = ? AND is_active = 1 AND status = 'connected'
+            ORDER BY FIELD(session_type, 'cs_hq', 'cs_branch', 'bot_hermes'), id ASC LIMIT 1");
+        $stOk->bind_param('i', $companyId);
+        $stOk->execute();
+        $senderKey = (string) ($stOk->get_result()->fetch_column() ?: '');
+        $stOk->close();
+
+        if ($senderKey !== '') {
+            $waRes = wa_omni_send_by_phone($companyId, $cfg['owner_alert_phone'], $message, $senderKey, [
+                'sender_type' => 'system',
+                'sender_name' => (string) ($meta['sender_name'] ?? 'Sistem VSudoTrans'),
+            ]);
+            $ok = !empty($waRes['ok']);
+            $channels['whatsapp'] = ['ok' => $ok, 'error' => $ok ? '' : (string) ($waRes['error'] ?? 'Gagal kirim WA')];
+            if ($ok) {
+                $sentCount++;
+            }
+        } else {
+            $channels['whatsapp'] = ['ok' => false, 'skipped' => true, 'error' => 'Tidak ada perangkat WA yang terhubung.'];
+        }
+    }
+
+    // 2. Telegram Bot (jalur cadangan di luar WA)
+    if (!empty($cfg['alert_telegram_enabled']) && $cfg['telegram_bot_token'] !== '' && $cfg['telegram_chat_id'] !== '') {
+        $tgText = preg_replace('/\*([^*\n]+)\*/', '$1', $message);
+        $tgRes  = wa_omni_send_telegram($cfg['telegram_bot_token'], $cfg['telegram_chat_id'], (string) $tgText);
+        $channels['telegram'] = $tgRes;
+        if (!empty($tgRes['ok'])) {
+            $sentCount++;
+        }
+    }
+
+    // 3. Webhook Eksternal
+    if ($cfg['alert_webhook_url'] !== '') {
+        $plain = (string) preg_replace('/\*([^*\n]+)\*/', '$1', $message);
+        $whRes = wa_omni_send_alert_webhook($cfg['alert_webhook_url'], [
+            'event'      => (string) ($meta['event'] ?? 'owner_alert'),
+            'company_id' => $companyId,
+            'timestamp'  => date('c'),
+            'text'       => $plain,
+            'content'    => $plain,
+            'details'    => $meta,
+        ]);
+        $channels['webhook'] = $whRes;
+        if (!empty($whRes['ok'])) {
+            $sentCount++;
+        }
+    }
+
+    return [
+        'ok'         => $sentCount > 0,
+        'sent_count' => $sentCount,
+        'channels'   => $channels,
     ];
 }

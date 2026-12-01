@@ -39,6 +39,7 @@ function rupiah_singkat(float $n): string
 
 $canTravel    = can('travel.view');
 $canRental    = can('rental.view');
+$canTour      = can('tour.view');
 $canBookings  = $canTravel || $canRental;
 $canDispatch  = can('dispatch.view');
 $canInvoices  = can('invoices.view');
@@ -56,6 +57,7 @@ $cash_sum    = $canCashBook ? dash_cash_summary() : null;
 
 // Operasional & grafik dalam 1x pass UNION ALL
 $today      = date('Y-m-d');
+$tomorrow   = date('Y-m-d', strtotime('+1 day'));
 $week_start = date('Y-m-d', strtotime('monday this week'));
 $week_end   = date('Y-m-d', strtotime('sunday this week'));
 $chart_data = dashboard_chart_with_summary($today, $week_start, $week_end);
@@ -63,9 +65,10 @@ $chart      = $chart_data['chart'];
 $today_book = $chart_data['summary']['today'];
 $week_book  = $chart_data['summary']['week'];
 
-$status_counts  = $canBookings ? dash_status_counts($canTravel, $canRental) : [];
-$upcoming       = $canBookings ? dash_upcoming_bookings(6, $canTravel, $canRental) : [];
-$attention_rows = $canBookings ? dash_attention_bookings(8, $canTravel, $canRental) : [];
+$status_counts    = $canBookings ? dash_status_counts($canTravel, $canRental) : [];
+$upcoming         = $canBookings ? dash_upcoming_bookings(6, $canTravel, $canRental) : [];
+$attention_rows   = $canBookings ? dash_attention_bookings(8, $canTravel, $canRental) : [];
+$departing_unpaid = ($canBookings || $canTour) ? dash_departing_unpaid(8, $canTravel, $canRental, $canTour, $today) : ['rows' => [], 'total' => 0.0, 'count' => 0];
 $drivers        = ($canDispatch || $canBookings) ? dash_active_drivers() : [];
 $overdue        = $canInvoices ? dash_overdue_receivables(0, 8) : ['rows' => [], 'total' => 0.0, 'count' => 0];
 $expiring_docs  = ($canVehicles || $canEmployees)
@@ -376,6 +379,95 @@ require __DIR__ . '/../../includes/header.php';
         </div>
         <?php endif; ?>
     </div>
+
+    <?php if ($canBookings || $canTour): ?>
+    <!-- Keberangkatan Hari Ini & Besok Belum Lunas -->
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <div class="card shadow-sm border-0 <?= !empty($departing_unpaid['rows']) ? 'border-start border-danger border-3' : '' ?>">
+                <div class="card-header bg-white fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span><i class="bi bi-cash-coin text-danger me-1"></i> Berangkat Hari Ini &amp; Besok — Belum Lunas</span>
+                        <span class="badge rounded-pill <?= !empty($departing_unpaid['rows']) ? 'bg-danger-subtle text-danger border' : 'bg-success-subtle text-success border' ?>">
+                            <?= (int) $departing_unpaid['count'] ?> booking
+                        </span>
+                        <?php if ($departing_unpaid['total'] > 0): ?>
+                            <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border">
+                                Total Sisa: <?= e(rupiah($departing_unpaid['total'])) ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if (can('reports.view')): ?>
+                        <a href="<?= e(APP_URL) ?>/pages/reports/bookings.php?from=<?= e($today) ?>&amp;to=<?= e($tomorrow) ?>&amp;pay_status=outstanding" class="small text-decoration-none">
+                            Lihat di Laporan &rarr;
+                        </a>
+                    <?php endif; ?>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Resi &amp; Layanan</th>
+                                    <th>Penumpang</th>
+                                    <th>Jadwal</th>
+                                    <th>Status Bayar</th>
+                                    <th class="text-end">Sisa Tagihan</th>
+                                    <th class="text-center" style="width: 80px;">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php foreach ($departing_unpaid['rows'] as $du):
+                                $duType = in_array($du['booking_type'], ['travel', 'rental', 'tour'], true) ? $du['booking_type'] : 'travel';
+                                $duUrl  = APP_URL . '/pages/' . $duType . '/bookings/detail.php?id=' . (int) $du['id'] . '&tab=payment#tab-payment';
+                                $duPaid = (float) ($du['total_payment'] ?? 0);
+                                $duJam  = !empty($du['trip_time']) ? substr((string) $du['trip_time'], 0, 5) : '-';
+                                $duDayLbl = ($du['trip_date'] ?? '') === $today ? 'Hari Ini' : (($du['trip_date'] ?? '') === $tomorrow ? 'Besok' : date('d-M', strtotime((string) $du['trip_date'])));
+                                $duBadgeCls = $duType === 'tour'
+                                    ? 'bg-info-subtle text-info-emphasis'
+                                    : ($duType === 'rental' ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary');
+                            ?>
+                                <tr>
+                                    <td class="small text-nowrap">
+                                        <span class="badge <?= $duBadgeCls ?> border text-uppercase me-1" style="font-size:.65rem"><?= e($duType) ?></span>
+                                        <a class="fw-semibold text-decoration-none" href="<?= e($duUrl) ?>"><?= e($du['document_number']) ?></a>
+                                    </td>
+                                    <td>
+                                        <div class="small fw-semibold text-body"><?= e($du['passenger_name']) ?></div>
+                                        <div class="text-muted" style="font-size:.75rem"><?= e($du['passenger_phone'] ?: '-') ?></div>
+                                    </td>
+                                    <td class="small text-nowrap">
+                                        <div><span class="fw-semibold"><?= e($duDayLbl) ?></span> &middot; <?= e($duJam) ?></div>
+                                        <div class="text-muted text-truncate" style="font-size:.75rem;max-width:220px"><?= e($du['route_label']) ?></div>
+                                    </td>
+                                    <td class="small text-nowrap">
+                                        <?php if ($duPaid > 0.001): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border fw-normal">DP <?= e(rupiah_singkat($duPaid)) ?></span>
+                                        <?php else: ?>
+                                            <span class="badge bg-danger-subtle text-danger border fw-normal">Belum Bayar</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="small text-end fw-bold text-danger text-nowrap"><?= e(rupiah((float) $du['sisa'])) ?></td>
+                                    <td class="text-center text-nowrap">
+                                        <a class="btn btn-sm btn-outline-danger" href="<?= e($duUrl) ?>" title="Catat Pembayaran" aria-label="Catat Pembayaran"><i class="bi bi-wallet2"></i></a>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($departing_unpaid['rows'])): ?>
+                                <tr>
+                                    <td colspan="6" class="text-center text-success py-3 small">
+                                        <i class="bi bi-check-circle me-1"></i>Seluruh keberangkatan hari ini &amp; besok sudah lunas.
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <?php if ($canBookings): ?>
     <!-- Perlu Tindakan Operasional -->

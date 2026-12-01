@@ -92,7 +92,7 @@ require __DIR__ . '/../../includes/header.php';
                 <div class="col-6 col-sm-4 col-lg-2">
                     <label class="form-label small mb-1">Status Bayar</label>
                     <select class="form-select form-select-sm" name="pay_status">
-                        <?php foreach (['all' => 'Semua Bayar', 'paid' => 'Lunas', 'partial' => 'Sebagian', 'unpaid' => 'Belum Bayar'] as $pk => $plbl): ?>
+                        <?php foreach (['all' => 'Semua Bayar', 'outstanding' => 'Belum Lunas (DP + Belum Bayar)', 'paid' => 'Lunas', 'partial' => 'Sebagian', 'unpaid' => 'Belum Bayar'] as $pk => $plbl): ?>
                             <option value="<?= e($pk) ?>"<?= ($f['pay_status'] ?? 'all') === $pk ? ' selected' : '' ?>><?= e($plbl) ?></option>
                         <?php endforeach; ?>
                     </select>

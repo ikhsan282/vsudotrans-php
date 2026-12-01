@@ -45,20 +45,20 @@ $p3Throws = static function (callable $fn, string $needle = ''): ?string {
 
 $CID = 991;
 $cleanup = static function () use ($c, $CID): void {
-    $c->query("DELETE FROM cash_transactions WHERE company_id = {$CID} OR id >= 991000");
-    $c->query("DELETE FROM booking_cost_lines WHERE company_id = {$CID} OR id >= 991000");
+    $c->query("DELETE FROM cash_transactions WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
+    $c->query("DELETE FROM booking_cost_lines WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
     $c->query("DELETE FROM booking_status_history WHERE company_id = {$CID}");
-    $c->query("DELETE FROM trip_assignments WHERE company_id = {$CID} OR id >= 991000");
+    $c->query("DELETE FROM trip_assignments WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
     $c->query("DELETE FROM invoices WHERE company_id = {$CID}");
-    $c->query("DELETE FROM booking_passengers WHERE booking_id IN (SELECT id FROM rental_car_bookings WHERE company_id = {$CID}) OR passenger_id >= 991000");
+    $c->query("DELETE FROM booking_passengers WHERE booking_id IN (SELECT id FROM rental_car_bookings WHERE company_id = {$CID}) OR passenger_id BETWEEN 991000 AND 991999");
     $c->query("DELETE FROM payment_gateway_orders WHERE company_id = {$CID}");
-    $c->query("DELETE FROM travel_ticket_bookings WHERE company_id = {$CID} OR id >= 991000");
-    $c->query("DELETE FROM rental_car_bookings WHERE company_id = {$CID} OR id >= 991000");
+    $c->query("DELETE FROM travel_ticket_bookings WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
+    $c->query("DELETE FROM rental_car_bookings WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
     $c->query("DELETE FROM document_sequences WHERE company_id = {$CID}");
-    $c->query("DELETE FROM vehicles WHERE company_id = {$CID} OR id >= 991000");
-    $c->query("DELETE FROM employees WHERE company_id = {$CID} OR id >= 991000");
-    $c->query("DELETE FROM passengers WHERE company_id = {$CID} OR id >= 991000");
-    $c->query("DELETE FROM branches WHERE company_id = {$CID} OR id >= 991000");
+    $c->query("DELETE FROM vehicles WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
+    $c->query("DELETE FROM employees WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
+    $c->query("DELETE FROM passengers WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
+    $c->query("DELETE FROM branches WHERE company_id = {$CID} OR id BETWEEN 991000 AND 991999");
     $c->query("DELETE FROM companies WHERE id = {$CID}");
     finance_lock_cache_clear($CID);
 };

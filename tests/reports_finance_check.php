@@ -20,16 +20,16 @@ $TO   = '2028-12-31';
 // --- Fixture: perusahaan B (991) + booking + biaya, agar scoping & angka teruji sendiri.
 // Id fixture memakai rentang >= 990 (di luar data seed) supaya tahan dijalankan berulang.
 $cleanup = static function () use ($c): void {
-    $c->query("DELETE FROM cash_transactions WHERE id >= 990000 OR created_user = 'fin-check'");
-    $c->query("DELETE FROM booking_cost_lines WHERE id >= 990000 OR created_user = 'fin-check'");
+    $c->query("DELETE FROM cash_transactions WHERE id BETWEEN 990000 AND 990999 OR created_user = 'fin-check'");
+    $c->query("DELETE FROM booking_cost_lines WHERE id BETWEEN 990000 AND 990999 OR created_user = 'fin-check'");
     $c->query("DELETE FROM booking_status_history WHERE changed_by = 'fin-check'");
-    $c->query("DELETE FROM trip_assignments WHERE id >= 990000 OR reason = 'fin-check'");
-    $c->query("DELETE FROM travel_ticket_bookings WHERE id >= 990000 OR document_number LIKE 'TRV-FCHK%'");
-    $c->query("DELETE FROM rental_car_bookings WHERE id >= 990000 OR document_number LIKE 'RNT-FCHK%'");
-    $c->query("DELETE FROM vehicles WHERE id >= 990000");
-    $c->query("DELETE FROM employees WHERE id >= 990000");
-    $c->query("DELETE FROM passengers WHERE id >= 990000 OR id = 991 OR code LIKE 'FCHK-PAX%'");
-    $c->query("DELETE FROM branches WHERE id >= 990000 OR code = 'FCHK-BR'");
+    $c->query("DELETE FROM trip_assignments WHERE id BETWEEN 990000 AND 990999 OR reason = 'fin-check'");
+    $c->query("DELETE FROM travel_ticket_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'TRV-FCHK%'");
+    $c->query("DELETE FROM rental_car_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'RNT-FCHK%'");
+    $c->query("DELETE FROM vehicles WHERE id BETWEEN 990000 AND 990999");
+    $c->query("DELETE FROM employees WHERE id BETWEEN 990000 AND 990999");
+    $c->query("DELETE FROM passengers WHERE id BETWEEN 990000 AND 990999 OR id = 991 OR code LIKE 'FCHK-PAX%'");
+    $c->query("DELETE FROM branches WHERE id BETWEEN 990000 AND 990999 OR code = 'FCHK-BR'");
     $c->query("DELETE FROM companies WHERE id = 991 OR code = 'FCHK-B'");
 };
 $cleanup();

@@ -568,3 +568,116 @@ function dash_attention_bookings(int $limit = 8, bool $include_travel = true, bo
     return $out;
 }
 
+/**
+ * Pemesanan aktif yang berangkat hari ini atau besok dan masih memiliki sisa tagihan (belum lunas).
+ *
+ * @return array{rows: array<int, array<string, mixed>>, total: float, count: int}
+ */
+function dash_departing_unpaid(
+    int $limit = 8,
+    bool $include_travel = true,
+    bool $include_rental = true,
+    bool $include_tour = true,
+    ?string $baseDate = null
+): array {
+    require_once __DIR__ . '/../reports/_query.php';
+
+    $hasTour = $include_tour && report_has_tour_table();
+    if (!$include_travel && !$include_rental && !$hasTour) {
+        return ['rows' => [], 'total' => 0.0, 'count' => 0];
+    }
+
+    $today    = ($baseDate !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $baseDate)) ? $baseDate : date('Y-m-d');
+    $tomorrow = date('Y-m-d', strtotime($today . ' +1 day'));
+    [$w, $t, $p] = company_scope('b.company_id');
+
+    $parts  = [];
+    $types  = '';
+    $params = [];
+
+    if ($include_travel) {
+        $notCancel = report_not_cancelled_sql("'travel'", 'b.id');
+        $parts[] = "SELECT 'travel' AS booking_type, b.id, b.document_number,
+                           b.date AS trip_date, COALESCE(b.time, '00:00:00') AS trip_time,
+                           px.name AS passenger_name, COALESCE(px.phone_number, '') AS passenger_phone,
+                           CONCAT(COALESCE(oc.name, '-'), ' -> ', COALESCE(dc.name, '-')) AS route_label,
+                           b.total_price, COALESCE(b.total_payment, 0) AS total_payment,
+                           (b.total_price - COALESCE(b.total_payment, 0)) AS sisa
+                    FROM travel_ticket_bookings b
+                    JOIN passengers px ON px.id = b.passenger_id
+                    LEFT JOIN cities oc ON oc.id = b.pickup_point_city_id
+                    LEFT JOIN cities dc ON dc.id = b.delivery_point_city_id
+                    WHERE {$w}
+                      AND b.date BETWEEN ? AND ?
+                      AND b.total_price > 0
+                      AND COALESCE(b.total_payment, 0) + 0.001 < b.total_price
+                      AND {$notCancel}";
+        $types .= $t . 'ss';
+        array_push($params, ...array_merge($p, [$today, $tomorrow]));
+    }
+
+    if ($include_rental) {
+        $notCancel = report_not_cancelled_sql("'rental'", 'b.id');
+        $parts[] = "SELECT 'rental' AS booking_type, b.id, b.document_number,
+                           COALESCE(b.start_date, b.date) AS trip_date, COALESCE(b.time, '00:00:00') AS trip_time,
+                           px.name AS passenger_name, COALESCE(px.phone_number, '') AS passenger_phone,
+                           CONCAT(COALESCE(oc.name, '-'), ' -> ', COALESCE(dc.name, '-')) AS route_label,
+                           b.total_price, COALESCE(b.total_payment, 0) AS total_payment,
+                           (b.total_price - COALESCE(b.total_payment, 0)) AS sisa
+                    FROM rental_car_bookings b
+                    JOIN passengers px ON px.id = b.passenger_id
+                    LEFT JOIN cities oc ON oc.id = b.pickup_point_city_id
+                    LEFT JOIN cities dc ON dc.id = b.delivery_point_city_id
+                    WHERE {$w}
+                      AND COALESCE(b.start_date, b.date) BETWEEN ? AND ?
+                      AND b.total_price > 0
+                      AND COALESCE(b.total_payment, 0) + 0.001 < b.total_price
+                      AND {$notCancel}";
+        $types .= $t . 'ss';
+        array_push($params, ...array_merge($p, [$today, $tomorrow]));
+    }
+
+    if ($hasTour) {
+        $notCancel = report_not_cancelled_sql("'tour'", 'b.id');
+        $parts[] = "SELECT 'tour' AS booking_type, b.id, b.document_number,
+                           b.date AS trip_date, COALESCE(b.time, '00:00:00') AS trip_time,
+                           px.name AS passenger_name, COALESCE(px.phone_number, '') AS passenger_phone,
+                           COALESCE(tp.name, 'Paket Wisata') AS route_label,
+                           b.total_price, COALESCE(b.total_payment, 0) AS total_payment,
+                           (b.total_price - COALESCE(b.total_payment, 0)) AS sisa
+                    FROM tour_bookings b
+                    JOIN passengers px ON px.id = b.passenger_id
+                    LEFT JOIN tour_packages tp ON tp.id = b.package_id
+                    WHERE {$w}
+                      AND b.date BETWEEN ? AND ?
+                      AND b.total_price > 0
+                      AND COALESCE(b.total_payment, 0) + 0.001 < b.total_price
+                      AND {$notCancel}";
+        $types .= $t . 'ss';
+        array_push($params, ...array_merge($p, [$today, $tomorrow]));
+    }
+
+    $unionSql = implode(' UNION ALL ', $parts);
+    $db = db();
+
+    $stAgg = $db->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(x.sisa), 0) AS total_sisa FROM ({$unionSql}) x");
+    if ($types !== '') {
+        $stAgg->bind_param($types, ...$params);
+    }
+    $stAgg->execute();
+    $agg = $stAgg->get_result()->fetch_assoc() ?: ['cnt' => 0, 'total_sisa' => 0];
+    $stAgg->close();
+
+    $stRows = $db->prepare("SELECT * FROM ({$unionSql}) x ORDER BY x.trip_date ASC, x.trip_time ASC, x.sisa DESC LIMIT ?");
+    $stRows->bind_param($types . 'i', ...array_merge($params, [max(1, $limit)]));
+    $stRows->execute();
+    $rows = $stRows->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stRows->close();
+
+    return [
+        'rows'  => $rows,
+        'total' => (float) ($agg['total_sisa'] ?? 0),
+        'count' => (int) ($agg['cnt'] ?? 0),
+    ];
+}
+

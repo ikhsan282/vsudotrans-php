@@ -18,13 +18,13 @@ $FROM = '2026-12-10';
 $TO   = '2026-12-12';
 
 $cleanup = static function () use ($c): void {
-    $c->query("DELETE FROM trip_assignments WHERE id >= 990000 OR reason = 'drp-check'");
-    $c->query("DELETE FROM travel_ticket_bookings WHERE id >= 990000 OR document_number LIKE 'TRV-DRCHK%'");
-    $c->query("DELETE FROM rental_car_bookings WHERE id >= 990000 OR document_number LIKE 'RNT-DRCHK%'");
-    $c->query("DELETE FROM vehicles WHERE id >= 990000");
-    $c->query("DELETE FROM employees WHERE id >= 990000 OR code LIKE 'DRCHK-EMP%'");
-    $c->query("DELETE FROM passengers WHERE id >= 990000");
-    $c->query("DELETE FROM branches WHERE id >= 990000 OR code = 'DRCHK-BR'");
+    $c->query("DELETE FROM trip_assignments WHERE id BETWEEN 990000 AND 990999 OR reason = 'drp-check'");
+    $c->query("DELETE FROM travel_ticket_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'TRV-DRCHK%'");
+    $c->query("DELETE FROM rental_car_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'RNT-DRCHK%'");
+    $c->query("DELETE FROM vehicles WHERE id BETWEEN 990000 AND 990999");
+    $c->query("DELETE FROM employees WHERE id BETWEEN 990000 AND 990999 OR code LIKE 'DRCHK-EMP%'");
+    $c->query("DELETE FROM passengers WHERE id BETWEEN 990000 AND 990999");
+    $c->query("DELETE FROM branches WHERE id BETWEEN 990000 AND 990999 OR code = 'DRCHK-BR'");
     // Master kendaraan harus turun sebelum brand (FK model_units.brand_id → brand_vehicles.id).
     $c->query("DELETE FROM model_units WHERE id = 2 AND code = 'DRCHK-MDL'");
     $c->query("DELETE FROM brand_vehicles WHERE id = 2 AND code = 'DRCHK-BRAND'");

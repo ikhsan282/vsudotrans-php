@@ -56,7 +56,7 @@ function report_filter(?array $in = null): array
         $status = 'active';
     }
     $payStatus = (string) ($in['pay_status'] ?? 'all');
-    if (!in_array($payStatus, ['all', 'paid', 'partial', 'unpaid'], true)) {
+    if (!in_array($payStatus, ['all', 'paid', 'outstanding', 'partial', 'unpaid'], true)) {
         $payStatus = 'all';
     }
     $d = static fn(string $k, string $def): string =>
@@ -194,7 +194,7 @@ function report_period_subtitle(array $f): string
     }
     $psFilter = (string) ($f['pay_status'] ?? 'all');
     if ($psFilter !== 'all') {
-        $psMap = ['paid' => 'Lunas', 'partial' => 'Sebagian', 'unpaid' => 'Belum Bayar'];
+        $psMap = ['paid' => 'Lunas', 'outstanding' => 'Belum Lunas', 'partial' => 'Sebagian', 'unpaid' => 'Belum Bayar'];
         $sub .= ' · Bayar: ' . ($psMap[$psFilter] ?? $psFilter);
     }
     return $sub;
@@ -359,6 +359,8 @@ function report_source(array $f): array
         }
         if ($payFilter === 'paid') {
             $cond .= ' AND b.total_payment > 0 AND b.total_payment + 0.001 >= b.total_price';
+        } elseif ($payFilter === 'outstanding') {
+            $cond .= ' AND b.total_price > 0 AND COALESCE(b.total_payment, 0) + 0.001 < b.total_price';
         } elseif ($payFilter === 'partial') {
             $cond .= ' AND b.total_payment > 0 AND b.total_payment + 0.001 < b.total_price';
         } elseif ($payFilter === 'unpaid') {

@@ -916,7 +916,7 @@ function vst_brand_head_tags(array $opts = []): string
     }
     $tags[] = '<meta name="theme-color" content="#0f172a">';
     if (!empty($opts['apple_web_app'])) {
-        $tags[] = '<meta name="apple-mobile-web-app-capable" content="yes">';
+        $tags[] = '<meta name="mobile-web-app-capable" content="yes">';
         $tags[] = '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
         $tags[] = '<meta name="apple-mobile-web-app-title" content="' . e(APP_NAME) . '">';
     }

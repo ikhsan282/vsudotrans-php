@@ -154,8 +154,8 @@ try {
     $c->query("DELETE FROM travel_ticket_bookings WHERE document_number = 'TRV-CHKDRV'");
     $c->query("DELETE FROM employees WHERE code = 'CHK-EMP'");
 
-    // --- 7. RBAC: reports.view untuk Super Admin (r.id=1) & Staff (r.id=4) ---
-    foreach ([[1, 'Super Admin'], [4, 'Staff']] as [$rid, $rname]) {
+    // --- 7. RBAC: reports.view untuk Super Admin (r.id=1) & Admin Perusahaan (r.id=2) ---
+    foreach ([[1, 'Super Admin'], [2, 'Admin Perusahaan']] as [$rid, $rname]) {
         $has = (bool) $c->query("SELECT 1 FROM role_permissions rp
             JOIN permissions p ON p.id = rp.permission_id
             WHERE rp.role_id = $rid AND p.name = 'reports.view'")->num_rows;
@@ -174,6 +174,8 @@ try {
     ok(str_starts_with($bin, "PK\x03\x04"), 'XLSX: magic ZIP lokal (PK\\x03\\x04)');
     ok(substr($bin, -22, 4) === "PK\x05\x06", 'XLSX: EOCD ada di akhir arsip');
 
+    $needEntries = ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml',
+                    'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml', 'xl/sharedStrings.xml'];
     if (class_exists('ZipArchive')) {
         $z = new ZipArchive();
         $open = $z->open($tmp);
@@ -181,9 +183,7 @@ try {
         if ($open === true) {
             $names = [];
             for ($i = 0; $i < $z->numFiles; $i++) { $names[] = $z->getNameIndex($i); }
-            $need = ['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml',
-                     'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml', 'xl/sharedStrings.xml'];
-            foreach ($need as $n) {
+            foreach ($needEntries as $n) {
                 ok(in_array($n, $names, true), "XLSX: entry $n ada");
             }
             ok($z->numFiles === 6, 'XLSX: 6 entry');
@@ -204,13 +204,19 @@ try {
             $z->close();
         }
     } else {
-        // CLI tanpa ekstensi zip: verifikasi lewat python3 zipfile di luar PHP.
-        // Bukan kegagalan kode — cukup 1 bukti eksternal (lihat laporan uji).
-        $zf = addslashes($tmp);
-        $py = shell_exec("python3 -c \"import zipfile,sys; z=zipfile.ZipFile('$zf'); print(z.testzip()); print(len(z.namelist()))\" 2>&1");
-        $lines = array_filter(array_map('trim', explode("\n", (string) $py)));
-        ok(($lines[0] ?? '') === 'None', 'XLSX: python zipfile testzip() = None (semua CRC valid)');
-        ok(($lines[1] ?? '') === '6', 'XLSX: python zipfile membaca 6 entry');
+        // CLI tanpa ekstensi zip: baca nama entry langsung dari local file headers ZIP murni di PHP.
+        $parsedNames = [];
+        $offHdr = 0;
+        while (($p = strpos($bin, "PK\x03\x04", $offHdr)) !== false) {
+            $csize = unpack('V', substr($bin, $p + 18, 4))[1];
+            $nlen  = unpack('v', substr($bin, $p + 26, 2))[1];
+            $elen  = unpack('v', substr($bin, $p + 28, 2))[1];
+            $parsedNames[] = substr($bin, $p + 30, $nlen);
+            $offHdr = $p + 30 + $nlen + $elen + $csize;
+        }
+        $missing = array_diff($needEntries, $parsedNames);
+        ok($missing === [], 'XLSX: header ZIP PHP murni memuat 6 entry wajib');
+        ok(count($parsedNames) === 6, 'XLSX: jumlah entry ZIP = ' . count($parsedNames));
     }
 
     // Verifikasi CRC manual (tanpa ZipArchive): bandingkan crc32b isi dengan header lokal.

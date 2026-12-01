@@ -219,10 +219,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                 </div>
                 <div class="wa-search-box">
                     <i class="bi bi-search text-muted small"></i>
-                    <input type="text" id="waSearchInput" placeholder="Cari nama, nomor, isi chat...">
+                    <input type="text" id="waSearchInput" placeholder="Cari nama, nomor, isi chat..." aria-label="Cari percakapan WhatsApp">
                 </div>
                 <div class="d-flex gap-1 align-items-center">
-                    <select class="form-select form-select-sm border bg-body-tertiary" id="waFilterSelect" style="font-size:.78rem">
+                    <select class="form-select form-select-sm border bg-body-tertiary" id="waFilterSelect" aria-label="Filter status percakapan" style="font-size:.78rem">
                         <option value="all">Semua Chat</option>
                         <option value="sla_overdue">Belum Dibalas (&gt; 5 mnt)</option>
                         <option value="unread">Belum Dibaca</option>
@@ -231,7 +231,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <option value="group">Grup WhatsApp</option>
                         <option value="resolved">Sudah Selesai</option>
                     </select>
-                    <select class="form-select form-select-sm border bg-body-tertiary" id="waTagFilterSelect" style="max-width:126px;font-size:.78rem" title="Filter Tag Chat">
+                    <select class="form-select form-select-sm border bg-body-tertiary" id="waTagFilterSelect" aria-label="Filter tag percakapan" style="max-width:126px;font-size:.78rem" title="Filter Tag Chat">
                         <option value="">Semua Tag</option>
                     </select>
                 </div>
@@ -258,7 +258,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                    <select class="form-select form-select-sm border-0 bg-body-tertiary" id="waAssignSelect" style="max-width:138px;font-size:.78rem" title="Assign ke CS">
+                    <select class="form-select form-select-sm border-0 bg-body-tertiary" id="waAssignSelect" aria-label="Assign percakapan ke CS" style="max-width:138px;font-size:.78rem" title="Assign ke CS">
                         <option value="0">— Assign CS —</option>
                     </select>
                     <button type="button" class="btn btn-sm btn-outline-success py-1 px-2" id="waResolveBtn" title="Tandai Selesai" style="font-size:.78rem">
@@ -324,12 +324,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <span class="text-muted ms-auto d-none d-md-inline" style="font-size:.69rem">*tebal* _miring_ ~coret~ `kode`</span>
                     </div>
                     <form id="waSendForm" class="d-flex align-items-end gap-1">
-                        <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4">
+                        <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4" aria-label="Lampirkan file media WhatsApp">
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1 fw-semibold" id="waFmtToggleBtn" title="Tampilkan Format Teks WhatsApp">Aa</button>
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waNoteToggleBtn" title="Mode Catatan Internal"><i class="bi bi-sticky"></i></button>
-                        <textarea class="form-control wa-composer-input flex-grow-1" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut..."></textarea>
+                        <textarea class="form-control wa-composer-input flex-grow-1" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut..." aria-label="Tulis pesan WhatsApp"></textarea>
                         <button type="submit" class="wa-send-circle" id="waSendBtn" title="Kirim Pesan"><i class="bi bi-send-fill" style="font-size:.82rem"></i></button>
                     </form>
                 </div>

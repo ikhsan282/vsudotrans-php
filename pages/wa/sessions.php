@@ -226,8 +226,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($postAct === 'save_automation') {
             wa_omni_settings_save($cid, $_POST, $_SESSION['username'] ?? null);
-            audit('wa.automation.save', "Perbarui setelan alert putus koneksi company #{$cid}");
-            flash('success', 'Pengaturan Alert WA berhasil disimpan.');
+            audit('wa.automation.save', "Perbarui setelan alert & ringkasan harian company #{$cid}");
+            flash('success', 'Pengaturan Alert Koneksi & Ringkasan Harian berhasil disimpan.');
+            redirect('pages/wa/sessions.php' . ($returnQs !== '' ? $returnQs . '&tab=automation' : '?tab=automation'));
+        }
+
+        if ($postAct === 'test_owner_alert') {
+            $res = wa_omni_dispatch_owner_alert($cid, "*Tes Alert VSudoTrans*\nJika Anda menerima pesan ini, kanal notifikasi Owner pada company #{$cid} berfungsi normal (" . date('d/m/Y H:i:s') . ' WIB).', [
+                'event'       => 'test_alert',
+                'sender_name' => 'Tes Alert',
+            ]);
+            $parts = [];
+            foreach (($res['channels'] ?? []) as $ch => $st) {
+                $parts[] = strtoupper((string) $ch) . ': ' . (!empty($st['ok']) ? 'OK' : (!empty($st['skipped']) ? 'Lewati (' . ($st['error'] ?? '-') . ')' : 'Gagal (' . ($st['error'] ?? '-') . ')'));
+            }
+            if (!$parts) {
+                flash('error', 'Belum ada kanal alert (WhatsApp Owner / Telegram / Webhook) yang dikonfigurasi.');
+            } elseif (!empty($res['ok'])) {
+                flash('success', 'Tes alert terkirim — ' . implode(' | ', $parts));
+            } else {
+                flash('error', 'Tes alert gagal di semua kanal — ' . implode(' | ', $parts));
+            }
+            redirect('pages/wa/sessions.php' . ($returnQs !== '' ? $returnQs . '&tab=automation' : '?tab=automation'));
+        }
+
+        if ($postAct === 'send_daily_digest_now') {
+            require_once __DIR__ . '/../../includes/daily_digest_service.php';
+            $res = daily_digest_send_for_company($cid, null, false);
+            $parts = [];
+            foreach (($res['channels'] ?? []) as $ch => $st) {
+                $parts[] = strtoupper((string) $ch) . ': ' . (!empty($st['ok']) ? 'OK' : (!empty($st['skipped']) ? 'Lewati (' . ($st['error'] ?? '-') . ')' : 'Gagal (' . ($st['error'] ?? '-') . ')'));
+            }
+            if (!$parts) {
+                flash('error', 'Belum ada kanal tujuan (WhatsApp Owner / Telegram / Webhook) yang aktif untuk mengirim Ringkasan Harian.');
+            } elseif (!empty($res['ok'])) {
+                audit('wa.digest.manual', "Kirim ringkasan harian manual pada company #{$cid}");
+                flash('success', 'Ringkasan Harian terkirim — ' . implode(' | ', $parts));
+            } else {
+                flash('error', 'Gagal mengirim Ringkasan Harian — ' . implode(' | ', $parts));
+            }
             redirect('pages/wa/sessions.php' . ($returnQs !== '' ? $returnQs . '&tab=automation' : '?tab=automation'));
         }
 
@@ -374,8 +411,8 @@ require __DIR__ . '/../../includes/header.php';
 
     <?php if (is_super_admin() && $activeCid === null): ?>
         <form method="get" class="mb-3 d-flex align-items-center gap-2">
-            <label class="small text-muted mb-0">Perusahaan:</label>
-            <select name="company_id" class="form-select form-select-sm" style="max-width:260px" onchange="this.form.submit()">
+            <label class="small text-muted mb-0" for="waCompanySelect">Perusahaan:</label>
+            <select name="company_id" id="waCompanySelect" class="form-select form-select-sm" style="max-width:260px" onchange="this.form.submit()">
                 <?php foreach (accessible_companies() as $co): ?>
                     <option value="<?= (int) $co['id'] ?>"<?= $cid === (int) $co['id'] ? ' selected' : '' ?>><?= e(($co['code'] ?? '') . ' - ' . ($co['name'] ?? '')) ?></option>
                 <?php endforeach; ?>
@@ -420,34 +457,112 @@ require __DIR__ . '/../../includes/header.php';
         </li>
         <li class="nav-item">
             <a class="nav-link<?= $tab === 'automation' ? ' active' : '' ?>" href="sessions.php<?= e($returnQs !== '' ? $returnQs . '&tab=automation' : '?tab=automation') ?>">
-                <i class="bi bi-bell me-1"></i>Alert Koneksi
+                <i class="bi bi-bell me-1"></i>Alert &amp; Ringkasan
             </a>
         </li>
     </ul>
 
     <?php if ($tab === 'automation'): ?>
-        <div class="card shadow-sm border-0" style="max-width:760px">
-            <div class="card-header bg-body fw-semibold"><i class="bi bi-bell-fill text-warning me-2"></i>Alert Putus Koneksi ke Owner</div>
+        <div class="card shadow-sm border-0" style="max-width:820px">
+            <div class="card-header bg-body fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span><i class="bi bi-bell-fill text-warning me-2"></i>Alert Putus Koneksi &amp; Ringkasan Harian Owner</span>
+                <?php if (!empty($omniCfg['last_digest_sent_date'])): ?>
+                    <span class="badge bg-body-secondary text-body-secondary border fw-normal">Ringkasan terakhir: <?= e((string) $omniCfg['last_digest_sent_date']) ?></span>
+                <?php endif; ?>
+            </div>
             <div class="card-body">
                 <form method="post">
                     <?= csrf_field() ?>
                     <input type="hidden" name="company_id" value="<?= $cid ?>">
                     <input type="hidden" name="form_action" value="save_automation">
 
-                    <h6 class="fw-bold mb-2">Alert Otomatis WA ke Owner Jika Nomor Terputus</h6>
+                    <h6 class="fw-bold mb-2">1. Alert WhatsApp (Saat Ada Perangkat Lain Masih Online)</h6>
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold">Nomor WhatsApp Owner (Tujuan Alert)</label>
-                        <input type="text" class="form-control form-control-sm" name="owner_alert_phone"
+                        <label class="form-label small fw-semibold" for="inpOwnerAlertPhone">Nomor WhatsApp Owner (Tujuan Alert &amp; Ringkasan)</label>
+                        <input type="text" class="form-control form-control-sm" id="inpOwnerAlertPhone" name="owner_alert_phone"
                                value="<?= e($omniCfg['owner_alert_phone']) ?>" placeholder="6281234567890">
-                        <div class="form-text small">Jika salah satu dari 4 nomor WA terputus &gt; 5 menit, VPS mengirim alert lewat nomor lain yang masih aktif (maksimal 1x/jam per nomor).</div>
+                        <div class="form-text small">Jika salah satu perangkat WA tertaut terputus &gt; 5 menit, VPS mengirim alert lewat nomor lain yang masih aktif (maksimal 1x/jam per nomor), serta otomatis me-refresh versi WA jika terkena kode 405.</div>
                     </div>
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" name="alert_disconnect_enabled" id="chkAlertDisc" value="1"<?= $omniCfg['alert_disconnect_enabled'] ? ' checked' : '' ?>>
-                        <label class="form-check-label small" for="chkAlertDisc">Aktifkan Alert Otomatis ke Owner</label>
+                        <label class="form-check-label small" for="chkAlertDisc">Aktifkan Alert Otomatis Putus Koneksi (termasuk auto-recovery kode 405)</label>
                     </div>
 
-                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save me-1"></i>Simpan Pengaturan Alert</button>
+                    <hr class="my-3">
+                    <h6 class="fw-bold mb-1">2. Alert Cadangan di Luar WhatsApp (Wajib jika semua nomor WA putus)</h6>
+                    <div class="small text-muted mb-2">Ketika seluruh nomor WA terputus bersamaan atau WA Gateway mati, notifikasi tetap masuk melalui Telegram Bot / Webhook.</div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-7">
+                            <label class="form-label small fw-semibold" for="inpTgToken">Token Bot Telegram</label>
+                            <input type="password" class="form-control form-control-sm" id="inpTgToken" name="telegram_bot_token"
+                                   value="" autocomplete="new-password"
+                                   placeholder="<?= $omniCfg['has_telegram_token'] ? ('Tersimpan (' . e($omniCfg['telegram_bot_token_masked']) . ') — kosongkan jika tetap') : 'Contoh: 123456789:ABCdef...' ?>">
+                            <?php if ($omniCfg['has_telegram_token']): ?>
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" name="clear_telegram_token" id="chkClearTg" value="1">
+                                    <label class="form-check-label small text-danger" for="chkClearTg">Hapus token tersimpan</label>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold" for="inpTgChatId">Telegram Chat ID Tujuan</label>
+                            <input type="text" class="form-control form-control-sm" id="inpTgChatId" name="telegram_chat_id"
+                                   value="<?= e($omniCfg['telegram_chat_id']) ?>" placeholder="Mis. 123456789 atau -100...">
+                        </div>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="alert_telegram_enabled" id="chkAlertTg" value="1"<?= $omniCfg['alert_telegram_enabled'] ? ' checked' : '' ?>>
+                        <label class="form-check-label small" for="chkAlertTg">Aktifkan Pengiriman via Telegram Bot</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold" for="inpAlertWebhook">URL Webhook Alert Cadangan (Opsional — Slack / Discord / n8n)</label>
+                        <input type="url" class="form-control form-control-sm" id="inpAlertWebhook" name="alert_webhook_url"
+                               value="<?= e($omniCfg['alert_webhook_url']) ?>" placeholder="https://...">
+                    </div>
+
+                    <hr class="my-3">
+                    <h6 class="fw-bold mb-1">3. Ringkasan Harian Otomatis (Daily Digest)</h6>
+                    <div class="small text-muted mb-2">Mengirim rekap booking hari ini &amp; besok, keberangkatan belum lunas, trip tanpa armada/sopir, arus kas, dan status perangkat WA ke kanal aktif di atas.</div>
+                    <div class="row g-2 align-items-center mb-3">
+                        <div class="col-md-7">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="daily_digest_enabled" id="chkDailyDigest" value="1"<?= $omniCfg['daily_digest_enabled'] ? ' checked' : '' ?>>
+                                <label class="form-check-label small" for="chkDailyDigest">Kirim Ringkasan Harian Otomatis ke Owner</label>
+                            </div>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold mb-1" for="selDigestHour">Jam Kirim (WIB)</label>
+                            <select class="form-select form-select-sm" id="selDigestHour" name="daily_digest_hour">
+                                <?php for ($hr = 6; $hr <= 22; $hr++): ?>
+                                    <option value="<?= $hr ?>"<?= (int) $omniCfg['daily_digest_hour'] === $hr ? ' selected' : '' ?>><?= sprintf('%02d:00 WIB', $hr) ?></option>
+                                <?php endfor; ?>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save me-1"></i>Simpan Pengaturan</button>
                 </form>
+            </div>
+            <div class="card-footer bg-body-tertiary d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                <span class="small text-muted">Uji pengiriman langsung tanpa menunggu cron:</span>
+                <div class="d-flex flex-wrap gap-2">
+                    <form method="post" class="d-inline">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="company_id" value="<?= $cid ?>">
+                        <input type="hidden" name="form_action" value="test_owner_alert">
+                        <button type="submit" class="btn btn-sm btn-outline-warning">
+                            <i class="bi bi-broadcast me-1"></i>Kirim Tes Alert
+                        </button>
+                    </form>
+                    <form method="post" class="d-inline">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="company_id" value="<?= $cid ?>">
+                        <input type="hidden" name="form_action" value="send_daily_digest_now">
+                        <button type="submit" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-send-check me-1"></i>Kirim Ringkasan Harian Sekarang
+                        </button>
+                    </form>
+                </div>
             </div>
         </div>
     <?php elseif ($tab === 'quick'): ?>
@@ -462,7 +577,7 @@ require __DIR__ . '/../../includes/header.php';
                             <input type="hidden" name="form_action" value="save_qr_tpl">
                             <input type="hidden" name="qr_id" id="qrEditId" value="0">
                             <div class="mb-2">
-                                <label class="form-label small fw-semibold">Kata Kunci Shortcut</label>
+                                <label class="form-label small fw-semibold" for="qrEditShortcut">Kata Kunci Shortcut</label>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text">/</span>
                                     <input type="text" class="form-control" name="shortcut" id="qrEditShortcut" placeholder="harga / jadwal / rekening" required>
@@ -470,11 +585,11 @@ require __DIR__ . '/../../includes/header.php';
                                 <div class="form-text small">Ketik <code>/katakunci</code> di kolom chat Inbox untuk langsung menyisipkan teks ini.</div>
                             </div>
                             <div class="mb-2">
-                                <label class="form-label small fw-semibold">Judul Singkat</label>
+                                <label class="form-label small fw-semibold" for="qrEditTitle">Judul Singkat</label>
                                 <input type="text" class="form-control form-control-sm" name="title" id="qrEditTitle" placeholder="Mis. Daftar Tarif Travel Bandung" required>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small fw-semibold">Isi Pesan Template</label>
+                                <label class="form-label small fw-semibold" for="qrEditBody">Isi Pesan Template</label>
                                 <textarea class="form-control form-control-sm" name="body" id="qrEditBody" rows="5" required placeholder="Halo Kak, berikut informasi jadwal keberangkatan..."></textarea>
                             </div>
                             <div class="d-flex gap-2">
@@ -682,11 +797,11 @@ require __DIR__ . '/../../includes/header.php';
                     </div>
                     <div class="modal-body">
                         <div class="mb-2">
-                            <label class="form-label small fw-semibold">Nama / Label Nomor</label>
+                            <label class="form-label small fw-semibold" for="msLabel">Nama / Label Nomor</label>
                             <input type="text" class="form-control form-control-sm" name="label" id="msLabel" required placeholder="Mis. Admin Pusat / Cabang Bandung / CS Bot Hermes">
                         </div>
                         <div class="mb-2">
-                            <label class="form-label small fw-semibold">Tipe Peran Nomor</label>
+                            <label class="form-label small fw-semibold" for="msType">Tipe Peran Nomor</label>
                             <select class="form-select form-select-sm" name="session_type" id="msType">
                                 <?php foreach (wa_omni_session_types() as $k => $v): ?>
                                     <option value="<?= e($k) ?>"><?= e($v) ?></option>
@@ -694,7 +809,7 @@ require __DIR__ . '/../../includes/header.php';
                             </select>
                         </div>
                         <div class="mb-2">
-                            <label class="form-label small fw-semibold">Cabang Terkait (Opsional)</label>
+                            <label class="form-label small fw-semibold" for="msBranch">Cabang Terkait (Opsional)</label>
                             <select class="form-select form-select-sm" name="branch_id" id="msBranch">
                                 <option value="0">— Tidak terikat cabang —</option>
                                 <?php foreach ($branches as $br): ?>
@@ -786,7 +901,7 @@ require __DIR__ . '/../../includes/header.php';
                         <div class="fs-4 fw-bold font-monospace mt-1" id="mqPairCode"></div>
                     </div>
                     <div class="border-top pt-3 text-start">
-                        <div class="small fw-semibold mb-1">Alternatif tanpa kamera: Minta Pairing Code</div>
+                        <label class="small fw-semibold mb-1 d-block" for="mqPhoneInput">Alternatif tanpa kamera: Minta Pairing Code</label>
                         <div class="input-group input-group-sm">
                             <input type="text" class="form-control" id="mqPhoneInput" placeholder="Nomor WA yg ditautkan, mis. 628123456789">
                             <button type="button" class="btn btn-outline-primary" id="mqReqPairBtn">Minta Kode</button>

@@ -18,13 +18,13 @@ $TO   = '2026-12-12';
 
 $cleanup = static function () use ($c): void {
     $c->query("DELETE FROM booking_status_history WHERE changed_by = 'ops-check'");
-    $c->query("DELETE FROM trip_assignments WHERE id >= 990000 OR reason = 'ops-check'");
-    $c->query("DELETE FROM travel_ticket_bookings WHERE id >= 990000 OR document_number LIKE 'TRV-OCHK%'");
-    $c->query("DELETE FROM rental_car_bookings WHERE id >= 990000 OR document_number LIKE 'RNT-OCHK%'");
-    $c->query("DELETE FROM vehicles WHERE id >= 990000");
-    $c->query("DELETE FROM employees WHERE id >= 990000 OR code = 'OCHK-EMP1' OR code = 'OCHK-EMP2'");
-    $c->query("DELETE FROM passengers WHERE id >= 990000 OR id = 991 OR code LIKE 'OCHK-PAX%'");
-    $c->query("DELETE FROM branches WHERE id >= 990000 OR code = 'OCHK-BR'");
+    $c->query("DELETE FROM trip_assignments WHERE id BETWEEN 990000 AND 990999 OR reason = 'ops-check'");
+    $c->query("DELETE FROM travel_ticket_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'TRV-OCHK%'");
+    $c->query("DELETE FROM rental_car_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'RNT-OCHK%'");
+    $c->query("DELETE FROM vehicles WHERE id BETWEEN 990000 AND 990999");
+    $c->query("DELETE FROM employees WHERE id BETWEEN 990000 AND 990999 OR code = 'OCHK-EMP1' OR code = 'OCHK-EMP2'");
+    $c->query("DELETE FROM passengers WHERE id BETWEEN 990000 AND 990999 OR id = 991 OR code LIKE 'OCHK-PAX%'");
+    $c->query("DELETE FROM branches WHERE id BETWEEN 990000 AND 990999 OR code = 'OCHK-BR'");
     $c->query("DELETE FROM companies WHERE id = 992 OR code = 'OCHK-B'");
 };
 $cleanup();
