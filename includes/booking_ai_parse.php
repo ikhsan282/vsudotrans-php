@@ -1477,8 +1477,7 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
     $aiModel      = 'local-regex';
 
     if ($aiConfigured) {
-        $sliceMap = static fn (array $arr, int $lim): array => array_slice($arr, 0, $lim);
-        $fmtList  = static function (array $items): string {
+        $fmtList = static function (array $items): string {
             if (!$items) {
                 return '-';
             }
@@ -1488,12 +1487,49 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
             }
             return implode(' | ', $lines);
         };
+        $prioritize = static function (array $items, array $priorityIds, array $terms, int $limit): array {
+            $prioMap = array_flip(array_map('intval', array_filter($priorityIds)));
+            $top     = [];
+            $mid     = [];
+            $rest    = [];
+            foreach ($items as $it) {
+                $id = (int) ($it['id'] ?? 0);
+                if ($id > 0 && isset($prioMap[$id])) {
+                    $top[] = $it;
+                    continue;
+                }
+                $nLow    = mb_strtolower((string) ($it['name'] ?? ''), 'UTF-8');
+                $matched = false;
+                foreach ($terms as $t) {
+                    if ($t !== '' && str_contains($nLow, $t)) {
+                        $matched = true;
+                        break;
+                    }
+                }
+                if ($matched) {
+                    $mid[] = $it;
+                } else {
+                    $rest[] = $it;
+                }
+            }
+            return array_slice(array_merge($top, $mid, $rest), 0, $limit);
+        };
 
-        // Batasi daftar kota & penumpang pada prompt agar token tetap kecil dan super cepat
-        $promptCities = array_slice($masters['cities'], 0, 45);
-        $promptDists  = array_slice($masters['districts'], 0, 30);
-        $promptPax    = $sliceMap($masters['passengers'], 15);
-        $promptVehs   = $sliceMap($masters['vehicles'], 25);
+        $cityTerms  = array_merge($tokens['bigrams'], $tokens['words']);
+        $paxTerms   = array_merge($tokens['words'], array_map(static fn (string $p): string => substr($p, -7), $tokens['phones']));
+        $vehTerms   = array_merge($tokens['words'], array_map('strtolower', $tokens['plates']));
+
+        // Prioritaskan kandidat hasil cocok lokal/token agar tidak pernah terpotong urutan abjad
+        $promptCities = $prioritize($masters['cities'], [
+            (int) ($localParsed['pickup_point_city_id'] ?? 0),
+            (int) ($localParsed['delivery_point_city_id'] ?? 0),
+        ], $cityTerms, 25);
+        $promptDists = $prioritize($masters['districts'], [
+            (int) ($localParsed['pickup_point_district_id'] ?? 0),
+            (int) ($localParsed['delivery_point_district_id'] ?? 0),
+        ], $cityTerms, 20);
+        $promptPax = $prioritize($masters['passengers'], [(int) ($localParsed['passenger_id'] ?? 0)], $paxTerms, 12);
+        $promptVehs = $prioritize($masters['vehicles'], [(int) ($localParsed['vehicle_id'] ?? 0)], $vehTerms, 18);
 
         $hariIndo = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
         $todayTs  = strtotime($todayYmd . ' 00:00:00');
@@ -1530,7 +1566,7 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
         $res = ai_chat_json([
             ['role' => 'system', 'content' => $system],
             ['role' => 'user', 'content' => "Pilihan:\n{$pilihTxt}\nInput:\n{$raw}"],
-        ], ['_purpose' => 'fast_json', 'max_tokens' => 450, 'stream' => false], 8, 3);
+        ], ['_purpose' => 'fast_json', 'max_tokens' => 650, 'stream' => false], 8, 3);
 
         if (!empty($res['ok']) && !empty($res['data']) && is_array($res['data'])) {
             $rawCandidate = $res['data'];
@@ -1556,6 +1592,17 @@ function booking_ai_parse_run(string $mode, string $raw, int $cid, array $opts =
                     $rawCandidate['passenger_id'] = $localParsed['passenger_id'];
                 } elseif (empty($rawCandidate[$detKey]) || (isset($peta[$detKey]) && !isset($peta[$detKey][(int) $rawCandidate[$detKey]]))) {
                     $rawCandidate[$detKey] = $localParsed[$detKey];
+                }
+            }
+        }
+        // Cegah halusinasi kota oleh LLM: jika nama kota pilihan LLM tidak ada dalam teks input sedangkan lokal menemukan kota yang valid
+        $rawExpandedLower = _booking_ai_expand_geo_aliases(mb_strtolower($raw, 'UTF-8'));
+        foreach (['pickup_point_city_id', 'delivery_point_city_id'] as $ck) {
+            if (!empty($localParsed[$ck]) && !empty($rawCandidate[$ck]) && (int) $rawCandidate[$ck] !== (int) $localParsed[$ck]) {
+                $llmCName  = $peta[$ck][(int) $rawCandidate[$ck]] ?? '';
+                $llmCClean = $llmCName !== '' ? _booking_ai_clean_geo_name($llmCName) : '';
+                if ($llmCClean === '' || !preg_match('/\b' . preg_quote($llmCClean, '/') . '\b/u', $rawExpandedLower)) {
+                    $rawCandidate[$ck] = $localParsed[$ck];
                 }
             }
         }

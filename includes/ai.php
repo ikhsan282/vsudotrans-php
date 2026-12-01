@@ -64,13 +64,14 @@ function _ai_provider_configs(string $purpose = 'chat'): array
         : (defined('AI_FALLBACK_MODEL') ? trim((string) AI_FALLBACK_MODEL) : '');
 
     if ($purpose === 'fast_json') {
-        // Prioritas kecepatan: DeepSeek Flash (~0.7s) -> Antigravity -low -> 9Router
+        // Prioritas kecepatan: DeepSeek non-reasoning (~0.8-1.2s) -> Antigravity -low -> 9Router
         if ($fKey !== '' && $fBase !== '' && $fModel !== '') {
+            $fastFModel = str_contains(strtolower($fBase), 'api.deepseek.com') ? 'deepseek-chat' : $fModel;
             $candidates[] = [
                 'name'  => 'fallback_deepseek',
                 'base'  => $fBase,
                 'key'   => $fKey,
-                'model' => $fModel,
+                'model' => $fastFModel,
             ];
         }
         if ($aKey !== '' && $aBase !== '' && $aModel !== '') {
@@ -356,7 +357,7 @@ function ai_chat_json(array $messages, array $extra = [], int $timeout = 90, int
     }
 
     if ($purpose === 'fast_json' && !isset($extra['max_tokens'])) {
-        $extra['max_tokens'] = 450;
+        $extra['max_tokens'] = 650;
     }
 
     $lastErr = 'Gagal memanggil AI.';
@@ -364,12 +365,17 @@ function ai_chat_json(array $messages, array $extra = [], int $timeout = 90, int
     foreach ($providers as $idx => $prov) {
         $isLast  = ($idx === $total - 1);
         $to      = _ai_provider_timeouts($prov['name'], $purpose, $isLast, $timeout, $connectTimeout);
+        $provExtra = $extra;
+        if ($purpose === 'fast_json' && $prov['name'] === 'fallback_deepseek'
+            && strcasecmp($prov['model'], 'deepseek-chat') !== 0 && !isset($provExtra['thinking'])) {
+            $provExtra['thinking'] = ['type' => 'disabled'];
+        }
         $body = array_merge([
             'model'           => $prov['model'],
             'messages'        => $messages,
             'temperature'     => 0,
             'response_format' => ['type' => 'json_object'],
-        ], $extra, ['model' => $prov['model']]);
+        ], $provExtra, ['model' => $prov['model']]);
 
         $res = _ai_post_chat_completions($body, $to['read'], $to['conn'], $prov);
         if (!$res['ok']) {
