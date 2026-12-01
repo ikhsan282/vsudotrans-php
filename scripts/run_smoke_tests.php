@@ -13,8 +13,12 @@ $php  = PHP_BINARY;
 
 $lintTargets = [
     'includes/functions.php',
+    'includes/ai.php',
+    'includes/booking_ai_parse.php',
+    'includes/ai_panel.php',
     'includes/wa_omni.php',
     'includes/daily_digest_service.php',
+    'api/wa/ai_extract.php',
     'pages/dashboard/index.php',
     'pages/dashboard/_ops.php',
     'pages/reports/_query.php',
@@ -41,6 +45,8 @@ foreach ($lintTargets as $rel) {
 }
 
 $suites = [
+    'ai_3tier_provider_check.php',
+    'booking_ai_parse_check.php',
     'ops_hardening_check.php',
     'wa_omnichannel_check.php',
     'wa_check.php',

@@ -46,14 +46,6 @@ function _ai_provider_configs(string $purpose = 'chat'): array
             ? trim((string) AI_PRIMARY_CHAT_MODEL)
             : (defined('AI_PRIMARY_MODEL') ? trim((string) AI_PRIMARY_MODEL) : ''))
         : (defined('AI_PRIMARY_MODEL') ? trim((string) AI_PRIMARY_MODEL) : '');
-    if ($aKey !== '' && $aBase !== '' && $aModel !== '') {
-        $candidates[] = [
-            'name'  => 'primary_antigravity',
-            'base'  => $aBase,
-            'key'   => $aKey,
-            'model' => $aModel,
-        ];
-    }
 
     // 2. Provider kedua: 9Router
     $pKey   = defined('AI_API_KEY') ? trim((string) AI_API_KEY) : '';
@@ -61,14 +53,6 @@ function _ai_provider_configs(string $purpose = 'chat'): array
     $pModel = $purpose === 'chat'
         ? _ai_active_chat_model()
         : (defined('AI_MODEL') ? trim((string) AI_MODEL) : '');
-    if ($pKey !== '' && $pBase !== '' && $pModel !== '') {
-        $candidates[] = [
-            'name'  => 'secondary_9router',
-            'base'  => $pBase,
-            'key'   => $pKey,
-            'model' => $pModel,
-        ];
-    }
 
     // 3. Provider cadangan: DeepSeek API
     $fKey   = defined('AI_FALLBACK_API_KEY') ? trim((string) AI_FALLBACK_API_KEY) : '';
@@ -78,13 +62,59 @@ function _ai_provider_configs(string $purpose = 'chat'): array
             ? trim((string) AI_FALLBACK_CHAT_MODEL)
             : (defined('AI_FALLBACK_MODEL') ? trim((string) AI_FALLBACK_MODEL) : ''))
         : (defined('AI_FALLBACK_MODEL') ? trim((string) AI_FALLBACK_MODEL) : '');
-    if ($fKey !== '' && $fBase !== '' && $fModel !== '') {
-        $candidates[] = [
-            'name'  => 'fallback_deepseek',
-            'base'  => $fBase,
-            'key'   => $fKey,
-            'model' => $fModel,
-        ];
+
+    if ($purpose === 'fast_json') {
+        // Prioritas kecepatan: DeepSeek Flash (~0.7s) -> Antigravity -low -> 9Router
+        if ($fKey !== '' && $fBase !== '' && $fModel !== '') {
+            $candidates[] = [
+                'name'  => 'fallback_deepseek',
+                'base'  => $fBase,
+                'key'   => $fKey,
+                'model' => $fModel,
+            ];
+        }
+        if ($aKey !== '' && $aBase !== '' && $aModel !== '') {
+            $fastAModel = preg_replace('/-(?:medium|high|xhigh|max)$/i', '-low', $aModel) ?: $aModel;
+            $candidates[] = [
+                'name'  => 'primary_antigravity',
+                'base'  => $aBase,
+                'key'   => $aKey,
+                'model' => $fastAModel,
+            ];
+        }
+        if ($pKey !== '' && $pBase !== '' && $pModel !== '') {
+            $candidates[] = [
+                'name'  => 'secondary_9router',
+                'base'  => $pBase,
+                'key'   => $pKey,
+                'model' => $pModel,
+            ];
+        }
+    } else {
+        if ($aKey !== '' && $aBase !== '' && $aModel !== '') {
+            $candidates[] = [
+                'name'  => 'primary_antigravity',
+                'base'  => $aBase,
+                'key'   => $aKey,
+                'model' => $aModel,
+            ];
+        }
+        if ($pKey !== '' && $pBase !== '' && $pModel !== '') {
+            $candidates[] = [
+                'name'  => 'secondary_9router',
+                'base'  => $pBase,
+                'key'   => $pKey,
+                'model' => $pModel,
+            ];
+        }
+        if ($fKey !== '' && $fBase !== '' && $fModel !== '') {
+            $candidates[] = [
+                'name'  => 'fallback_deepseek',
+                'base'  => $fBase,
+                'key'   => $fKey,
+                'model' => $fModel,
+            ];
+        }
     }
 
     $providers = [];
@@ -107,6 +137,19 @@ function _ai_provider_configs(string $purpose = 'chat'): array
  */
 function _ai_provider_timeouts(string $provName, string $mode, bool $isLast, int $fallbackRead = 45, int $fallbackConn = 10): array
 {
+    if ($mode === 'fast_json') {
+        if ($provName === 'fallback_deepseek') {
+            return ['conn' => min($fallbackConn, 3), 'read' => min($fallbackRead, 8), 'low' => 8];
+        }
+        if ($provName === 'primary_antigravity') {
+            return ['conn' => 2, 'read' => min($fallbackRead, 14), 'low' => 12];
+        }
+        if ($provName === 'secondary_9router') {
+            return ['conn' => min($fallbackConn, 2), 'read' => min($fallbackRead, 6), 'low' => 6];
+        }
+        return ['conn' => min($fallbackConn, 3), 'read' => min($fallbackRead, 8), 'low' => 8];
+    }
+
     if ($isLast) {
         if ($mode === 'json') {
             return ['conn' => $fallbackConn, 'read' => $fallbackRead, 'low' => max(15, $fallbackRead)];
@@ -299,20 +342,28 @@ function ai_strip_reasoning(string $text): string
  * Panggil model (utama 9router -> cadangan DeepSeek), paksa JSON mode, kembalikan array.
  * @param array<int,array{role:string,content:string}> $messages
  * @param array<string,mixed> $extra
- * @return array{ok:bool,data?:array,error?:string}
+ * @return array{ok:bool,data?:array,provider?:string,model?:string,error?:string}
  */
 function ai_chat_json(array $messages, array $extra = [], int $timeout = 90, int $connectTimeout = 15): array
 {
-    $providers = _ai_provider_configs('json');
+    $reqPurpose = (string) ($extra['_purpose'] ?? 'json');
+    unset($extra['_purpose']);
+    $purpose = in_array($reqPurpose, ['json', 'fast_json'], true) ? $reqPurpose : 'json';
+
+    $providers = _ai_provider_configs($purpose);
     if (!$providers) {
         return ['ok' => false, 'error' => 'AI belum dikonfigurasi (AI_BASE_URL / AI_API_KEY / AI_MODEL).'];
+    }
+
+    if ($purpose === 'fast_json' && !isset($extra['max_tokens'])) {
+        $extra['max_tokens'] = 450;
     }
 
     $lastErr = 'Gagal memanggil AI.';
     $total   = count($providers);
     foreach ($providers as $idx => $prov) {
         $isLast  = ($idx === $total - 1);
-        $to      = _ai_provider_timeouts($prov['name'], 'json', $isLast, $timeout, $connectTimeout);
+        $to      = _ai_provider_timeouts($prov['name'], $purpose, $isLast, $timeout, $connectTimeout);
         $body = array_merge([
             'model'           => $prov['model'],
             'messages'        => $messages,
@@ -339,7 +390,7 @@ function ai_chat_json(array $messages, array $extra = [], int $timeout = 90, int
             $lastErr = 'Model tidak membalas JSON valid.';
             continue;
         }
-        return ['ok' => true, 'data' => $data];
+        return ['ok' => true, 'data' => $data, 'provider' => $prov['name'], 'model' => $prov['model']];
     }
 
     return ['ok' => false, 'error' => $lastErr];

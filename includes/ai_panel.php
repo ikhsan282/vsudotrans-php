@@ -15,10 +15,11 @@ if ($ai_endpoint === '') {
             <i class="bi bi-stars text-primary me-2"></i><strong>Isi Cepat dengan AI</strong>
             <span class="text-muted small ms-2">ketik bebas — hasilnya muncul di Preview lalu klik Isi Form</span>
         </div>
-        <div class="row g-2">
+        <div class="row g-2 align-items-start">
             <div class="col">
-                <input type="text" class="form-control" id="ai-input"
-                       placeholder="<?= e($ai_placeholder) ?>" maxlength="1000">
+                <textarea class="form-control form-control-sm" id="ai-input" rows="2"
+                          placeholder="<?= e($ai_placeholder) ?>" maxlength="1500"
+                          style="resize:vertical;"></textarea>
             </div>
             <div class="col-auto">
                 <button type="button" class="btn btn-outline-primary" id="ai-btn">Proses</button>
@@ -209,8 +210,20 @@ if ($ai_endpoint === '') {
                 if (!o.j.ok) { st.textContent = o.j.error || ('Gagal (HTTP ' + o.s + ')'); return; }
                 labels = o.j.peta || {};
                 detectedNewPax = o.j.new_passenger || null;
-                st.textContent = '';
-                tampil(o.j.candidate || {});
+                var cand = o.j.candidate || {};
+                var metaParts = [];
+                if (typeof o.j.elapsed_ms === 'number') {
+                    metaParts.push(o.j.elapsed_ms + ' ms');
+                }
+                metaParts.push(o.j.fallback ? 'Parser Lokal' : ('AI: ' + (o.j.provider || 'fast')));
+                if (o.j.tariff_source === 'route' && o.j.route_info) {
+                    metaParts.push('Tarif resmi rute' + (o.j.route_info.name ? ' (' + o.j.route_info.name + ')' : ''));
+                }
+                if ((cand.pickup_point_city_id && !cand.pickup_point_district_id) || (cand.delivery_point_city_id && !cand.delivery_point_district_id)) {
+                    metaParts.push('Kecamatan belum disebut (opsional pilih manual jika perlu radius)');
+                }
+                st.textContent = metaParts.join(' · ');
+                tampil(cand);
             })
             .catch(function () {
                 if (skel) skel.classList.add('d-none');
@@ -222,82 +235,94 @@ if ($ai_endpoint === '') {
             });
     });
 
-    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); btn.click(); } });
 
     apply.addEventListener('click', async function () {
         var f = apply.__fields || {};
-        if (detectedNewPax && detectedNewPax.name && !f.passenger_id) {
-            var liPax = document.getElementById('ai-new-pax-item');
-            var btnPax = document.getElementById('ai-create-pax-btn');
-            await createAndSelectNewPassenger(detectedNewPax, liPax, btnPax, f);
-        }
-        var map = labels || {};
-        var order = [
-            'branch_id', 'passenger_id', 'category_vehicle_id', 'vehicle_id',
-            'pickup_point_province_id', 'pickup_point_city_id', 'pickup_point_district_id',
-            'delivery_point_province_id', 'delivery_point_city_id', 'delivery_point_district_id',
-            'date', 'start_date', 'end_date', 'duration_days', 'time',
-            'trip', 'bbm', 'total_price', 'pickup_address', 'delivery_address', 'note'
-        ];
-        Object.keys(f).forEach(function (k) {
-            if (order.indexOf(k) === -1) order.push(k);
-        });
+        window.__vstAiApplying = true;
+        try {
+            if (detectedNewPax && detectedNewPax.name && !f.passenger_id) {
+                var liPax = document.getElementById('ai-new-pax-item');
+                var btnPax = document.getElementById('ai-create-pax-btn');
+                await createAndSelectNewPassenger(detectedNewPax, liPax, btnPax, f);
+            }
+            var map = labels || {};
+            var order = [
+                'branch_id', 'category_vehicle_id', 'vehicle_id',
+                'pickup_point_province_id', 'pickup_point_city_id', 'pickup_point_district_id',
+                'delivery_point_province_id', 'delivery_point_city_id', 'delivery_point_district_id',
+                'passenger_id',
+                'date', 'start_date', 'end_date', 'duration_days', 'time',
+                'trip', 'bbm', 'total_price', 'pickup_address', 'delivery_address', 'note'
+            ];
+            Object.keys(f).forEach(function (k) {
+                if (order.indexOf(k) === -1) order.push(k);
+            });
 
-        order.forEach(function (k) {
-            if (!(k in f) || f[k] === '' || f[k] == null) return;
-            var el = document.querySelector('[name="' + k + '"]');
-            if (!el) return;
-            var sVal = String(f[k]);
-            var label = (map[k] && map[k][f[k]] !== undefined) ? String(map[k][f[k]]) : '';
+            order.forEach(function (k) {
+                if (!(k in f) || f[k] === '' || f[k] == null) return;
+                var el = document.querySelector('[name="' + k + '"]');
+                if (!el) return;
+                var sVal = String(f[k]);
+                var label = (map[k] && map[k][f[k]] !== undefined) ? String(map[k][f[k]]) : '';
 
-            if (el.tomselect) {
-                if (!el.tomselect.options[sVal]) {
-                    el.tomselect.addOption({ value: sVal, id: sVal, text: label || sVal });
-                }
-                if (geoFields[k] && typeof window.setTsValueSilent === 'function') {
-                    window.setTsValueSilent(el, sVal);
+                if (el.tomselect) {
+                    if (!el.tomselect.options[sVal]) {
+                        el.tomselect.addOption({ value: sVal, id: sVal, text: label || sVal });
+                    }
+                    if (geoFields[k] && typeof window.setTsValueSilent === 'function') {
+                        window.setTsValueSilent(el, sVal);
+                    } else {
+                        el.tomselect.setValue(sVal);
+                    }
                 } else {
-                    el.tomselect.setValue(sVal);
+                    if (el.tagName === 'SELECT' && !Array.from(el.options || []).some(function (o) { return String(o.value) === sVal; })) {
+                        el.add(new Option(label || sVal, sVal));
+                    }
+                    el.value = sVal;
+                    if (el._flatpickr) {
+                        el._flatpickr.setDate(sVal, true);
+                    }
                 }
-            } else {
-                if (el.tagName === 'SELECT' && !Array.from(el.options || []).some(function (o) { return String(o.value) === sVal; })) {
-                    el.add(new Option(label || sVal, sVal));
-                }
-                el.value = sVal;
-                if (el._flatpickr) {
-                    el._flatpickr.setDate(sVal, true);
-                }
-            }
 
-            if (k === 'total_price') {
-                var pDisp = document.getElementById('rental_price_display') || document.getElementById('totalPriceDisplay');
-                if (pDisp) {
-                    pDisp.value = window.formatRupiah ? window.formatRupiah(f[k]) : sVal;
-                    pDisp.dispatchEvent(new Event('input', { bubbles: true }));
+                if (k === 'total_price') {
+                    var pDisp = document.getElementById('rental_price_display') || document.getElementById('totalPriceDisplay');
+                    if (pDisp) {
+                        pDisp.value = window.formatRupiah ? window.formatRupiah(f[k]) : sVal;
+                        pDisp.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
                 }
-            }
-            if (k === 'bbm') {
-                var bDisp = document.getElementById('crew_bbm_display');
-                if (bDisp) {
-                    bDisp.value = window.formatRupiah ? window.formatRupiah(f[k]) : sVal;
-                    bDisp.dispatchEvent(new Event('input', { bubbles: true }));
+                if (k === 'bbm') {
+                    var bDisp = document.getElementById('crew_bbm_display');
+                    if (bDisp) {
+                        bDisp.value = window.formatRupiah ? window.formatRupiah(f[k]) : sVal;
+                        bDisp.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
                 }
-            }
-            if (!geoFields[k]) {
-                el.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-        });
+                if (!geoFields[k]) {
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
 
-        ['pickup_point_district_id', 'delivery_point_district_id'].forEach(function (dk) {
-            var de = document.querySelector('[name="' + dk + '"]');
-            if (de && f[dk]) {
-                de.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-        });
+            [
+                { city: 'pickup_point_city_id', dist: 'pickup_point_district_id' },
+                { city: 'delivery_point_city_id', dist: 'delivery_point_district_id' }
+            ].forEach(function (pair) {
+                if (f[pair.dist]) {
+                    var de = document.querySelector('[name="' + pair.dist + '"]');
+                    if (de) de.dispatchEvent(new Event('change', { bubbles: true }));
+                } else if (f[pair.city]) {
+                    var ce = document.querySelector('[name="' + pair.city + '"]');
+                    if (ce) ce.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
 
-        prev.classList.add('d-none');
-        st.textContent = 'Form terisi — periksa lalu klik Simpan.';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+            prev.classList.add('d-none');
+            st.textContent = 'Form terisi — periksa lalu klik Simpan.';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } finally {
+            setTimeout(function () { window.__vstAiApplying = false; }, 1500);
+        }
     });
 
     cancel.addEventListener('click', function () { prev.classList.add('d-none'); });
@@ -308,7 +333,7 @@ if ($ai_endpoint === '') {
             var prefill = sessionStorage.getItem('vst_wa_ai_prefill');
             if (prefill) {
                 sessionStorage.removeItem('vst_wa_ai_prefill');
-                inp.value = prefill.slice(0, 1000);
+                inp.value = prefill.slice(0, 1500);
                 btn.click();
             }
         }

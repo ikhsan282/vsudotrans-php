@@ -58,15 +58,15 @@ if (empty($conv['is_group'])) {
 }
 foreach ($rows as $r) {
     if (($r['direction'] ?? '') === 'in') {
-        $parts[] = trim(preg_replace('/\s+/', ' ', (string) $r['body']));
+        $parts[] = trim((string) preg_replace('/[^\S\r\n]+/', ' ', (string) $r['body']));
     }
 }
 if (count($parts) <= 1) {
     // Jika semua pesan dari agent/bot atau kosong, sertakan ringkasannya
     foreach ($rows as $r) {
-        $parts[] = trim(preg_replace('/\s+/', ' ', (string) $r['body']));
+        $parts[] = trim((string) preg_replace('/[^\S\r\n]+/', ' ', (string) $r['body']));
     }
 }
 
-$text = mb_substr(implode(' | ', array_filter($parts)), 0, 950, 'UTF-8');
+$text = mb_substr(implode("\n", array_filter($parts)), 0, 1450, 'UTF-8');
 echo json_encode(['ok' => true, 'text' => $text], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

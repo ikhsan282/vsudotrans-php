@@ -1989,11 +1989,12 @@
         }
         lastData = json;
 
+        const curPkCity = cfg.pickupCityEl ? String(getFieldVal(cfg.pickupCityEl) || '') : '';
         const curPkDist = cfg.pickupDistrictEl ? String(getFieldVal(cfg.pickupDistrictEl) || '') : '';
         const curPkAddr = cfg.pickupAddressEl ? String(cfg.pickupAddressEl.value || '').trim() : '';
         const pkAvail = json.pickup && (json.pickup.district_id > 0 || json.pickup.city_id > 0 || json.pickup.address);
         let autoFilled = false;
-        if (!curPkDist && !curPkAddr && pkAvail) {
+        if (!window.__vstAiApplying && !curPkCity && !curPkDist && !curPkAddr && pkAvail) {
           applySide(json.pickup, 'pickup');
           autoFilled = true;
         }
