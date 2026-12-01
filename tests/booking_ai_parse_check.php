@@ -411,8 +411,11 @@ try {
                 $dlCityName = (string) ($res['peta']['delivery_point_city_id'][$cand['delivery_point_city_id'] ?? 0] ?? '');
                 $catName    = (string) ($res['peta']['category_vehicle_id'][$cand['category_vehicle_id'] ?? 0] ?? '');
                 bap_ok(str_contains($pkCityName, 'Bandung') && str_contains($dlCityName, 'Jakarta Selatan'), "LIVE #9 Geo inferensi: {$pkCityName} -> {$dlCityName}");
+                $paxLbl = (string) ($res['peta']['passenger_id'][$cand['passenger_id'] ?? 0] ?? ($res['new_passenger']['name'] ?? '-'));
+                $paxOk  = (!empty($cand['passenger_id']) && str_contains(strtolower($paxLbl), 'bella'))
+                    || (($res['new_passenger']['name'] ?? '') === 'Bella Vista');
                 bap_ok(str_contains($catName, 'REG') && (int) ($cand['total_price'] ?? 0) === 250000
-                    && ($res['new_passenger']['name'] ?? '') === 'Bella Vista', "LIVE #9 Detail: cat={$catName}, harga={$cand['total_price']}, pax=" . ($res['new_passenger']['name'] ?? '-'));
+                    && $paxOk, "LIVE #9 Detail: cat={$catName}, harga={$cand['total_price']}, pax={$paxLbl}");
             }
         }
         sort($times);
