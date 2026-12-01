@@ -113,10 +113,12 @@ try {
     $cBandung      = $findCity('Kota Bandung') ?: $findCity('Bandung');
     $cCirebon      = $findCity('Kota Cirebon') ?: $findCity('Cirebon');
     $cJaksel       = $findCity('Jakarta Selatan');
+    $cJakpus       = $findCity('Jakarta Pusat');
+    $cBogorKab     = $findCity('Kabupaten Bogor');
     $cMajalengka   = $findCity('Majalengka');
 
     bap_ok($dPondokAren !== null && $dCipondoh !== null && $dCikarangBrt !== null, 'Referensi kecamatan multi-kata tersedia di DB');
-    bap_ok($cTangsel !== null && $cBandung !== null && $cCirebon !== null && $cJaksel !== null && $cMajalengka !== null, 'Referensi kota rute & alias tersedia di DB');
+    bap_ok($cTangsel !== null && $cBandung !== null && $cCirebon !== null && $cJaksel !== null && $cJakpus !== null && $cBogorKab !== null && $cMajalengka !== null, 'Referensi kota rute & alias tersedia di DB');
 
     $db->query("INSERT INTO companies (id, group_id, code, name, phone_number, is_active) VALUES ({$CID}, 1, 'TST996', 'Uji AI Parse 996', '08111111996', 1)");
     $db->query("INSERT INTO branches (id, company_id, code, name, phone_number, is_active) VALUES
@@ -327,6 +329,44 @@ try {
         && ($r28['new_passenger']['name'] ?? '') === 'Bella Vista'
         && ($r28['new_passenger']['phone'] ?? '') === '6287704409574', 'C28: Emoji Nama Bella Vista & HP 087704409574 terdeteksi sebagai new_passenger');
     bap_ok(!str_contains((string) ($r28['candidate']['note'] ?? ''), 'kejar waktu'), 'C28: Disclaimer NOTE boilerplate tidak bocor ke note');
+
+    // Case 29-35: Audit kasus lapangan ("besok dari jakarta ke cirebon jam 9 malam", posisi tanpa "dari/ke", reversed "ke..dari..", alias BSD/Bintaro/Puncak, tujuan tunggal)
+    $r29 = $runLocal('travel', 'besok dari jakarta ke cirebon jam 9 malam');
+    bap_ok((int) ($r29['candidate']['pickup_point_city_id'] ?? 0) === (int) $cJakpus['id']
+        && (int) ($r29['candidate']['delivery_point_city_id'] ?? 0) === (int) $cCirebon['id']
+        && ($r29['candidate']['date'] ?? '') === '2026-12-02'
+        && ($r29['candidate']['time'] ?? '') === '21:00', 'C29: "besok dari jakarta ke cirebon jam 9 malam" -> Jakarta Pusat ke Kota Cirebon 21:00');
+
+    $r30 = $runLocal('travel', 'besok dari cirebon ke jakarta jam 7 pagi');
+    bap_ok((int) ($r30['candidate']['pickup_point_city_id'] ?? 0) === (int) $cCirebon['id']
+        && (int) ($r30['candidate']['delivery_point_city_id'] ?? 0) === (int) $cJakpus['id']
+        && ($r30['candidate']['time'] ?? '') === '07:00', 'C30: "besok dari cirebon ke jakarta jam 7 pagi" -> Kota Cirebon ke Jakarta Pusat 07:00');
+
+    $r31a = $runLocal('travel', 'travel jakarta bandung besok jam 8');
+    $r31b = $runLocal('travel', 'cirebon jakarta besok jam 9 malam');
+    bap_ok((int) ($r31a['candidate']['pickup_point_city_id'] ?? 0) === (int) $cJakpus['id']
+        && (int) ($r31a['candidate']['delivery_point_city_id'] ?? 0) === (int) $cBandung['id'], 'C31a: "travel jakarta bandung" -> Jakarta Pusat ke Kota Bandung');
+    bap_ok((int) ($r31b['candidate']['pickup_point_city_id'] ?? 0) === (int) $cCirebon['id']
+        && (int) ($r31b['candidate']['delivery_point_city_id'] ?? 0) === (int) $cJakpus['id'], 'C31b: "cirebon jakarta" -> Kota Cirebon ke Jakarta Pusat');
+
+    $r32 = $runLocal('travel', 'ke bandung dari jakarta besok jam 7');
+    bap_ok((int) ($r32['candidate']['pickup_point_city_id'] ?? 0) === (int) $cJakpus['id']
+        && (int) ($r32['candidate']['delivery_point_city_id'] ?? 0) === (int) $cBandung['id'], 'C32: Urutan terbalik "ke bandung dari jakarta" -> Jakarta Pusat ke Kota Bandung');
+
+    $r33a = $runLocal('travel', 'dari bsd ke bandung besok jam 6 pagi');
+    $r33b = $runLocal('travel', 'dari bintaro ke cirebon besok 2 orang');
+    bap_ok((int) ($r33a['candidate']['pickup_point_city_id'] ?? 0) === (int) $cTangsel['id']
+        && (int) ($r33a['candidate']['delivery_point_city_id'] ?? 0) === (int) $cBandung['id'], 'C33a: Alias "bsd" -> Kota Tangerang Selatan ke Kota Bandung');
+    bap_ok((int) ($r33b['candidate']['pickup_point_district_id'] ?? 0) === (int) $dPondokAren['id']
+        && (int) ($r33b['candidate']['delivery_point_city_id'] ?? 0) === (int) $cCirebon['id'], 'C33b: Alias "bintaro" -> Pondok Aren ke Kota Cirebon');
+
+    $r34 = $runLocal('rental', 'sewa avanza dari jakarta ke puncak bogor 2 hari besok');
+    bap_ok((int) ($r34['candidate']['pickup_point_city_id'] ?? 0) === (int) $cJakpus['id']
+        && (int) ($r34['candidate']['delivery_point_city_id'] ?? 0) === (int) $cBogorKab['id'], 'C34: "puncak bogor" -> Kabupaten Bogor (bukan Kabupaten Puncak Papua)');
+
+    $r35 = $runLocal('travel', 'besok ke cirebon');
+    bap_ok(empty($r35['candidate']['pickup_point_city_id'])
+        && (int) ($r35['candidate']['delivery_point_city_id'] ?? 0) === (int) $cCirebon['id'], 'C35: Tujuan tunggal "besok ke cirebon" tidak menduplikasi Cirebon ke penjemputan');
 
     if ($liveAiMode) {
         echo "\n=== 4. LIVE AI LATENCY & ACCURACY BENCHMARK (--live-ai) ===\n";
