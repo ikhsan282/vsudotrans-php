@@ -28,8 +28,9 @@ verify_csrf();
 
 $convId = (int) ($_POST['conv_id'] ?? 0);
 $body   = (string) ($_POST['body'] ?? '');
-$isNote = !empty($_POST['is_note']) && (string) $_POST['is_note'] !== '0';
-$quoted = trim((string) ($_POST['quoted_wa_msg_id'] ?? ''));
+$isNote      = !empty($_POST['is_note']) && (string) $_POST['is_note'] !== '0';
+$quoted      = trim((string) ($_POST['quoted_wa_msg_id'] ?? ''));
+$mentionsRaw = $_POST['mentions'] ?? null;
 
 if ($convId <= 0) {
     http_response_code(400);
@@ -60,6 +61,7 @@ try {
 $opts = [
     'is_note'          => $isNote,
     'quoted_wa_msg_id' => $quoted !== '' ? $quoted : null,
+    'mentions'         => $isNote ? [] : wa_omni_sanitize_mentions($mentionsRaw),
 ];
 
 if (!$isNote && !empty($_FILES['media']) && (int) ($_FILES['media']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {

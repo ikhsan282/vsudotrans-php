@@ -57,6 +57,7 @@ if (!SECRET) {
 const logger = pino({ level: LOG_LEVEL });
 const sessions = new Map();       // session_key -> state object
 const groupCache = new Map();     // `${sessionKey}:${jid}` -> { subject, ts }
+const groupParticipantsCache = new Map(); // `${sessionKey}:${jid}` -> { subject, participants, ts }
 const wsClients = new Set();      // Set<{ ws, cid, keys: Set<string> }>
 const waVersionManager = createWaVersionManager({
   envVersion: process.env.WA_WEB_VERSION,
@@ -338,6 +339,21 @@ function unwrapMessage(m) {
 
 function normalizeJidUser(jid) {
   return String(jid || '').trim().replace(/:\d+@/, '@');
+}
+
+function sanitizeMentionJids(raw) {
+  const arr = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    const jid = normalizeJidUser(item);
+    if (!jid || seen.has(jid)) continue;
+    if (!/^[^@\s]{3,80}@(s\.whatsapp\.net|lid)$/.test(jid)) continue;
+    seen.add(jid);
+    out.push(jid);
+    if (out.length >= 100) break;
+  }
+  return out;
 }
 
 function isUsableQuotedMessage(m) {
@@ -1107,6 +1123,81 @@ app.post('/sessions/logout', verifyHmacReq, async (req, res) => {
   }
 });
 
+app.post('/groups/participants', verifyHmacReq, async (req, res) => {
+  try {
+    const sessionKey = String(req.body?.session_key || '').trim();
+    const groupJid = String(req.body?.group_jid || '').trim();
+    const forceRefresh = Boolean(req.body?.force_refresh);
+    const st = sessions.get(sessionKey);
+    if (!st || !st.sock || st.status !== 'connected') {
+      return res.status(409).json({ ok: false, error: 'Nomor WhatsApp belum terhubung.' });
+    }
+    if (!groupJid || !groupJid.endsWith('@g.us')) {
+      return res.status(400).json({ ok: false, error: 'group_jid tidak valid' });
+    }
+
+    const cacheKey = `${sessionKey}:${groupJid}`;
+    const cached = groupParticipantsCache.get(cacheKey);
+    if (!forceRefresh && cached && (Date.now() - cached.ts) < 5 * 60 * 1000) {
+      return res.json({ ok: true, data: { subject: cached.subject, participants: cached.participants, cached: true } });
+    }
+
+    const meta = await st.sock.groupMetadata(groupJid);
+    const subject = String(meta?.subject || '').trim();
+    if (subject) {
+      groupCache.set(cacheKey, { subject, ts: Date.now() });
+    }
+    const selfPn = normalizeJidUser(st.sock?.user?.id || '');
+    const selfLid = normalizeJidUser(st.sock?.user?.lid || '');
+    const list = [];
+
+    for (const p of meta?.participants || []) {
+      const rawId = normalizeJidUser(p?.id || '');
+      const rawPhoneJid = normalizeJidUser(
+        p?.phoneNumber
+        || (p?.jid && String(p.jid).endsWith('@s.whatsapp.net') ? p.jid : '')
+        || (rawId.endsWith('@s.whatsapp.net') ? rawId : (st.lidToPn.get(rawId) || ''))
+      );
+      const rawLidJid = normalizeJidUser(p?.lid || (rawId.endsWith('@lid') ? rawId : ''));
+      const mentionJid = rawId || rawPhoneJid || rawLidJid;
+      if (!mentionJid) continue;
+      if (rawLidJid && rawPhoneJid && !st.lidToPn.has(rawLidJid)) {
+        st.lidToPn.set(rawLidJid, rawPhoneJid);
+      }
+      const token = mentionJid.split('@')[0];
+      const phone = rawPhoneJid ? rawPhoneJid.split('@')[0].replace(/\D+/g, '') : '';
+      const name = String(
+        st.contactNames.get(rawId)
+        || (rawPhoneJid ? st.contactNames.get(rawPhoneJid) : '')
+        || (rawLidJid ? st.contactNames.get(rawLidJid) : '')
+        || p?.notify
+        || p?.name
+        || ''
+      ).trim();
+      const isSelf = Boolean(
+        (selfPn && (rawId === selfPn || rawPhoneJid === selfPn))
+        || (selfLid && (rawId === selfLid || rawLidJid === selfLid))
+      );
+      list.push({
+        jid: mentionJid,
+        pn_jid: rawPhoneJid,
+        lid_jid: rawLidJid,
+        token,
+        phone,
+        name,
+        admin: String(p?.admin || ''),
+        is_self: isSelf,
+      });
+    }
+
+    groupParticipantsCache.set(cacheKey, { subject, participants: list, ts: Date.now() });
+    return res.json({ ok: true, data: { subject, participants: list, cached: false } });
+  } catch (err) {
+    logger.warn({ err: String(err) }, '/groups/participants failed');
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
 app.post('/send', verifyHmacReq, async (req, res) => {
   try {
     const {
@@ -1115,6 +1206,7 @@ app.post('/send', verifyHmacReq, async (req, res) => {
       fallback_to: fallbackTo = '',
       msg_type: msgType = 'text',
       body = '',
+      mentions = [],
       quoted_wa_msg_id: quotedId = '',
       quoted_from_me: quotedFromMe = false,
       quoted_participant: quotedParticipant = '',
@@ -1123,6 +1215,7 @@ app.post('/send', verifyHmacReq, async (req, res) => {
       media_mime: mediaMime = '',
       media_name: mediaName = 'file',
     } = req.body || {};
+    const cleanMentions = sanitizeMentionJids(mentions);
 
     const st = sessions.get(String(sessionKey || '').trim());
     if (!st || !st.sock || st.status !== 'connected') {
@@ -1172,6 +1265,9 @@ app.post('/send', verifyHmacReq, async (req, res) => {
         }
       } else {
         msgPayload = { text: String(body || '') };
+      }
+      if (cleanMentions.length > 0 && msgType !== 'audio') {
+        msgPayload.mentions = cleanMentions;
       }
 
       const sendOpts = {};

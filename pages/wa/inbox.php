@@ -155,6 +155,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
 .wa-fmt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding: .2rem .25rem .35rem; border-bottom: 1px solid var(--bs-border-color-translucent); margin-bottom: .25rem; }
 .wa-fmt-btn { padding: .1rem .44rem; font-size: .74rem; line-height: 1.25; border-radius: 6px; }
 .wa-quick-pop { position: absolute; bottom: 100%; left: .75rem; right: .75rem; max-height: 220px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.15); z-index: 30; }
+.wa-mention-pop { z-index: 35; max-height: 250px; }
+.wa-mention-item { transition: background-color .12s; }
+.wa-mention-item.active, .wa-mention-item:hover { background: rgba(13,110,253,.10) !important; }
+[data-bs-theme="dark"] .wa-mention-item.active, [data-bs-theme="dark"] .wa-mention-item:hover { background: rgba(110,168,254,.16) !important; }
+.wa-mention-av { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .68rem; font-weight: 700; flex-shrink: 0; }
+.wa-mention-chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border-radius: 999px; font-size: .72rem; font-weight: 600; background: rgba(13,110,253,.12); color: #0a58ca; border: 1px solid rgba(13,110,253,.28); }
+[data-bs-theme="dark"] .wa-mention-chip { background: rgba(110,168,254,.16); color: #9ec5fe; border-color: rgba(110,168,254,.35); }
+.wa-mention-pill { display: inline-block; padding: 0 .28rem; border-radius: .35rem; font-weight: 600; background: rgba(13,110,253,.13); color: #0a58ca; }
+[data-bs-theme="dark"] .wa-mention-pill { background: rgba(110,168,254,.2); color: #8ec5ff; }
 @media (max-width: 1199.98px) {
   .wa-col-crm { position: fixed; right: 0; top: var(--topbar-height, 60px); bottom: 0; z-index: 1035; display: none; box-shadow: -4px 0 20px rgba(0,0,0,.18); }
   .wa-col-crm.show-mobile { display: flex; }
@@ -301,6 +310,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
             <!-- 1-Capsule Composer Footer -->
             <div class="wa-composer-shell d-none" id="waComposerWrap">
                 <div class="wa-quick-pop d-none" id="waQuickPop"></div>
+                <div class="wa-quick-pop wa-mention-pop d-none" id="waMentionPop" role="listbox" aria-label="Pilih orang untuk di-tag"></div>
                 <div id="waReadonlyWarn" class="alert alert-secondary py-1 px-2 small mb-0 d-none">
                     <i class="bi bi-eye me-1"></i>Akses Anda pada nomor ini adalah <strong>Pantau Saja (Read-only)</strong>.
                 </div>
@@ -316,6 +326,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <span class="badge bg-primary-subtle text-primary-emphasis border"><i class="bi bi-paperclip me-1"></i><span id="waFileName"></span></span>
                         <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" id="waFileClear">Batal</button>
                     </div>
+                    <div class="d-flex flex-wrap align-items-center gap-1 px-1 pb-1 small d-none" id="waMentionChips"></div>
                     <div class="wa-fmt-bar d-none" id="waFmtBar">
                         <button type="button" class="btn btn-outline-secondary wa-fmt-btn fw-bold" data-wa-wrap="*" title="Tebal (*teks* · Ctrl+B)">B</button>
                         <button type="button" class="btn btn-outline-secondary wa-fmt-btn fst-italic" data-wa-wrap="_" title="Miring (_teks_ · Ctrl+I)">I</button>
@@ -330,6 +341,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <input type="file" id="waFileInput" class="d-none" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,audio/*,video/mp4" aria-label="Lampirkan file media WhatsApp">
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
+                        <button type="button" class="wa-ghost-btn px-2 py-1 d-none" id="waMentionBtn" title="Tag / Mention Orang (@)" aria-label="Tag orang"><i class="bi bi-at"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1 fw-semibold" id="waFmtToggleBtn" title="Tampilkan Format Teks WhatsApp">Aa</button>
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waNoteToggleBtn" title="Mode Catatan Internal"><i class="bi bi-sticky"></i></button>
                         <textarea class="form-control wa-composer-input flex-grow-1" id="waMsgInput" rows="1" placeholder="Ketik pesan atau /shortcut..." aria-label="Tulis pesan WhatsApp"></textarea>
@@ -388,6 +400,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var ACT_URL  = APP + '/api/wa/action.php';
   var AI_URL   = APP + '/api/wa/ai_extract.php';
   var WS_TOK_URL = APP + '/api/wa/ws_token.php';
+  var PARTICIPANTS_URL = APP + '/api/wa/participants.php';
 
   var state = {
     sessionId: 0,
@@ -419,7 +432,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     wsConnected: false,
     deviceMenuOpen: false,
     lastSessionsSig: '',
-    msgBodyMap: {}
+    msgBodyMap: {},
+    groupParticipants: [],
+    participantNameByToken: {},
+    pendingMentions: [],
+    mentionTrigger: null,
+    mentionActiveIdx: 0,
+    mentionCandidates: [],
+    participantsCache: {}
   };
 
   var elGrid = document.getElementById('waOmniGrid');
@@ -449,6 +469,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elQuotePreviewClick = document.getElementById('waQuotePreviewClick');
   var elJumpToast = document.getElementById('waJumpToast');
   var elQuickPop = document.getElementById('waQuickPop');
+  var elMentionPop = document.getElementById('waMentionPop');
+  var elMentionChips = document.getElementById('waMentionChips');
+  var elMentionBtn = document.getElementById('waMentionBtn');
   var elCrmBody = document.getElementById('waCrmBody');
   var elCrmPanel = document.getElementById('waCrmPanel');
   var elAssignSel = document.getElementById('waAssignSelect');
@@ -525,7 +548,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return d.innerHTML;
   }
 
-  function formatWaText(raw) {
+  function formatWaText(raw, opts) {
+    var isNote = Boolean(opts && opts.isNote);
     var src = String(raw == null ? '' : raw);
     var blocks = [];
     src = src.replace(/```([\s\S]*?)```/g, function (_m, inner) {
@@ -576,6 +600,33 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     safe = applyStrike(safe);
     safe = applyBold(safe);
 
+    // Highlight @mention WhatsApp (@62812... / @lid) & @Semua tanpa mengganggu URL/email
+    var mentions = [];
+    safe = safe.replace(/(^|[\s(>\[])@(\d{8,20})(?=$|[\s.,!?:;)\]<])/g, function (_m, lead, tok) {
+      var resolved = (state.participantNameByToken && state.participantNameByToken[tok]) || tok;
+      var idx = mentions.length;
+      mentions.push('<span class="wa-mention-pill" data-mention-token="' + esc(tok) + '" title="@' + esc(tok) + '">@' + esc(resolved) + '</span>');
+      return lead + '%%WAMENTION' + idx + '%%';
+    });
+    safe = safe.replace(/(^|[\s(>\[])(@Semua)(?=$|[\s.,!?:;)\]<])/g, function (_m, lead, tagTxt) {
+      var idx = mentions.length;
+      mentions.push('<span class="wa-mention-pill">' + tagTxt + '</span>');
+      return lead + '%%WAMENTION' + idx + '%%';
+    });
+    if (isNote && Array.isArray(state.agents) && state.agents.length) {
+      var agNames = state.agents.map(function (a) { return String(a.full_name || '').trim(); }).filter(Boolean);
+      agNames.sort(function (a, b) { return b.length - a.length; });
+      agNames.forEach(function (nm) {
+        var escNm = esc(nm).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        var rx = new RegExp('(^|[\\s(>\\[])(@' + escNm + ')(?=$|[\\s.,!?:;)\\]<])', 'g');
+        safe = safe.replace(rx, function (_m, lead, tagTxt) {
+          var idx = mentions.length;
+          mentions.push('<span class="wa-mention-pill">' + tagTxt + '</span>');
+          return lead + '%%WAMENTION' + idx + '%%';
+        });
+      });
+    }
+
     var lines = safe.split(/\r?\n/);
     var outLines = lines.map(function (ln) {
       var trimLn = ln.trim();
@@ -598,6 +649,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     });
 
     var html = outLines.join('');
+    html = html.replace(/%%WAMENTION(\d+)%%/g, function (_m, i) { return mentions[Number(i)] || ''; });
     html = html.replace(/%%WAURL(\d+)%%/g, function (_m, i) { return urls[Number(i)] || ''; });
     html = html.replace(/%%WACODE(\d+)%%/g, function (_m, i) { return codes[Number(i)] || ''; });
     html = html.replace(/%%WABLOCK(\d+)%%/g, function (_m, i) { return blocks[Number(i)] || ''; });
@@ -1136,10 +1188,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
             + '<a href="' + esc(mUrl[0]) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2">'
             + '<i class="bi bi-geo-alt-fill me-1"></i>Buka Lokasi di Google Maps</a></div>';
         } else {
-          bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body) + '</div>';
+          bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body, { isNote: m.msg_type === 'note' }) + '</div>';
         }
       } else {
-        bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body) + '</div>';
+        bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body, { isNote: m.msg_type === 'note' }) + '</div>';
       }
     }
 
@@ -1277,11 +1329,287 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     ev.preventDefault();
     jumpToWaMessage(qBox.getAttribute('data-jump-wamid') || '');
   });
+  function canMentionInComposer() {
+    if (state.isNoteMode) return true;
+    return Boolean(state.activeConv && Number(state.activeConv.is_group) === 1);
+  }
+
+  function syncMentionButtonVisibility() {
+    if (!elMentionBtn) return;
+    elMentionBtn.classList.toggle('d-none', !canMentionInComposer());
+  }
+
+  function setParticipantList(list) {
+    state.groupParticipants = Array.isArray(list) ? list : [];
+    var map = {};
+    state.groupParticipants.forEach(function (p) {
+      var nm = String(p.name || p.phone || p.token || '').trim();
+      if (!nm) return;
+      if (p.token) map[String(p.token)] = nm;
+      if (p.phone) map[String(p.phone)] = nm;
+    });
+    state.participantNameByToken = map;
+    refreshMentionLabelsInDom();
+  }
+
+  function refreshMentionLabelsInDom() {
+    if (!elMsgContainer || !state.participantNameByToken) return;
+    elMsgContainer.querySelectorAll('.wa-mention-pill[data-mention-token]').forEach(function (sp) {
+      var tok = sp.getAttribute('data-mention-token') || '';
+      if (tok && state.participantNameByToken[tok]) {
+        sp.textContent = '@' + state.participantNameByToken[tok];
+      }
+    });
+  }
+
+  function loadGroupParticipants(convId, isGroup) {
+    if (!convId || !isGroup) {
+      setParticipantList([]);
+      return Promise.resolve([]);
+    }
+    var cached = state.participantsCache && state.participantsCache[String(convId)];
+    if (cached && (Date.now() - cached.ts) < 3 * 60 * 1000) {
+      if (state.convId === convId) setParticipantList(cached.list);
+      return Promise.resolve(cached.list);
+    }
+    return fetch(PARTICIPANTS_URL + '?conv_id=' + encodeURIComponent(String(convId)))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var list = (d && d.ok && Array.isArray(d.participants)) ? d.participants : [];
+        if (state.participantsCache) {
+          state.participantsCache[String(convId)] = { list: list, ts: Date.now() };
+        }
+        if (state.convId === convId) {
+          setParticipantList(list);
+          if (state.mentionTrigger) openMentionPop(state.mentionTrigger);
+        }
+        return list;
+      })
+      .catch(function () {
+        if (state.convId === convId) setParticipantList([]);
+        return [];
+      });
+  }
+
+  function renderMentionChips() {
+    if (!elMentionChips) return;
+    var txt = elMsgInput ? elMsgInput.value : '';
+    state.pendingMentions = (state.pendingMentions || []).filter(function (m) {
+      return m && m.display && txt.indexOf('@' + m.display) !== -1;
+    });
+    if (!state.pendingMentions.length) {
+      elMentionChips.innerHTML = '';
+      elMentionChips.classList.add('d-none');
+      return;
+    }
+    var h = '<span class="text-muted" style="font-size:.7rem"><i class="bi bi-at"></i>Tag:</span>';
+    state.pendingMentions.forEach(function (m, idx) {
+      h += '<span class="wa-mention-chip">@' + esc(m.display)
+        + '<button type="button" class="btn-close wa-mention-chip-rm" style="font-size:.48rem" data-idx="' + idx + '" aria-label="Hapus tag"></button>'
+        + '</span>';
+    });
+    elMentionChips.innerHTML = h;
+    elMentionChips.classList.remove('d-none');
+  }
+
+  function closeMentionPop() {
+    state.mentionTrigger = null;
+    state.mentionCandidates = [];
+    state.mentionActiveIdx = 0;
+    if (elMentionPop) {
+      elMentionPop.classList.add('d-none');
+      elMentionPop.innerHTML = '';
+    }
+  }
+
+  function detectMentionTrigger() {
+    if (!elMsgInput || !canMentionInComposer()) return null;
+    var pos = elMsgInput.selectionStart != null ? elMsgInput.selectionStart : elMsgInput.value.length;
+    var before = elMsgInput.value.slice(0, pos);
+    var m = before.match(/(?:^|[\s(])@([^\s@]{0,30})$/);
+    if (!m) return null;
+    var atPos = before.lastIndexOf('@' + m[1]);
+    if (atPos < 0) return null;
+    return { start: atPos, end: pos, query: m[1] };
+  }
+
+  function buildMentionCandidates(query) {
+    var q = String(query || '').toLowerCase();
+    var cands = [];
+    if (state.isNoteMode) {
+      (state.agents || []).forEach(function (a) {
+        var nm = String(a.full_name || '').trim();
+        if (!nm) return;
+        if (!q || nm.toLowerCase().indexOf(q) !== -1) {
+          cands.push({
+            kind: 'agent',
+            display: nm,
+            sub: 'Tim Internal CS',
+            initials: avatarInitials(nm, false),
+            pal: avatarPalette(nm, false),
+            isAll: false,
+            jid: ''
+          });
+        }
+      });
+      return cands.slice(0, 20);
+    }
+
+    var activeMembers = (state.groupParticipants || []).filter(function (p) { return !p.is_self && p.jid; });
+    if (activeMembers.length >= 2 && (!q || 'semua anggota all everyone'.indexOf(q) !== -1)) {
+      cands.push({
+        kind: 'all',
+        display: 'Semua',
+        title: 'Semua Anggota (' + activeMembers.length + ')',
+        sub: 'Tag seluruh anggota grup sekaligus',
+        initials: 'ALL',
+        pal: 'background:rgba(13,110,253,.14);color:#0d6efd',
+        isAll: true,
+        jids: activeMembers.map(function (p) { return p.jid; })
+      });
+    }
+    activeMembers.forEach(function (p) {
+      var nm = String(p.name || p.phone || p.token || '').trim();
+      var ph = String(p.phone || '').trim();
+      var role = String(p.role || '').trim();
+      var hay = (nm + ' ' + ph + ' ' + role).toLowerCase();
+      if (!q || hay.indexOf(q) !== -1) {
+        cands.push({
+          kind: 'wa',
+          display: nm,
+          sub: ph && ph !== nm ? ('+' + ph + (role ? ' · ' + role : '')) : (role || (p.jid.endsWith('@lid') ? 'Anggota Grup' : ('+' + (p.token || '')))),
+          initials: avatarInitials(nm, false),
+          pal: avatarPalette(nm, false),
+          isAll: false,
+          jid: p.jid,
+          token: p.token || ph
+        });
+      }
+    });
+    return cands.slice(0, 25);
+  }
+
+  function renderMentionPopList() {
+    if (!elMentionPop) return;
+    var cands = state.mentionCandidates || [];
+    if (!cands.length) {
+      elMentionPop.innerHTML = '<div class="px-3 py-2 small text-muted">'
+        + (state.isNoteMode ? 'Tidak ada admin/CS cocok.' : 'Belum ada anggota grup cocok (atau nomor grup belum terhubung).')
+        + '</div>';
+      elMentionPop.classList.remove('d-none');
+      return;
+    }
+    if (state.mentionActiveIdx >= cands.length) state.mentionActiveIdx = 0;
+    if (state.mentionActiveIdx < 0) state.mentionActiveIdx = cands.length - 1;
+
+    var hdr = '<div class="px-3 py-1 border-bottom bg-body-tertiary text-muted fw-semibold d-flex justify-content-between" style="font-size:.7rem">'
+      + '<span><i class="bi bi-at me-1"></i>' + (state.isNoteMode ? 'Tag Tim Internal (Catatan)' : 'Tag Anggota Grup WhatsApp') + '</span>'
+      + '<span>&uarr;&darr; Enter</span></div>';
+    var rows = '';
+    cands.forEach(function (c, idx) {
+      var actCls = idx === state.mentionActiveIdx ? ' active' : '';
+      rows += '<button type="button" class="btn btn-sm w-100 text-start border-bottom rounded-0 py-2 px-3 d-flex align-items-center gap-2 wa-mention-item' + actCls + '" data-midx="' + idx + '" role="option">'
+        + '<span class="wa-mention-av" style="' + c.pal + '">' + esc(c.initials) + '</span>'
+        + '<span class="min-w-0 flex-grow-1">'
+        +   '<div class="fw-semibold text-truncate">' + esc(c.title || c.display) + '</div>'
+        +   '<div class="text-muted text-truncate" style="font-size:.72rem">' + esc(c.sub || '') + '</div>'
+        + '</span>'
+        + '</button>';
+    });
+    elMentionPop.innerHTML = hdr + rows;
+    elMentionPop.classList.remove('d-none');
+  }
+
+  function openMentionPop(trigger) {
+    if (!elMentionPop || !trigger) return;
+    if (elQuickPop) elQuickPop.classList.add('d-none');
+    state.mentionTrigger = trigger;
+    state.mentionCandidates = buildMentionCandidates(trigger.query);
+    state.mentionActiveIdx = 0;
+    renderMentionPopList();
+  }
+
+  function pickMentionCandidate(cand) {
+    if (!cand || !elMsgInput) return;
+    var trg = state.mentionTrigger || detectMentionTrigger() || { start: elMsgInput.value.length, end: elMsgInput.value.length };
+    var val = elMsgInput.value;
+    var insertTxt = '@' + cand.display + ' ';
+    var nextVal = val.slice(0, trg.start) + insertTxt + val.slice(trg.end);
+    elMsgInput.value = nextVal;
+    var newPos = trg.start + insertTxt.length;
+    elMsgInput.setSelectionRange(newPos, newPos);
+
+    if (!state.isNoteMode) {
+      var exists = state.pendingMentions.some(function (m) {
+        return m.display === cand.display && ((m.all && cand.isAll) || (m.jid && m.jid === cand.jid));
+      });
+      if (!exists) {
+        state.pendingMentions.push({
+          display: cand.display,
+          all: Boolean(cand.isAll),
+          jid: cand.jid || '',
+          token: cand.token || '',
+          jids: Array.isArray(cand.jids) ? cand.jids : []
+        });
+      }
+      renderMentionChips();
+    }
+    closeMentionPop();
+    elMsgInput.style.height = 'auto';
+    elMsgInput.style.height = Math.min(elMsgInput.scrollHeight, 110) + 'px';
+    elMsgInput.focus();
+  }
+
+  function buildOutgoingWirePayload(rawTxt) {
+    var wire = String(rawTxt || '');
+    var mentionJids = [];
+    var seen = {};
+    var addJid = function (jid) {
+      if (!jid || seen[jid]) return;
+      seen[jid] = true;
+      mentionJids.push(jid);
+    };
+
+    if (!state.isNoteMode) {
+      var sorted = (state.pendingMentions || []).slice().sort(function (a, b) {
+        return String(b.display || '').length - String(a.display || '').length;
+      });
+      sorted.forEach(function (m) {
+        if (!m || !m.display) return;
+        var needle = '@' + m.display;
+        if (wire.indexOf(needle) === -1) return;
+        if (m.all && Array.isArray(m.jids)) {
+          m.jids.forEach(addJid);
+        } else if (m.jid && m.token) {
+          wire = wire.split(needle).join('@' + m.token);
+          addJid(m.jid);
+        }
+      });
+
+      // Dukungan jika user mengetik manual @62812... atau @lid
+      var rawRx = /(?:^|[\s(>\[])@(\d{8,20})(?=$|[\s.,!?:;)\]<])/g;
+      var match;
+      while ((match = rawRx.exec(wire)) !== null) {
+        var tok = match[1];
+        (state.groupParticipants || []).forEach(function (p) {
+          if (p && !p.is_self && p.jid && (p.token === tok || p.phone === tok)) {
+            addJid(p.jid);
+          }
+        });
+      }
+    }
+    return { body: wire, mentions: mentionJids };
+  }
+
   window.__vstWaDebug = Object.assign(window.__vstWaDebug || {}, {
     renderBubbleHtml: renderBubbleHtml,
     hydrateBubbleWamid: hydrateBubbleWamid,
     markBubbleRevoked: markBubbleRevoked,
     jumpToWaMessage: jumpToWaMessage,
+    applyActiveConvHeader: applyActiveConvHeader,
+    loadGroupParticipants: loadGroupParticipants,
+    refreshMentionLabelsInDom: refreshMentionLabelsInDom,
+    setGroupParticipants: setParticipantList,
     getState: function () { return state; }
   });
 
@@ -1443,12 +1771,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       elMsgScroll.classList.add('d-none');
       elCompWrap.classList.add('d-none');
       elEmpty.classList.remove('d-none');
+      syncMentionButtonVisibility();
       return;
     }
     elEmpty.classList.add('d-none');
     elChatHdr.classList.remove('d-none');
     elMsgScroll.classList.remove('d-none');
     elCompWrap.classList.remove('d-none');
+    syncMentionButtonVisibility();
 
     var hdrDisp = conv.contact_name || conv.phone || conv.remote_jid;
     document.getElementById('waHdrName').textContent = hdrDisp;
@@ -1547,6 +1877,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     state.hasOlder = false;
     state.quotedWamid = '';
     state.msgBodyMap = {};
+    state.pendingMentions = [];
+    setParticipantList([]);
+    renderMentionChips();
+    closeMentionPop();
     elQuoteBar.classList.add('d-none');
     elQuoteBar.removeAttribute('data-jump-wamid');
     showJumpToast('');
@@ -1618,7 +1952,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         }
 
         if (d.active_conv) {
+          var prevIsGroup = state.activeConv ? Number(state.activeConv.is_group) : -1;
           applyActiveConvHeader(d.active_conv);
+          if (Number(d.active_conv.is_group) === 1 && (includeCrm || prevIsGroup !== 1)) {
+            loadGroupParticipants(Number(d.active_conv.id), true);
+          }
         }
         if (d.crm) {
           renderCrm(d.crm);
@@ -1729,11 +2067,13 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     if (!txt && !file) return;
 
     state.isSending = true;
+    var wirePayload = buildOutgoingWirePayload(txt);
     var fd = new FormData();
     fd.append('csrf_token', CSRF);
     fd.append('conv_id', String(state.convId));
-    fd.append('body', txt);
+    fd.append('body', wirePayload.body);
     fd.append('is_note', state.isNoteMode ? '1' : '0');
+    if (wirePayload.mentions.length) fd.append('mentions', JSON.stringify(wirePayload.mentions));
     if (state.quotedWamid) fd.append('quoted_wa_msg_id', state.quotedWamid);
     if (file && !state.isNoteMode) fd.append('media', file);
 
@@ -1761,6 +2101,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         elFileInput.value = '';
         elFileChip.classList.add('d-none');
         state.quotedWamid = '';
+        state.pendingMentions = [];
+        renderMentionChips();
+        closeMentionPop();
         elQuoteBar.classList.add('d-none');
         elQuoteBar.removeAttribute('data-jump-wamid');
         elQuickPop.classList.add('d-none');
@@ -1811,6 +2154,33 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     sendCurrentMessage();
   });
   elMsgInput.addEventListener('keydown', function (e) {
+    if (elMentionPop && !elMentionPop.classList.contains('d-none')) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        state.mentionActiveIdx++;
+        renderMentionPopList();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        state.mentionActiveIdx--;
+        renderMentionPopList();
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        var cands = state.mentionCandidates || [];
+        if (cands.length) {
+          e.preventDefault();
+          pickMentionCandidate(cands[state.mentionActiveIdx] || cands[0]);
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMentionPop();
+        return;
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       var k = String(e.key || '').toLowerCase();
       if (k === 'b') {
@@ -1878,11 +2248,69 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     elMsgInput.style.height = Math.min(elMsgInput.scrollHeight, 110) + 'px';
     var val = elMsgInput.value;
     if (val.startsWith('/')) {
+      closeMentionPop();
       showQuickPop(val.slice(1).split(/\s/)[0]);
     } else {
       elQuickPop.classList.add('d-none');
+      var mTrg = detectMentionTrigger();
+      if (mTrg) {
+        openMentionPop(mTrg);
+      } else {
+        closeMentionPop();
+      }
     }
+    renderMentionChips();
   });
+  if (elMentionPop) {
+    elMentionPop.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var btn = ev.target && ev.target.closest ? ev.target.closest('.wa-mention-item') : null;
+      if (!btn) return;
+      var idx = Number(btn.getAttribute('data-midx'));
+      var cand = (state.mentionCandidates || [])[idx];
+      if (cand) pickMentionCandidate(cand);
+    });
+  }
+  if (elMentionChips) {
+    elMentionChips.addEventListener('click', function (ev) {
+      var rm = ev.target && ev.target.closest ? ev.target.closest('.wa-mention-chip-rm') : null;
+      if (!rm) return;
+      var idx = Number(rm.getAttribute('data-idx'));
+      var m = (state.pendingMentions || [])[idx];
+      if (m && elMsgInput && m.display) {
+        elMsgInput.value = elMsgInput.value.split('@' + m.display + ' ').join('').split('@' + m.display).join('');
+      }
+      state.pendingMentions.splice(idx, 1);
+      renderMentionChips();
+      if (elMsgInput) elMsgInput.focus();
+    });
+  }
+  if (elMentionBtn) {
+    elMentionBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (!elMsgInput || !canMentionInComposer()) return;
+      if (elMentionPop && !elMentionPop.classList.contains('d-none')) {
+        closeMentionPop();
+        return;
+      }
+      var cur = detectMentionTrigger();
+      if (cur) {
+        openMentionPop(cur);
+        elMsgInput.focus();
+        return;
+      }
+      var val = elMsgInput.value;
+      var pos = elMsgInput.selectionStart != null ? elMsgInput.selectionStart : val.length;
+      var needSpace = pos > 0 && !/[\s(]$/.test(val.slice(0, pos));
+      var ins = needSpace ? ' @' : '@';
+      elMsgInput.value = val.slice(0, pos) + ins + val.slice(pos);
+      var newPos = pos + ins.length;
+      elMsgInput.setSelectionRange(newPos, newPos);
+      elMsgInput.focus();
+      var trg = detectMentionTrigger();
+      if (trg) openMentionPop(trg);
+    });
+  }
   document.getElementById('waQuickBtn').addEventListener('click', function () {
     if (elQuickPop.classList.contains('d-none')) showQuickPop('');
     else elQuickPop.classList.add('d-none');
@@ -1946,6 +2374,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var tp = document.getElementById('waTagPop');
     if (tp) tp.classList.add('d-none');
     if (state.deviceMenuOpen) setDeviceMenuOpen(false);
+    closeMentionPop();
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && state.deviceMenuOpen) {
@@ -1960,9 +2389,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     this.classList.toggle('is-active', state.isNoteMode);
     if (elCompBox) elCompBox.classList.toggle('is-note', state.isNoteMode);
     if (elNoteBanner) elNoteBanner.classList.toggle('d-none', !state.isNoteMode);
+    syncMentionButtonVisibility();
+    closeMentionPop();
+    renderMentionChips();
     elMsgInput.placeholder = state.isNoteMode
-      ? 'Tulis CATATAN INTERNAL (hanya tim internal)...'
-      : 'Ketik pesan atau /shortcut...';
+      ? 'Tulis CATATAN INTERNAL (ketik @ untuk tag tim)...'
+      : 'Ketik pesan, /shortcut, atau @tag...';
     elMsgInput.focus();
   });
   document.getElementById('waAttachBtn').addEventListener('click', function () { elFileInput.click(); });

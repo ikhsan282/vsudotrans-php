@@ -1628,6 +1628,10 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
         $gwPayload['media_mime']   = $mediaMime;
         $gwPayload['media_name']   = $mediaName ?: ('file.' . (wa_omni_allowed_mime((string) $mediaMime) ?? 'bin'));
     }
+    $mentions = wa_omni_sanitize_mentions($opts['mentions'] ?? []);
+    if ($mentions) {
+        $gwPayload['mentions'] = $mentions;
+    }
 
     $gwRes = wa_omni_gateway_request('POST', '/send', $gwPayload, $mediaBinB64 !== null ? 45 : 15);
     if (!$gwRes['ok']) {
@@ -1663,6 +1667,302 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
     $upC->close();
 
     return ['ok' => true, 'message_id' => $msgId, 'wa_message_id' => $wamidSet];
+}
+
+/**
+ * Validasi & normalisasi daftar JID mention (`@s.whatsapp.net` / `@lid`) dari array atau JSON string.
+ *
+ * @param mixed $raw
+ * @return string[]
+ */
+function wa_omni_sanitize_mentions($raw): array
+{
+    if (is_string($raw)) {
+        $trim = trim($raw);
+        if ($trim === '') {
+            return [];
+        }
+        $decoded = json_decode($trim, true);
+        $arr = is_array($decoded) ? $decoded : [$trim];
+    } elseif (is_array($raw)) {
+        $arr = $raw;
+    } else {
+        return [];
+    }
+
+    $seen = [];
+    $out  = [];
+    foreach ($arr as $item) {
+        $jid = trim((string) $item);
+        $jid = preg_replace('/:\d+@/', '@', $jid) ?? $jid;
+        if ($jid === '' || isset($seen[$jid])) {
+            continue;
+        }
+        if (!preg_match('/^[^@\s]{3,80}@(s\.whatsapp\.net|lid)$/', $jid)) {
+            continue;
+        }
+        $seen[$jid] = true;
+        $out[]      = $jid;
+        if (count($out) >= 100) {
+            break;
+        }
+    }
+    return $out;
+}
+
+/**
+ * Ambil daftar anggota grup WA (live dari wa-gateway + fallback riwayat pengirim di DB + pengayaan nama karyawan/kontak).
+ *
+ * @return array{ok:bool, is_group:bool, source?:string, participants:array<int, array<string, mixed>>}
+ */
+function wa_omni_group_participants(int $convId, bool $forceRefresh = false): array
+{
+    wa_omni_ensure_schema();
+    if ($convId <= 0) {
+        return ['ok' => true, 'is_group' => false, 'participants' => []];
+    }
+
+    $db = db();
+    $stC = $db->prepare('SELECT wc.id, wc.company_id, wc.session_id, wc.remote_jid, wc.is_group, ws.session_key, ws.status AS session_status
+        FROM wa_conversations wc
+        JOIN wa_sessions ws ON ws.id = wc.session_id
+        WHERE wc.id = ? LIMIT 1');
+    $stC->bind_param('i', $convId);
+    $stC->execute();
+    $conv = $stC->get_result()->fetch_assoc();
+    $stC->close();
+
+    if (!$conv || (int) $conv['is_group'] !== 1) {
+        return ['ok' => true, 'is_group' => false, 'participants' => []];
+    }
+
+    $cid        = (int) $conv['company_id'];
+    $sid        = (int) $conv['session_id'];
+    $groupJid   = (string) $conv['remote_jid'];
+    $sessionKey = (string) $conv['session_key'];
+    $byJid      = [];
+    $source     = 'history';
+
+    $isGenericName = static function (string $name, string $phone, string $token): bool {
+        $n = trim($name);
+        if ($n === '' || $n === $phone || $n === $token || str_contains($n, '@')) {
+            return true;
+        }
+        return (bool) preg_match('/^\+?\d{7,18}$/', preg_replace('/[\s\-().]+/', '', $n));
+    };
+
+    $upsertMember = static function (array $row) use (&$byJid, $isGenericName): void {
+        $jid = trim((string) ($row['jid'] ?? ''));
+        $jid = preg_replace('/:\d+@/', '@', $jid) ?? $jid;
+        if ($jid === '' || str_ends_with($jid, '@g.us') || !str_contains($jid, '@')) {
+            return;
+        }
+        $token = explode('@', $jid)[0] ?? '';
+        $phone = trim((string) ($row['phone'] ?? ''));
+        if ($phone === '' && str_ends_with($jid, '@s.whatsapp.net')) {
+            $phone = wa_omni_jid_to_phone($jid);
+        } elseif ($phone !== '') {
+            $phone = normalize_phone_62($phone) ?? preg_replace('/\D+/', '', $phone);
+        }
+        $name = trim((string) ($row['name'] ?? ''));
+        $role = trim((string) ($row['role'] ?? ''));
+        $admin = trim((string) ($row['admin'] ?? ''));
+        $isSelf = !empty($row['is_self']);
+
+        // Gabungkan entri bila sudah ada dengan nomor telepon sama
+        $targetKey = $jid;
+        if (!isset($byJid[$targetKey]) && $phone !== '') {
+            foreach ($byJid as $existingKey => $ex) {
+                if (($ex['phone'] ?? '') === $phone) {
+                    $targetKey = $existingKey;
+                    break;
+                }
+            }
+        }
+
+        if (!isset($byJid[$targetKey])) {
+            $byJid[$targetKey] = [
+                'jid'     => $jid,
+                'token'   => $token,
+                'phone'   => $phone,
+                'name'    => $name,
+                'role'    => $role,
+                'admin'   => $admin,
+                'is_self' => $isSelf,
+            ];
+            return;
+        }
+
+        // Pertahankan JID live dari groupMetadata jika entri lama berasal dari history
+        if (!empty($row['from_gateway'])) {
+            $byJid[$targetKey]['jid']   = $jid;
+            $byJid[$targetKey]['token'] = $token;
+        }
+        if ($byJid[$targetKey]['phone'] === '' && $phone !== '') {
+            $byJid[$targetKey]['phone'] = $phone;
+        }
+        if ($name !== '' && ($byJid[$targetKey]['name'] === '' || $isGenericName($byJid[$targetKey]['name'], $phone, $token)) && !$isGenericName($name, $phone, $token)) {
+            $byJid[$targetKey]['name'] = $name;
+        } elseif ($byJid[$targetKey]['name'] === '' && $name !== '') {
+            $byJid[$targetKey]['name'] = $name;
+        }
+        if ($byJid[$targetKey]['role'] === '' && $role !== '') {
+            $byJid[$targetKey]['role'] = $role;
+        }
+        if ($byJid[$targetKey]['admin'] === '' && $admin !== '') {
+            $byJid[$targetKey]['admin'] = $admin;
+        }
+        if ($isSelf) {
+            $byJid[$targetKey]['is_self'] = true;
+        }
+    };
+
+    // 1. Ambil metadata anggota aktif dari wa-gateway bila terhubung
+    if ($sessionKey !== '' && ($conv['session_status'] ?? '') === 'connected' && str_ends_with($groupJid, '@g.us')) {
+        $gwRes = wa_omni_gateway_request('POST', '/groups/participants', [
+            'session_key'   => $sessionKey,
+            'group_jid'     => $groupJid,
+            'force_refresh' => $forceRefresh,
+        ], 6);
+        if (!empty($gwRes['ok']) && is_array($gwRes['data']['participants'] ?? null)) {
+            $source = 'gateway';
+            foreach ($gwRes['data']['participants'] as $gp) {
+                if (!is_array($gp)) {
+                    continue;
+                }
+                $gp['from_gateway'] = true;
+                $upsertMember($gp);
+            }
+        }
+    }
+
+    // 2. Gabungkan dari riwayat pengirim di tabel wa_messages untuk grup ini
+    $stHist = $db->prepare("SELECT participant_jid, MAX(NULLIF(TRIM(participant_name), '')) AS participant_name
+        FROM wa_messages
+        WHERE conversation_id = ? AND participant_jid IS NOT NULL AND participant_jid <> ''
+        GROUP BY participant_jid
+        ORDER BY MAX(id) DESC
+        LIMIT 120");
+    $stHist->bind_param('i', $convId);
+    $stHist->execute();
+    $histRows = $stHist->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stHist->close();
+    foreach ($histRows as $hr) {
+        $upsertMember([
+            'jid'  => (string) $hr['participant_jid'],
+            'name' => (string) ($hr['participant_name'] ?? ''),
+        ]);
+    }
+
+    // 3. Kumpulkan peta nama berdasarkan nomor telepon dari CRM (wa_conversations 1-on-1, employees, passengers)
+    $phoneNames = [];
+    $phoneRoles = [];
+    $jidNames   = [];
+
+    $stConv = $db->prepare('SELECT remote_jid, lid_jid, phone, contact_name FROM wa_conversations WHERE session_id = ? AND is_group = 0 AND contact_name <> \'\'');
+    $stConv->bind_param('i', $sid);
+    $stConv->execute();
+    $cRows = $stConv->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stConv->close();
+    foreach ($cRows as $cr) {
+        $cn = trim((string) $cr['contact_name']);
+        $ph = normalize_phone_62((string) $cr['phone']) ?? preg_replace('/\D+/', '', (string) $cr['phone']);
+        if ($cn !== '' && !$isGenericName($cn, $ph, (string) $cr['remote_jid'])) {
+            if ($ph !== '') {
+                $phoneNames[$ph] = $cn;
+            }
+            if (!empty($cr['remote_jid'])) {
+                $jidNames[(string) $cr['remote_jid']] = $cn;
+            }
+            if (!empty($cr['lid_jid'])) {
+                $jidNames[(string) $cr['lid_jid']] = $cn;
+            }
+        }
+    }
+
+    if ($cid > 0) {
+        $stEmp = $db->prepare("SELECT name, phone_number, COALESCE(NULLIF(TRIM(job_position), ''), NULLIF(TRIM(job_title), ''), 'Karyawan') AS role_label
+            FROM employees
+            WHERE company_id = ? AND phone_number IS NOT NULL AND phone_number <> '' AND status = 'active'");
+        $stEmp->bind_param('i', $cid);
+        $stEmp->execute();
+        foreach ($stEmp->get_result()->fetch_all(MYSQLI_ASSOC) as $er) {
+            $ph = normalize_phone_62((string) $er['phone_number']) ?? '';
+            if ($ph !== '') {
+                $phoneNames[$ph] = trim((string) $er['name']);
+                $phoneRoles[$ph] = trim((string) $er['role_label']);
+            }
+        }
+        $stEmp->close();
+
+        $stPax = $db->prepare("SELECT name, phone_number FROM passengers WHERE company_id = ? AND phone_number IS NOT NULL AND phone_number <> ''");
+        $stPax->bind_param('i', $cid);
+        $stPax->execute();
+        foreach ($stPax->get_result()->fetch_all(MYSQLI_ASSOC) as $pr) {
+            $ph = normalize_phone_62((string) $pr['phone_number']) ?? '';
+            $pn = trim((string) $pr['name']);
+            if ($ph !== '' && $pn !== '' && !isset($phoneNames[$ph])) {
+                $phoneNames[$ph] = $pn;
+                $phoneRoles[$ph] = 'Penumpang';
+            }
+        }
+        $stPax->close();
+    }
+
+    $participants = [];
+    foreach ($byJid as $item) {
+        $jid   = $item['jid'];
+        $token = $item['token'];
+        $phone = $item['phone'];
+        $name  = $item['name'];
+        $role  = $item['role'];
+
+        if (($name === '' || $isGenericName($name, $phone, $token)) && isset($jidNames[$jid])) {
+            $name = $jidNames[$jid];
+        }
+        if (($name === '' || $isGenericName($name, $phone, $token)) && $phone !== '' && isset($phoneNames[$phone])) {
+            $name = $phoneNames[$phone];
+        }
+        if ($role === '' && $phone !== '' && isset($phoneRoles[$phone])) {
+            $role = $phoneRoles[$phone];
+        }
+        if ($role === '' && $item['admin'] !== '') {
+            $role = $item['admin'] === 'superadmin' ? 'Owner Grup' : 'Admin Grup';
+        }
+
+        $display = ($name !== '' && !$isGenericName($name, $phone, $token))
+            ? $name
+            : ($phone !== '' ? $phone : $token);
+
+        $participants[] = [
+            'jid'     => $jid,
+            'token'   => $token,
+            'phone'   => $phone,
+            'name'    => $display,
+            'role'    => $role,
+            'admin'   => $item['admin'],
+            'is_self' => $item['is_self'],
+        ];
+    }
+
+    usort($participants, static function (array $a, array $b): int {
+        if ($a['is_self'] !== $b['is_self']) {
+            return $a['is_self'] ? 1 : -1;
+        }
+        $aAdm = $a['admin'] !== '' ? 0 : 1;
+        $bAdm = $b['admin'] !== '' ? 0 : 1;
+        if ($aAdm !== $bAdm) {
+            return $aAdm - $bAdm;
+        }
+        return strcasecmp($a['name'], $b['name']);
+    });
+
+    return [
+        'ok'           => true,
+        'is_group'     => true,
+        'source'       => $source,
+        'participants' => array_slice($participants, 0, 150),
+    ];
 }
 
 /**
