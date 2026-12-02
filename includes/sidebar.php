@@ -58,6 +58,7 @@ $menu = [
         ['key' => 'wa_sessions', 'label' => 'Perangkat & Akses WA', 'href' => 'pages/wa/sessions.php', 'perms' => 'wa.manage'],
         ['key' => 'wa_sla',      'label' => 'Laporan SLA CS',       'href' => 'pages/wa/sla.php',      'perms' => 'wa.view'],
     ]],
+    ['key' => 'content_studio', 'section' => 'Operasional & Armada', 'label' => 'Studio Konten', 'icon' => 'palette2', 'href' => 'pages/marketing/content_studio.php', 'perm' => null],
     ['key' => 'travel', 'section' => 'Operasional & Armada', 'label' => 'Travel', 'icon' => 'bus-front', 'perm' => 'travel.view', 'sub' => [
         ['label' => 'Pemesanan Tiket Perjalanan', 'href' => 'pages/travel/bookings/index.php',  'perms' => 'travel.view'],
     ]],

@@ -1,0 +1,239 @@
+/* Studio Konten — Twibbon Reels 9:16 & Rekap Rombongan IG 4:5 */
+.cs-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, 460px);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .cs-shell {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cs-card {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 14px;
+  padding: 1rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+}
+
+.cs-section-title {
+  font-size: .78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted-color, #64748b);
+  margin-bottom: .65rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.cs-mode-pills {
+  display: inline-flex;
+  background: var(--surface-muted, #f1f5f9);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.cs-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-color, #334155);
+  font-size: .84rem;
+  font-weight: 700;
+  padding: .46rem .88rem;
+  border-radius: 9px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  transition: all .15s ease;
+}
+
+.cs-mode-btn.active {
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, .25);
+}
+
+.cs-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+}
+
+@media (max-width: 575px) {
+  .cs-preset-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cs-preset-btn {
+  text-align: left;
+  border: 1.5px solid var(--border-color, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  border-radius: 10px;
+  padding: .6rem .75rem;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.cs-preset-btn:hover {
+  border-color: #93c5fd;
+}
+
+.cs-preset-btn.active {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, .08);
+}
+
+.cs-preset-title {
+  font-size: .84rem;
+  font-weight: 700;
+  color: var(--text-heading, #0f172a);
+}
+
+.cs-preset-sub {
+  font-size: .74rem;
+  color: var(--muted-color, #64748b);
+  margin-top: 2px;
+}
+
+.cs-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  align-items: center;
+}
+
+.cs-swatch-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35);
+}
+
+.cs-swatch-btn.active {
+  border-color: var(--text-heading, #0f172a);
+  transform: scale(1.08);
+}
+
+.cs-preview-sticky {
+  position: sticky;
+  top: 72px;
+}
+
+@media (max-width: 1120px) {
+  .cs-preview-sticky {
+    position: static;
+  }
+}
+
+.cs-stage-wrap {
+  border-radius: 12px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  padding: .75rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: #e2e8f0;
+  background-image:
+    linear-gradient(45deg, rgba(15, 23, 42, .07) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(15, 23, 42, .07) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(15, 23, 42, .07) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(15, 23, 42, .07) 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  min-height: 280px;
+}
+
+html[data-bs-theme="dark"] .cs-stage-wrap {
+  background-color: #0b1220;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, .05) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, .05) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, .05) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, .05) 75%);
+}
+
+.cs-canvas {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 620px;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .25);
+}
+
+.cs-photo-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .6rem;
+}
+
+@media (max-width: 575px) {
+  .cs-photo-slots {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cs-slot-card {
+  border: 1px solid var(--border-color, #e2e8f0);
+  background: var(--surface-subtle, #f8fafc);
+  border-radius: 10px;
+  padding: .6rem;
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+}
+
+.cs-slot-head {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+
+.cs-slot-thumb {
+  width: 52px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--surface-muted, #e2e8f0);
+  border: 1px solid var(--border-color, #cbd5e1);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-color, #94a3b8);
+  font-size: 1rem;
+  overflow: hidden;
+}
+
+.cs-slot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cs-stats-box {
+  background: rgba(14, 165, 233, .08);
+  border: 1px solid rgba(14, 165, 233, .28);
+  border-radius: 10px;
+  padding: .7rem .8rem;
+}
+
+.cs-hint {
+  font-size: .74rem;
+  color: var(--muted-color, #64748b);
+}
