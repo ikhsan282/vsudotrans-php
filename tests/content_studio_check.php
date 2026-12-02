@@ -75,5 +75,12 @@ exec($cmd, $outLines, $rc);
 $outText = implode("\n", $outLines);
 cs_ok($rc === 0 && str_contains($outText, 'DRY_RUN=1'), "backup_db_cron.php --dry-run exit=0 (" . str_replace("\n", ', ', trim($outText)) . ')');
 
+echo "3. Verifikasi sumber data Travel & PO Bus untuk Studio Konten...\n";
+$mtmRutes = (int) $db->query('SELECT COUNT(*) FROM rutes WHERE company_id = 1 AND is_active = 1')->fetch_column();
+$mtmTariffs = (int) $db->query('SELECT COUNT(*) FROM rute_tariffs WHERE company_id = 1')->fetch_column();
+$lizVehicles = (int) $db->query('SELECT COUNT(*) FROM vehicles WHERE company_id = 5 AND is_active = 1')->fetch_column();
+cs_ok($mtmRutes > 0 && $mtmTariffs > 0, "Data Travel MTM tersedia (rutes={$mtmRutes}, tariffs={$mtmTariffs})");
+cs_ok($lizVehicles > 0, "Data Armada PO Bus LIZ tersedia (vehicles={$lizVehicles})");
+
 echo "\nSummary: PASS={$pass}, FAIL={$fail}\n";
 exit($fail > 0 ? 1 : 0);

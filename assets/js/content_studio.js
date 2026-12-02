@@ -1,74 +1,281 @@
 /**
- * Studio Konten VSudoTrans — Canvas 2D Engine (1080x1920 Twibbon Reels & 1080x1350 Rekap IG)
- * Tanpa dependensi eksternal tambahan; seluruh logo dirender lewat Data URI lokal bebas CORS taint.
+ * Studio Konten VSudoTrans v3 — Canvas 2D Engine Multi-Vertikal (Travel, PO Bus & Wisata)
+ * Mendukung 10 preset Twibbon 9:16 (4 bingkai), 5 layout Rekap/Showcase (4:5 & 1:1),
+ * 4 tema Poster Tarif/Jadwal/Armada (4:5, 1:1 & 9:16 Story), serta tarik data langsung dari DB.
+ * Seluruh logo dirender via Data URI lokal agar export bebas CORS taint.
  */
 (function () {
   'use strict';
 
   const cfg = window.VST_CONTENT_STUDIO || {};
   const cid = String(cfg.company_id || 1);
-  const STORAGE_KEY = 'vst_content_studio_v1_' + cid;
+  const STORAGE_KEY = 'vst_content_studio_v2_' + cid;
+  const DEFAULT_VERTICAL = ['bus', 'travel', 'wisata'].includes(cfg.default_vertical)
+    ? cfg.default_vertical
+    : 'wisata';
+
+  const waNum = cfg.brand_wa || '0822-2322-6007';
+  const brandHandle = cfg.brand_handle || 'mauratransmandiri';
+  const brandWebsite = cfg.brand_website || 'mauratransmandiri.com';
+  const brandNameFull = cfg.brand_name || 'MAURA TRANS MANDIRI';
+  const shortBrand = brandNameFull.split(' ')[0] || 'KAMI';
 
   const TWIBBON_PRESETS = {
-    open_trip: {
-      label: 'Open Trip',
-      subLabel: 'Harga & Jadwal',
-      scrimTheme: 'ocean',
-      position: 'top',
-      hasBotScrim: false,
-      scriptTop: 'Open Trip',
-      headline: 'PULAU PARI',
-      subMode: 'price',
-      metaText: '2 HARI 1 MALAM',
-      priceText: 'CUMA 400K',
-      priceUnit: '/ orang',
-      subCaption: 'Start Pelabuhan Kali Adem, Muara Angke',
-      botTag: '',
-    },
-    private_trip: {
-      label: 'Private & Gathering',
-      subLabel: 'Fleksibel Tanggal',
-      scrimTheme: 'ocean',
-      position: 'top',
-      hasBotScrim: false,
-      scriptTop: 'Private Trip & Gathering',
-      headline: 'PULAU PARI',
-      subMode: 'price',
-      metaText: 'BEBAS PILIH TANGGAL',
-      priceText: 'MULAI 390K',
-      priceUnit: '/ orang',
-      subCaption: 'Free GoPro Underwater • Private Homestay AC',
-      botTag: '',
-    },
-    english: {
-      label: 'International / English',
-      subLabel: 'Wisatawan Asing',
-      scrimTheme: 'ocean',
-      position: 'top',
-      hasBotScrim: false,
-      scriptTop: 'Jakarta Island Escape',
-      headline: 'PULAU PARI',
-      subMode: 'price',
-      metaText: 'THOUSAND ISLANDS • 2D1N',
-      priceText: 'FROM IDR 390K',
-      priceUnit: '/ pax',
-      subCaption: 'Snorkeling • GoPro Underwater • Private Boat Available',
-      botTag: '',
-    },
-    travel: {
-      label: 'Travel Antar Kota',
-      subLabel: '24 Jam Door to Door',
+    travel_d2d: {
+      cat: 'travel',
       scrimTheme: 'red',
+      frameStyle: 'ribbon_badge',
+      headlineFont: 'sans',
+      textScale: 100,
+      accentColor: '#fde68a',
       position: 'top',
       hasBotScrim: true,
       scriptTop: '24 Jam Door to Door',
       headline: 'TRAVEL\nANTAR KOTA',
       subMode: 'pill',
-      metaText: 'JABODETABEK ⇄ JAWA BARAT',
+      metaText: 'JABODETABEK ⇄ JAWA BARAT & JATENG',
       priceText: '',
       priceUnit: '',
-      subCaption: 'Bandung • Cirebon • Garut • Subang • Majalengka • Tasik',
-      botTag: 'JEMPUT DEPAN RUMAH • WA ' + (cfg.brand_wa || '0822-2322-6007'),
+      subCaption: 'Bandung • Cirebon • Jogja • Solo • Semarang • Malang',
+      botTag: 'JEMPUT DEPAN RUMAH • WA ' + waNum,
+    },
+    travel_promo: {
+      cat: 'travel',
+      scrimTheme: 'royal',
+      frameStyle: 'ribbon_badge',
+      headlineFont: 'sans',
+      textScale: 100,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: true,
+      scriptTop: 'Promo Tarif Spesial',
+      headline: 'TRAVEL EKSEKUTIF\nVIA TOL',
+      subMode: 'price',
+      metaText: 'BERANGKAT SETIAP HARI',
+      priceText: 'MULAI 230K',
+      priceUnit: '/ seat',
+      subCaption: 'Hiace Premio & Commuter • Full AC • Gratis Jemput',
+      botTag: 'PESAN KURSI SEKARANG • WA ' + waNum,
+    },
+    travel_carter: {
+      cat: 'travel',
+      scrimTheme: 'midnight',
+      frameStyle: 'bold_stripe',
+      headlineFont: 'sans',
+      textScale: 96,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: true,
+      scriptTop: 'Private Charter & Drop',
+      headline: 'CARTER DROP\n& KIRIM PAKET',
+      subMode: 'pill',
+      metaText: 'AVANZA • INNOVA • HIACE • ELF LONG',
+      priceText: '',
+      priceUnit: '',
+      subCaption: 'Bebas Pilih Jam Berangkat • Antar Alamat • Aman & Cepat',
+      botTag: 'BOOKING CARTER 24 JAM • WA ' + waNum,
+    },
+    bus_pariwisata: {
+      cat: 'bus',
+      scrimTheme: 'emerald',
+      frameStyle: 'gold_frame',
+      headlineFont: 'sans',
+      textScale: 100,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: true,
+      scriptTop: 'Nyaman, Aman & Terawat',
+      headline: 'SEWA BUS\nPARIWISATA',
+      subMode: 'pill',
+      metaText: 'BIG BUS 59 SEAT • MEDIUM 31 SEAT',
+      priceText: '',
+      priceUnit: '',
+      subCaption: 'Jetbus 3+ • Full AC • Reclining Seat • TV Karaoke • Charger',
+      botTag: 'INFO & PENAWARAN SEWA • WA ' + waNum,
+    },
+    bus_studytour: {
+      cat: 'bus',
+      scrimTheme: 'royal',
+      frameStyle: 'bold_stripe',
+      headlineFont: 'sans',
+      textScale: 98,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: true,
+      scriptTop: 'Spesial Rombongan',
+      headline: 'STUDY TOUR &\nGATHERING',
+      subMode: 'pill',
+      metaText: 'SEKOLAH • KANTOR • KOMUNITAS • INSTANSI',
+      priceText: '',
+      priceUnit: '',
+      subCaption: 'Harga Terbaik Rombongan • Crew Berpengalaman • Izin Resmi',
+      botTag: 'KONSULTASI JADWAL • WA ' + waNum,
+    },
+    bus_ziarah: {
+      cat: 'bus',
+      scrimTheme: 'emerald',
+      frameStyle: 'gold_frame',
+      headlineFont: 'serif',
+      textScale: 100,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: true,
+      scriptTop: 'Perjalanan Berkah & Nyaman',
+      headline: 'BUS ZIARAH\n& WISATA RELIGI',
+      subMode: 'pill',
+      metaText: 'WALI SONGO • JABODETABEK • JAWA–BALI',
+      priceText: '',
+      priceUnit: '',
+      subCaption: 'Armada Bersih Wangi • Bagasi Luas • Crew Sabar & Ramah',
+      botTag: 'RESERVASI ROMBONGAN • WA ' + waNum,
+    },
+    bus_showcase: {
+      cat: 'bus',
+      scrimTheme: 'carbon',
+      frameStyle: 'bold_stripe',
+      headlineFont: 'sans',
+      textScale: 100,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: true,
+      scriptTop: 'Armada Siap Berangkat',
+      headline: 'JETBUS 3+\nSHD LUXURY',
+      subMode: 'price',
+      metaText: 'KAPASITAS HINGGA 59 SEAT',
+      priceText: 'READY UNIT',
+      priceUnit: 'Jawa & Bali',
+      subCaption: 'Air Suspension • Audio Karaoke • Dispenser • Port USB',
+      botTag: 'CEK KETERSEDIAAN UNIT • WA ' + waNum,
+    },
+    open_trip: {
+      cat: 'wisata',
+      scrimTheme: 'ocean',
+      frameStyle: 'clean',
+      headlineFont: 'serif',
+      textScale: 100,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: false,
+      scriptTop: 'Open Trip',
+      headline: 'WISATA\nNUSANTARA',
+      subMode: 'price',
+      metaText: '2 HARI 1 MALAM',
+      priceText: 'CUMA 400K',
+      priceUnit: '/ orang',
+      subCaption: 'Pulau Pari • Dieng • Bromo • Jogja • Bandung',
+      botTag: '',
+    },
+    private_trip: {
+      cat: 'wisata',
+      scrimTheme: 'ocean',
+      frameStyle: 'gold_frame',
+      headlineFont: 'serif',
+      textScale: 100,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: false,
+      scriptTop: 'Private Trip & Gathering',
+      headline: 'LIBURAN\nROMBONGAN',
+      subMode: 'price',
+      metaText: 'BEBAS PILIH TANGGAL',
+      priceText: 'MULAI 390K',
+      priceUnit: '/ orang',
+      subCaption: 'Dokumentasi Lengkap • Transport PP • Penginapan Nyaman',
+      botTag: 'CUSTOM ITINERARY • WA ' + waNum,
+    },
+    english: {
+      cat: 'wisata',
+      scrimTheme: 'ocean',
+      frameStyle: 'clean',
+      headlineFont: 'serif',
+      textScale: 100,
+      accentColor: '#fde68a',
+      position: 'top',
+      hasBotScrim: false,
+      scriptTop: 'Indonesia Travel & Tour',
+      headline: 'EXPLORE\nJAVA & ISLANDS',
+      subMode: 'price',
+      metaText: 'PRIVATE & GROUP SERVICE',
+      priceText: 'FROM IDR 390K',
+      priceUnit: '/ pax',
+      subCaption: 'Door to Door Transport • English Guide Available • Charter Bus',
+      botTag: 'BOOK NOW • WA ' + waNum,
+    },
+  };
+
+  const REKAP_PRESETS = {
+    bus_unit: {
+      layout: 'opsi_c',
+      bigNum: '59',
+      unitWord: 'Seat',
+      weekBadge: 'ARMADA READY',
+      eyebrow: 'SHOWCASE UNIT BUS PARIWISATA',
+      tripSub: 'BIG BUS PARIWISATA ' + shortBrand,
+      locationTag: 'Adiputro Jetbus 3+ • Mercedes-Benz',
+      specChips: 'Full AC | Reclining Seat | Karaoke & TV | USB Charger',
+      footerSub: 'Sewa Big Bus 59 Seat & Medium Bus 31 Seat',
+      footerCta: 'Booking Jadwal? Hubungi ' + waNum,
+    },
+    bus_rekap: {
+      layout: 'opsi_a',
+      bigNum: '45+',
+      unitWord: 'Trip Bus',
+      weekBadge: 'MINGGU LALU',
+      eyebrow: 'REKAP KEBERANGKATAN PO BUS',
+      tripSub: 'SEWA BUS PARIWISATA ' + shortBrand,
+      locationTag: 'Jawa • Bali • Sumatera • Jabodetabek',
+      specChips: 'Big Bus 59 Seat | Medium Bus 31 Seat | Kru Profesional | Full AC',
+      footerSub: 'Study Tour • Ziarah • Outing Kantor • Gathering',
+      footerCta: 'Rencanakan perjalananmu bersama kami!',
+    },
+    travel_rekap: {
+      layout: 'opsi_a',
+      bigNum: '250+',
+      unitWord: 'Penumpang',
+      weekBadge: 'MINGGU LALU',
+      eyebrow: 'REKAP TRAVEL ANTAR KOTA',
+      tripSub: 'TRAVEL DOOR TO DOOR ' + shortBrand,
+      locationTag: 'Jabodetabek ⇄ Jawa Barat & Jateng',
+      specChips: 'Door to Door | Via Tol | Berangkat Tiap Hari | Hiace & Elf',
+      footerSub: 'Travel Reguler • Carter Drop • Kirim Paket',
+      footerCta: 'Berangkat hari ini? Pesan sekarang!',
+    },
+    travel_unit: {
+      layout: 'opsi_c',
+      bigNum: '14',
+      unitWord: 'Seat VIP',
+      weekBadge: 'UNIT TRAVEL',
+      eyebrow: 'ARMADA TRAVEL EKSEKUTIF',
+      tripSub: 'HIACE PREMIO & COMMUTER ' + shortBrand,
+      locationTag: 'Jemput Depan Rumah • Via Tol Penuh',
+      specChips: 'Captain / Recline Seat | Full AC Dingin | USB Charger | Bagasi Luas',
+      footerSub: 'Travel Antar Kota & Carter Drop 24 Jam',
+      footerCta: 'Reservasi Kursi • WA ' + waNum,
+    },
+    wisata_rekap: {
+      layout: 'opsi_a',
+      bigNum: '120+',
+      unitWord: 'Peserta',
+      weekBadge: 'MINGGU LALU',
+      eyebrow: 'REKAP TRIP MINGGU LALU',
+      tripSub: 'OPEN & PRIVATE TRIP ' + shortBrand,
+      locationTag: 'Pulau Pari • Kepulauan Seribu',
+      specChips: 'Kapal PP | Homestay AC | Snorkeling | Dokumentasi',
+      footerSub: 'Open Trip • Private Trip • Gathering',
+      footerCta: 'Ada kamu di sini? Yuk, absen!',
+    },
+    testimoni: {
+      layout: 'opsi_e',
+      bigNum: '5.0',
+      unitWord: 'Rating',
+      weekBadge: 'TESTIMONI',
+      eyebrow: 'APA KATA PELANGGAN KAMI',
+      tripSub: 'KEPERCAYAAN ROMBONGAN & PENUMPANG',
+      locationTag: 'Rombongan 2026',
+      quote: '"Armada sangat bersih, AC dingin, driver dan crew ramah serta tepat waktu sepanjang perjalanan. Pasti order lagi untuk trip berikutnya!"',
+      quoteAuthor: 'Ibu Rina & Rombongan Gathering — Jakarta',
+      footerSub: 'Travel • Sewa Bus Pariwisata • Paket Wisata',
+      footerCta: 'Yuk jadwalkan perjalananmu! WA ' + waNum,
     },
   };
 
@@ -78,7 +285,7 @@
       c0: 'rgba(6,24,34,0.84)',
       c1: 'rgba(6,24,34,0.62)',
       c2: 'rgba(6,24,34,0)',
-      bot: 'rgba(6,24,34,0.72)',
+      bot: 'rgba(6,24,34,0.75)',
       previewBg: '#0c4a6e',
     },
     red: {
@@ -86,15 +293,15 @@
       c0: 'rgba(74,21,20,0.92)',
       c1: 'rgba(125,43,39,0.72)',
       c2: 'rgba(125,43,39,0)',
-      bot: 'rgba(15,23,42,0.72)',
+      bot: 'rgba(15,23,42,0.75)',
       previewBg: '#1e293b',
     },
     emerald: {
       name: 'Emerald',
-      c0: 'rgba(6,44,34,0.90)',
+      c0: 'rgba(6,44,34,0.92)',
       c1: 'rgba(6,78,59,0.68)',
       c2: 'rgba(6,78,59,0)',
-      bot: 'rgba(6,44,34,0.72)',
+      bot: 'rgba(6,44,34,0.78)',
       previewBg: '#064e3b',
     },
     midnight: {
@@ -102,75 +309,173 @@
       c0: 'rgba(15,23,42,0.92)',
       c1: 'rgba(30,41,59,0.70)',
       c2: 'rgba(15,23,42,0)',
-      bot: 'rgba(15,23,42,0.75)',
+      bot: 'rgba(15,23,42,0.78)',
       previewBg: '#0f172a',
+    },
+    carbon: {
+      name: 'Carbon',
+      c0: 'rgba(10,10,14,0.94)',
+      c1: 'rgba(24,24,30,0.72)',
+      c2: 'rgba(10,10,14,0)',
+      bot: 'rgba(10,10,14,0.82)',
+      previewBg: '#18181b',
+    },
+    royal: {
+      name: 'Royal Blue',
+      c0: 'rgba(15,39,92,0.92)',
+      c1: 'rgba(29,78,216,0.64)',
+      c2: 'rgba(15,39,92,0)',
+      bot: 'rgba(15,23,42,0.78)',
+      previewBg: '#1e3a8a',
+    },
+    sunset: {
+      name: 'Sunset Amber',
+      c0: 'rgba(69,26,3,0.92)',
+      c1: 'rgba(146,64,14,0.68)',
+      c2: 'rgba(69,26,3,0)',
+      bot: 'rgba(28,25,23,0.78)',
+      previewBg: '#451a03',
     },
   };
 
   function defaultState() {
-    const brandName = cfg.brand_name || 'MAURA TRANS MANDIRI';
-    const handle = cfg.brand_handle || 'mauratransmandiri';
-    const website = cfg.brand_website || 'mauratransmandiri.com';
-    const baseSub = brandName.includes('LIZ')
-      ? 'Travel • Rental Armada • Pariwisata'
-      : 'Open Trip • Private Trip • Travel 24 Jam';
-    const shortBrand = brandName.split(' ')[0] || 'KAMI';
+    const defTwKey = DEFAULT_VERTICAL === 'bus'
+      ? 'bus_pariwisata'
+      : (DEFAULT_VERTICAL === 'travel' ? 'travel_d2d' : 'open_trip');
+    const twPresetObj = TWIBBON_PRESETS[defTwKey];
+
+    const defRkPreset = DEFAULT_VERTICAL === 'bus'
+      ? REKAP_PRESETS.bus_unit
+      : (DEFAULT_VERTICAL === 'travel' ? REKAP_PRESETS.travel_rekap : REKAP_PRESETS.wisata_rekap);
+
+    let scDef;
+    if (DEFAULT_VERTICAL === 'bus') {
+      scDef = {
+        theme: 'dark_gold',
+        ratio: '4:5',
+        sourceTab: 'fleet',
+        badge: 'PO BUS PARIWISATA',
+        scriptTop: 'Armada Nyaman & Terawat',
+        title: 'SEWA BUS PARIWISATA',
+        duration: 'BIG BUS 50–59 SEAT • MEDIUM BUS 31 SEAT',
+        priceLine: 'ARMADA TERAWAT • CREW PROFESIONAL',
+        cardHeading: 'PILIHAN ARMADA BUS READY',
+        rowsText: [
+          'Big Bus Jetbus 3+ | 59 Seat | 21 Unit',
+          'Big Bus Mercedes-Benz | 59 Seat | 6 Unit',
+          'Big Bus HD 5 High Deck | 50 Seat | 1 Unit',
+          'Medium Bus Jetbus 3+ | 31 Seat | 3 Unit',
+        ].join('\n'),
+        metaLabel1: 'LAYANAN',
+        meetingPoint: 'Study Tour • Ziarah • Gathering • Drop Bandara • Wisata Jawa–Bali',
+        metaLabel2: 'FASILITAS',
+        facilities: 'Full AC • Reclining Seat • TV LED & Karaoke • USB Charger • Bagasi Luas',
+        footerCta: 'Booking & Penawaran • WA ' + waNum,
+        footerSocial: '@' + brandHandle + (brandWebsite ? ' • ' + brandWebsite : ''),
+        brandColor: cfg.brand_color || '#065f46',
+        focusY: 55,
+      };
+    } else if (DEFAULT_VERTICAL === 'travel') {
+      scDef = {
+        theme: 'promo_bold',
+        ratio: '4:5',
+        sourceTab: 'travel',
+        badge: 'TRAVEL DOOR TO DOOR',
+        scriptTop: 'Berangkat Setiap Hari',
+        title: 'TRAVEL ANTAR KOTA',
+        duration: 'JEMPUT DEPAN RUMAH • VIA TOL',
+        priceLine: 'MULAI 230K / SEAT',
+        cardHeading: 'DAFTAR RUTE & TARIF POPULER',
+        rowsText: [
+          'Jakarta - Bandung | Rp 250K | 9 Jadwal/Hari',
+          'Bekasi - Yogyakarta | Rp 360K | 9 Jadwal/Hari',
+          'Tangerang - Solo | Rp 380K | 9 Jadwal/Hari',
+          'Bogor - Semarang | Rp 350K | 9 Jadwal/Hari',
+        ].join('\n'),
+        metaLabel1: 'AREA JEMPUT',
+        meetingPoint: 'Jakarta • Tangerang • Bekasi • Depok • Bogor (Door to Door)',
+        metaLabel2: 'FASILITAS',
+        facilities: 'Full AC • Reclining Seat • Audio/Charger • Driver Berpengalaman',
+        footerCta: 'Pesan Kursi Sekarang • WA ' + waNum,
+        footerSocial: '@' + brandHandle + (brandWebsite ? ' • ' + brandWebsite : ''),
+        brandColor: cfg.brand_color || '#9E3F3B',
+        focusY: 55,
+      };
+    } else {
+      scDef = {
+        theme: 'clean_light',
+        ratio: '4:5',
+        sourceTab: 'tour',
+        badge: 'JADWAL OPEN TRIP',
+        scriptTop: 'Open Trip & Private',
+        title: 'WISATA NUSANTARA',
+        duration: '2 HARI 1 MALAM',
+        priceLine: 'MULAI 400K / ORANG',
+        cardHeading: 'KEBERANGKATAN & DAFTAR HARGA',
+        rowsText: [
+          'Pulau Pari 2H1M | Rp 400K | Open Trip',
+          'Travel Jakarta - Bandung | Rp 250K | 9 Jadwal/Hari',
+          'Big Bus Jetbus 3+ | 59 Seat | Pariwisata Ready',
+          'Hiace Premio VIP | 11–14 Seat | Carter & Travel',
+        ].join('\n'),
+        metaLabel1: 'LAYANAN',
+        meetingPoint: 'Wisata Pulau & Darat • Travel Antar Kota • Sewa Bus & HiAce',
+        metaLabel2: 'INCLUDE',
+        facilities: 'Transport Nyaman • Penginapan/Tour • Makan • Dokumentasi • Asuransi',
+        footerCta: 'Booking Seat Sekarang • WA ' + waNum,
+        footerSocial: '@' + brandHandle + (brandWebsite ? ' • ' + brandWebsite : ''),
+        brandColor: cfg.brand_color || '#9E3F3B',
+        focusY: 55,
+      };
+    }
 
     return {
-      mode: 'twibbon', // 'twibbon' | 'rekap'
-      twPreset: 'open_trip',
+      mode: 'twibbon',
+      twPreset: defTwKey,
+      twCatFilter: 'all',
+      captionVertical: 'auto',
       tw: {
-        scrimTheme: 'ocean',
-        position: 'top',
-        hasBotScrim: false,
-        logoMode: 'white', // 'white' | 'original' | 'hide'
-        watermark: handle,
-        scriptTop: TWIBBON_PRESETS.open_trip.scriptTop,
-        headline: TWIBBON_PRESETS.open_trip.headline,
-        subMode: TWIBBON_PRESETS.open_trip.subMode,
-        metaText: TWIBBON_PRESETS.open_trip.metaText,
-        priceText: TWIBBON_PRESETS.open_trip.priceText,
-        priceUnit: TWIBBON_PRESETS.open_trip.priceUnit,
-        subCaption: TWIBBON_PRESETS.open_trip.subCaption,
-        botTag: TWIBBON_PRESETS.open_trip.botTag,
+        scrimTheme: twPresetObj.scrimTheme,
+        frameStyle: twPresetObj.frameStyle,
+        headlineFont: twPresetObj.headlineFont,
+        textScale: twPresetObj.textScale,
+        accentColor: twPresetObj.accentColor,
+        position: twPresetObj.position,
+        hasBotScrim: twPresetObj.hasBotScrim,
+        logoMode: 'white',
+        watermark: brandHandle,
+        scriptTop: twPresetObj.scriptTop,
+        headline: twPresetObj.headline,
+        subMode: twPresetObj.subMode,
+        metaText: twPresetObj.metaText,
+        priceText: twPresetObj.priceText,
+        priceUnit: twPresetObj.priceUnit,
+        subCaption: twPresetObj.subCaption,
+        botTag: twPresetObj.botTag,
         pillColor: cfg.brand_color || '#9E3F3B',
         focusY: 50,
         zoom: 100,
       },
       rk: {
-        layout: 'opsi_a', // 'opsi_a' | 'opsi_b'
-        bigNum: '120+',
-        unitWord: 'Peserta',
-        weekBadge: 'MINGGU LALU',
-        eyebrow: 'REKAP TRIP MINGGU LALU',
-        tripSub: 'OPEN & PRIVATE TRIP ' + shortBrand,
-        locationTag: 'Pulau Pari • Kepulauan Seribu',
-        footerName: brandName,
-        footerSub: baseSub,
-        footerCta: 'Ada kamu di sini? Yuk, absen!',
-        footerSocial: '@' + handle + (website ? ' • ' + website : ''),
+        layout: defRkPreset.layout,
+        ratio: '4:5',
+        bigNum: defRkPreset.bigNum,
+        unitWord: defRkPreset.unitWord,
+        weekBadge: defRkPreset.weekBadge,
+        eyebrow: defRkPreset.eyebrow,
+        tripSub: defRkPreset.tripSub,
+        locationTag: defRkPreset.locationTag,
+        specChips: defRkPreset.specChips,
+        quote: REKAP_PRESETS.testimoni.quote,
+        quoteAuthor: REKAP_PRESETS.testimoni.quoteAuthor,
+        footerName: brandNameFull,
+        footerSub: defRkPreset.footerSub,
+        footerCta: defRkPreset.footerCta,
+        footerSocial: '@' + brandHandle + (brandWebsite ? ' • ' + brandWebsite : ''),
         brandColor: cfg.brand_color || '#9E3F3B',
         focusY: [55, 50, 50, 50, 50],
       },
-      sc: {
-        badge: 'JADWAL OPEN TRIP',
-        scriptTop: 'Open Trip & Private',
-        title: 'PULAU PARI',
-        duration: '2 HARI 1 MALAM',
-        priceLine: 'MULAI 400K / ORANG',
-        rowsText: [
-          '05–06 Des 2026 | Rp 420K | Sisa 48 seat',
-          '12–13 Des 2026 | Rp 420K | Sisa 50 seat',
-          '19–20 Des 2026 | Rp 420K | Sisa 50 seat',
-          '26–27 Des 2026 | Rp 420K | Sisa 50 seat',
-        ].join('\n'),
-        meetingPoint: 'Pelabuhan Kali Adem, Muara Angke',
-        facilities: 'Kapal PP • Homestay AC • Snorkeling • Makan 3x • GoPro',
-        footerCta: 'Booking Seat Sekarang • WA ' + (cfg.brand_wa || '0822-2322-6007'),
-        footerSocial: '@' + handle + (website ? ' • ' + website : ''),
-        brandColor: cfg.brand_color || '#9E3F3B',
-        focusY: 55,
-      },
+      sc: scDef,
     };
   }
 
@@ -184,6 +489,8 @@
       return {
         mode: validMode,
         twPreset: saved.twPreset || def.twPreset,
+        twCatFilter: saved.twCatFilter || 'all',
+        captionVertical: saved.captionVertical || 'auto',
         tw: Object.assign({}, def.tw, saved.tw || {}),
         rk: Object.assign({}, def.rk, saved.rk || {}, {
           focusY: Array.isArray(saved.rk?.focusY) && saved.rk.focusY.length === 5 ? saved.rk.focusY : def.rk.focusY,
@@ -202,13 +509,16 @@
     } catch (e) {}
   }
 
-  // Runtime images (tidak disimpan ke localStorage)
+  // Runtime assets (tidak disimpan di localStorage)
   let logoImg = null;
   let logoWhiteCanvas = null;
   let twBgImg = null;
   let scBgImg = null;
-  const rkImgs = [null, null, null, null, null]; // [hero, g1, g2, g3, g4]
+  const rkImgs = [null, null, null, null, null];
   let toursCache = [];
+  let travelCache = { origin_cities: [], routes: [] };
+  let fleetCache = { total_units: 0, groups: [], categories: [] };
+  let sourcesLoaded = false;
   let dbPresetsCache = [];
   let captionDirty = false;
 
@@ -216,6 +526,9 @@
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
 
+  // =========================================================================
+  // HELPERS
+  // =========================================================================
   function makeWhiteLogo(img) {
     if (!img || !img.naturalWidth) return null;
     const c = document.createElement('canvas');
@@ -317,9 +630,9 @@
     }
     const grad = c.createLinearGradient(x, y, x + w, y + h);
     if (dark) {
-      grad.addColorStop(0, '#075985');
-      grad.addColorStop(0.55, '#0284c7');
-      grad.addColorStop(1, '#0f766e');
+      grad.addColorStop(0, '#0f2942');
+      grad.addColorStop(0.55, '#0c4a6e');
+      grad.addColorStop(1, '#065f46');
     } else {
       grad.addColorStop(0, '#cbd5e1');
       grad.addColorStop(1, '#e2e8f0');
@@ -327,19 +640,18 @@
     c.fillStyle = grad;
     c.fillRect(x, y, w, h);
 
-    // Subtle beach/wave curve inside hero placeholder
     if (dark) {
-      c.fillStyle = 'rgba(255,255,255,0.08)';
+      c.fillStyle = 'rgba(255,255,255,0.06)';
       c.beginPath();
-      c.arc(x + w * 0.78, y + h * 0.85, w * 0.36, 0, Math.PI * 2);
+      c.arc(x + w * 0.8, y + h * 0.85, w * 0.34, 0, Math.PI * 2);
       c.fill();
     }
 
-    c.fillStyle = dark ? 'rgba(255,255,255,0.68)' : 'rgba(51,65,85,0.65)';
-    c.font = '600 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    c.fillStyle = dark ? 'rgba(255,255,255,0.72)' : 'rgba(51,65,85,0.68)';
+    c.font = '600 21px "Plus Jakarta Sans", "Segoe UI", sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(label, x + w / 2, y + h / 2);
+    c.fillText(label, x + w / 2, y + h / 2, Math.max(80, w - 32));
     c.restore();
   }
 
@@ -373,6 +685,61 @@
     c.drawImage(imgObj, x + (maxW - dw) / 2, y + (maxH - dh) / 2, dw, dh);
   }
 
+  function wrapTextLines(c, text, maxW, maxLines = 4) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? cur + ' ' + w : w;
+      if (c.measureText(test).width > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+        if (lines.length >= maxLines - 1) {
+          // gabungkan sisa kata ke baris terakhir bila perlu
+          continue;
+        }
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) {
+      lines.length = maxLines;
+    }
+    return lines;
+  }
+
+  function drawFooterBrandBar(W, footY, footH, brandHex, nameStr, ctaStr, socialStr) {
+    const fGrad = ctx.createLinearGradient(0, footY, W, footY);
+    fGrad.addColorStop(0, shadeHex(brandHex, -8));
+    fGrad.addColorStop(0.55, brandHex);
+    fGrad.addColorStop(1, shadeHex(brandHex, 6));
+    ctx.fillStyle = fGrad;
+    ctx.fillRect(0, footY, W, footH);
+
+    ctx.save();
+    let fx = 44;
+    if (logoWhiteCanvas) {
+      drawLogoContain(ctx, logoWhiteCanvas, fx, footY + (footH - 46) / 2, 46, 46);
+      fx += 62;
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 21px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(nameStr || ''), fx, footY + Math.round(footH * 0.25), W * 0.45);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(ctaStr || ''), fx, footY + Math.round(footH * 0.56), W * 0.46);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(socialStr || ''), W - 44, footY + Math.round(footH * 0.41), W * 0.44);
+    ctx.restore();
+  }
+
   // =========================================================================
   // RENDERER 1: TWIBBON REELS / TIKTOK (1080 x 1920)
   // =========================================================================
@@ -384,6 +751,9 @@
 
     const tw = state.tw;
     const th = SCRIM_THEMES[tw.scrimTheme] || SCRIM_THEMES.ocean;
+    const accentHex = tw.accentColor || '#fde68a';
+    const accentRgb = hexToRgb(accentHex);
+    const pillHex = tw.pillColor || cfg.brand_color || '#9E3F3B';
     const transparentExport = Boolean(opts.transparentOnly);
 
     if (!transparentExport) {
@@ -398,33 +768,97 @@
       }
     }
 
-    // Top scrim gradient (820px v2-atas)
-    const topGrad = ctx.createLinearGradient(0, 0, 0, 820);
+    // Top scrim gradient
+    const topGrad = ctx.createLinearGradient(0, 0, 0, 860);
     topGrad.addColorStop(0, th.c0);
-    topGrad.addColorStop(0.52, th.c1);
+    topGrad.addColorStop(0.55, th.c1);
     topGrad.addColorStop(1, th.c2);
     ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, W, 820);
+    ctx.fillRect(0, 0, W, 860);
 
-    // Optional bottom scrim
-    if (tw.hasBotScrim || tw.botTag.trim() !== '') {
-      const botGrad = ctx.createLinearGradient(0, H - 360, 0, H);
+    // Bottom scrim gradient
+    if (tw.hasBotScrim || String(tw.botTag || '').trim() !== '') {
+      const botGrad = ctx.createLinearGradient(0, H - 380, 0, H);
       botGrad.addColorStop(0, 'rgba(15,23,42,0)');
       botGrad.addColorStop(1, th.bot);
       ctx.fillStyle = botGrad;
-      ctx.fillRect(0, H - 360, W, 360);
+      ctx.fillRect(0, H - 380, W, 380);
     }
 
-    let y = tw.position === 'center' ? 560 : 225;
+    // Dekorasi bingkai sesuai frameStyle
+    const fStyle = tw.frameStyle || 'clean';
+    if (fStyle === 'gold_frame') {
+      ctx.save();
+      const pad = 34;
+      ctx.strokeStyle = `rgba(${accentRgb.r},${accentRgb.g},${accentRgb.b},0.45)`;
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, pad, pad, W - pad * 2, H - pad * 2, 24);
+      ctx.stroke();
 
-    // 1. Watermark logo + spaced lowercase handle
+      // Corner L-brackets tebal
+      const arm = 76;
+      const inP = 28;
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'square';
+      const corners = [
+        [inP, inP, 1, 1],
+        [W - inP, inP, -1, 1],
+        [inP, H - inP, 1, -1],
+        [W - inP, H - inP, -1, -1],
+      ];
+      corners.forEach(([cx, cy, dx, dy]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * arm, cy);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx, cy + dy * arm);
+        ctx.stroke();
+      });
+      ctx.restore();
+    } else if (fStyle === 'ribbon_badge') {
+      ctx.save();
+      ctx.fillStyle = pillHex;
+      ctx.fillRect(0, 0, W, 16);
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, 16, W, 5);
+      ctx.restore();
+    } else if (fStyle === 'bold_stripe') {
+      ctx.save();
+      ctx.fillStyle = pillHex;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(310, 0);
+      ctx.lineTo(0, 190);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(328, 0);
+      ctx.lineTo(0, 202);
+      ctx.stroke();
+
+      ctx.fillStyle = pillHex;
+      ctx.beginPath();
+      ctx.moveTo(W, H);
+      ctx.lineTo(W - 310, H);
+      ctx.lineTo(W, H - 190);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    let y = tw.position === 'center' ? 560 : 215;
+
+    // 1. Watermark logo + handle
     const wmText = String(tw.watermark || '').trim().toLowerCase();
     const useLogo = tw.logoMode !== 'hide' && (tw.logoMode === 'white' ? logoWhiteCanvas : logoImg);
     if (wmText !== '' || useLogo) {
       ctx.save();
-      ctx.font = '600 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      ctx.font = '700 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
       const txtW = wmText ? measureSpacedText(ctx, wmText, 5) : 0;
-      const logoSize = useLogo ? 34 : 0;
+      const logoSize = useLogo ? 36 : 0;
       const gap = useLogo && wmText ? 12 : 0;
       const totalW = logoSize + gap + txtW;
       const startX = (W - totalW) / 2;
@@ -432,10 +866,10 @@
       ctx.shadowColor = 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 2;
-      ctx.globalAlpha = 0.95;
+      ctx.globalAlpha = 0.96;
 
       if (useLogo) {
-        drawLogoContain(ctx, useLogo, startX, y, 34, 34);
+        drawLogoContain(ctx, useLogo, startX, y, 36, 36);
       }
       if (wmText) {
         ctx.fillStyle = '#ffffff';
@@ -443,48 +877,53 @@
         let cx = startX + logoSize + gap;
         ctx.textAlign = 'left';
         for (const ch of [...wmText]) {
-          ctx.fillText(ch, cx, y + 17);
+          ctx.fillText(ch, cx, y + 18);
           cx += ctx.measureText(ch).width + 5;
         }
       }
       ctx.restore();
-      y += 48;
+      y += 50;
     }
 
-    // 2. Script top (Great Vibes gold)
+    // 2. Script / Eyebrow
     const scriptStr = String(tw.scriptTop || '').trim();
     if (scriptStr !== '') {
       ctx.save();
-      ctx.font = '76px "Great Vibes", "Cormorant Garamond", cursive';
-      ctx.fillStyle = '#fde68a';
+      ctx.font = '74px "Great Vibes", "Cormorant Garamond", cursive';
+      ctx.fillStyle = accentHex;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowColor = 'rgba(0,0,0,0.48)';
       ctx.shadowBlur = 18;
       ctx.shadowOffsetY = 4;
       ctx.fillText(scriptStr, W / 2, y);
       ctx.restore();
-      y += 80;
+      y += 78;
     }
 
-    // 3. Headline (Playfair Display bold uppercase, max 2+ lines)
+    // 3. Headline
     const lines = String(tw.headline || '').split(/\r?\n/).map((s) => s.trim().toUpperCase()).filter(Boolean);
     if (lines.length) {
-      const fSize = lines.length > 1 ? 102 : 126;
-      const lineH = Math.round(fSize * 0.98);
+      const scale = Math.max(85, Math.min(115, Number(tw.textScale || 100))) / 100;
+      const isSans = tw.headlineFont === 'sans';
+      const baseFSize = lines.length > 1 ? (isSans ? 92 : 100) : (isSans ? 112 : 122);
+      const fSize = Math.round(baseFSize * scale);
+      const lineH = Math.round(fSize * 1.01);
       ctx.save();
-      ctx.font = `800 ${fSize}px "Playfair Display", Georgia, serif`;
+      ctx.font = isSans
+        ? `900 ${fSize}px "Montserrat", "Plus Jakarta Sans", sans-serif`
+        : `800 ${fSize}px "Playfair Display", Georgia, serif`;
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowColor = 'rgba(0,0,0,0.52)';
       ctx.shadowBlur = 26;
       ctx.shadowOffsetY = 6;
       lines.forEach((ln, idx) => {
         ctx.fillText(ln, W / 2, y + idx * lineH, W - 120);
       });
       ctx.restore();
-      y += lines.length * lineH + 14;
+      y += lines.length * lineH + 16;
     }
 
     // 4. Meta Row OR Pill Badge
@@ -492,46 +931,46 @@
     if (tw.subMode === 'pill') {
       if (metaStr !== '') {
         ctx.save();
-        ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-        const twWidth = measureSpacedText(ctx, metaStr, 1.8);
-        const pillW = Math.min(W - 100, twWidth + 68);
+        ctx.font = '800 28px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        const twWidth = measureSpacedText(ctx, metaStr, 1.5);
+        const pillW = Math.min(W - 96, twWidth + 68);
         const pillH = 62;
         const px = (W - pillW) / 2;
 
-        ctx.shadowColor = 'rgba(0,0,0,0.32)';
+        ctx.shadowColor = 'rgba(0,0,0,0.34)';
         ctx.shadowBlur = 24;
         ctx.shadowOffsetY = 8;
-        ctx.fillStyle = tw.pillColor || '#9E3F3B';
+        ctx.fillStyle = pillHex;
         roundRectPath(ctx, px, y, pillW, pillH, 999);
         ctx.fill();
 
         ctx.shadowColor = 'transparent';
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = fStyle === 'gold_frame' ? accentHex : '#ffffff';
         ctx.stroke();
 
         ctx.fillStyle = '#ffffff';
         ctx.textBaseline = 'middle';
-        drawSpacedText(ctx, metaStr, W / 2, y + pillH / 2 + 1, 1.8);
+        drawSpacedText(ctx, metaStr, W / 2, y + pillH / 2 + 1, 1.5);
         ctx.restore();
-        y += pillH + 18;
+        y += pillH + 20;
       }
     } else {
       if (metaStr !== '') {
         ctx.save();
-        ctx.font = '700 28px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-        const mw = measureSpacedText(ctx, metaStr, 4);
-        const lineW = 110;
+        ctx.font = '700 27px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        const mw = measureSpacedText(ctx, metaStr, 3.5);
+        const lineW = 100;
         const midY = y + 18;
         ctx.fillStyle = '#f8fafc';
         ctx.shadowColor = 'rgba(0,0,0,0.45)';
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 2;
         ctx.textBaseline = 'middle';
-        drawSpacedText(ctx, metaStr, W / 2, midY, 4);
+        drawSpacedText(ctx, metaStr, W / 2, midY, 3.5);
 
         ctx.shadowColor = 'transparent';
-        ctx.fillStyle = 'rgba(255,255,255,0.68)';
+        ctx.fillStyle = `rgba(${accentRgb.r},${accentRgb.g},${accentRgb.b},0.72)`;
         const leftEnd = W / 2 - mw / 2 - 20;
         const rightStart = W / 2 + mw / 2 + 20;
         if (leftEnd - lineW > 40) ctx.fillRect(leftEnd - lineW, midY - 1, lineW, 2);
@@ -540,14 +979,18 @@
         y += 46;
       }
 
-      // Price Line (Cormorant Garamond gold + white italic unit)
       const pText = String(tw.priceText || '').trim();
       const pUnit = String(tw.priceUnit || '').trim();
       if (pText !== '' || pUnit !== '') {
         ctx.save();
-        ctx.font = '700 66px "Cormorant Garamond", Georgia, serif';
+        const isSans = tw.headlineFont === 'sans';
+        ctx.font = isSans
+          ? '900 58px "Montserrat", "Plus Jakarta Sans", sans-serif'
+          : '700 66px "Cormorant Garamond", Georgia, serif';
         const w1 = pText ? ctx.measureText(pText + ' ').width : 0;
-        ctx.font = 'italic 700 38px "Cormorant Garamond", Georgia, serif';
+        ctx.font = isSans
+          ? '700 32px "Plus Jakarta Sans", sans-serif'
+          : 'italic 700 38px "Cormorant Garamond", Georgia, serif';
         const w2 = pUnit ? ctx.measureText(pUnit).width : 0;
         const tot = w1 + w2;
         let px = (W - tot) / 2;
@@ -560,18 +1003,22 @@
         const baseLine = y + 54;
 
         if (pText) {
-          ctx.font = '700 66px "Cormorant Garamond", Georgia, serif';
-          ctx.fillStyle = '#fde68a';
+          ctx.font = isSans
+            ? '900 58px "Montserrat", "Plus Jakarta Sans", sans-serif'
+            : '700 66px "Cormorant Garamond", Georgia, serif';
+          ctx.fillStyle = accentHex;
           ctx.fillText(pText + ' ', px, baseLine);
           px += w1;
         }
         if (pUnit) {
-          ctx.font = 'italic 700 38px "Cormorant Garamond", Georgia, serif';
+          ctx.font = isSans
+            ? '700 32px "Plus Jakarta Sans", sans-serif'
+            : 'italic 700 38px "Cormorant Garamond", Georgia, serif';
           ctx.fillStyle = '#ffffff';
           ctx.fillText(pUnit, px, baseLine - 4);
         }
         ctx.restore();
-        y += 86;
+        y += 84;
       }
     }
 
@@ -583,33 +1030,56 @@
       ctx.fillStyle = '#f1f5f9';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.shadowColor = 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetY = 2;
-      ctx.fillText(capStr, W / 2, y, W - 120);
-      ctx.restore();
-    }
-
-    // 6. Optional Bottom Tag (Reels safe bottom: 300px)
-    const botStr = String(tw.botTag || '').trim().toUpperCase();
-    if (botStr !== '') {
-      ctx.save();
-      ctx.font = '700 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.textBaseline = 'middle';
       ctx.shadowColor = 'rgba(0,0,0,0.65)';
       ctx.shadowBlur = 12;
       ctx.shadowOffsetY = 2;
-      drawSpacedText(ctx, botStr, W / 2, H - 300, 3.5);
+      ctx.fillText(capStr, W / 2, y, W - 110);
+      ctx.restore();
+    }
+
+    // 6. Optional Bottom CTA / WA Tag (Safe margin Reels 300px)
+    const botStr = String(tw.botTag || '').trim().toUpperCase();
+    if (botStr !== '') {
+      ctx.save();
+      if (fStyle === 'ribbon_badge' || fStyle === 'gold_frame') {
+        ctx.font = '800 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        const bw = Math.min(W - 90, measureSpacedText(ctx, botStr, 2.5) + 70);
+        const bh = 58;
+        const bx = (W - bw) / 2;
+        const by = H - 328;
+        ctx.fillStyle = fStyle === 'ribbon_badge' ? pillHex : 'rgba(10,16,28,0.82)';
+        roundRectPath(ctx, bx, by, bw, bh, 999);
+        ctx.fill();
+        ctx.strokeStyle = accentHex;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'middle';
+        drawSpacedText(ctx, botStr, W / 2, by + bh / 2 + 1, 2.5);
+      } else {
+        ctx.font = '700 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 2;
+        drawSpacedText(ctx, botStr, W / 2, H - 300, 3.2);
+      }
       ctx.restore();
     }
   }
 
   // =========================================================================
-  // RENDERER 2A: REKAP ROMBONGAN IG OPSI A — FULL BLEED + GRID 4 (1080 x 1350)
+  // RENDERER 2: REKAP & ARMADA SHOWCASE (1080x1350 [4:5] atau 1080x1080 [1:1])
   // =========================================================================
+  function getRekapDims() {
+    const W = 1080;
+    const H = state.rk.ratio === '1:1' ? 1080 : 1350;
+    return { W, H, isSq: H === 1080 };
+  }
+
   function renderRekapOpsiA() {
-    const W = 1080, H = 1350;
+    const { W, H, isSq } = getRekapDims();
     canvas.width = W;
     canvas.height = H;
     const rk = state.rk;
@@ -618,31 +1088,33 @@
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
 
-    // 1. Hero Top (0..668)
-    const heroH = 668;
+    const footH = isSq ? 96 : 110;
+    const footY = H - footH;
+    const heroH = isSq ? 500 : 668;
+    const gap = 6;
+    const gridTotalH = footY - heroH;
+
     if (rkImgs[0]) {
       drawCoverImage(ctx, rkImgs[0], 0, 0, W, heroH, rk.focusY[0]);
     } else {
-      drawPlaceholderSlot(ctx, 0, 0, W, heroH, 'Upload Foto Utama (Hero Pantai / Armada)', 0, true);
+      drawPlaceholderSlot(ctx, 0, 0, W, heroH, 'Upload Foto Utama (Hero Armada / Rombongan)', 0, true);
     }
 
-    // Sky fade gradient
     const sky = ctx.createLinearGradient(0, 0, 0, heroH);
-    sky.addColorStop(0, 'rgba(7,34,54,0.82)');
-    sky.addColorStop(0.48, 'rgba(9,45,70,0.52)');
-    sky.addColorStop(0.82, 'rgba(9,45,70,0.06)');
+    sky.addColorStop(0, 'rgba(7,34,54,0.84)');
+    sky.addColorStop(0.5, 'rgba(9,45,70,0.50)');
+    sky.addColorStop(0.85, 'rgba(9,45,70,0.06)');
     sky.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, heroH);
 
-    // Top Bar: Logo + Watermark left | Yellow Week Pill right
     const padX = 52;
-    let cursorY = 42;
+    let cursorY = 38;
     ctx.save();
     if (logoWhiteCanvas) {
       drawLogoContain(ctx, logoWhiteCanvas, padX, cursorY + 4, 28, 28);
     }
-    const wmHandle = (cfg.brand_handle || 'mauratransmandiri').toLowerCase();
+    const wmHandle = brandHandle.toLowerCase();
     ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.textBaseline = 'middle';
@@ -650,85 +1122,73 @@
     ctx.textAlign = 'left';
     for (const ch of [...wmHandle]) {
       ctx.fillText(ch, lx, cursorY + 18);
-      lx += ctx.measureText(ch).width + 3.2;
+      lx += ctx.measureText(ch).width + 3;
     }
 
     const badgeTxt = String(rk.weekBadge || '').trim().toUpperCase();
     if (badgeTxt) {
-      ctx.font = '900 20px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-      const bw = measureSpacedText(ctx, badgeTxt, 2) + 48;
-      const bh = 44;
+      ctx.font = '900 19px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      const bw = measureSpacedText(ctx, badgeTxt, 2) + 46;
+      const bh = 42;
       const bx = W - padX - bw;
-      ctx.shadowColor = 'rgba(0,0,0,0.28)';
-      ctx.shadowBlur = 20;
-      ctx.shadowOffsetY = 8;
       ctx.fillStyle = '#fde68a';
       roundRectPath(ctx, bx, cursorY - 2, bw, bh, 999);
       ctx.fill();
-      ctx.shadowColor = 'transparent';
       ctx.fillStyle = '#681e1b';
       drawSpacedText(ctx, badgeTxt, bx + bw / 2, cursorY + bh / 2 - 1, 2);
     }
     ctx.restore();
 
-    // Big Number + Peserta Italic
-    cursorY = 98;
+    cursorY = isSq ? 82 : 98;
     ctx.save();
-    ctx.font = '900 158px "Playfair Display", Georgia, serif';
+    ctx.font = `900 ${isSq ? 132 : 154}px "Playfair Display", Georgia, serif`;
     ctx.fillStyle = '#fde68a';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 28;
+    ctx.shadowBlur = 26;
     ctx.shadowOffsetY = 8;
     const numStr = String(rk.bigNum || '120+');
     ctx.fillText(numStr, padX, cursorY);
     const numW = ctx.measureText(numStr).width;
 
-    ctx.font = 'italic 700 58px "Cormorant Garamond", Georgia, serif';
+    ctx.font = `italic 700 ${isSq ? 50 : 58}px "Cormorant Garamond", Georgia, serif`;
     ctx.fillStyle = '#ffffff';
     ctx.shadowBlur = 16;
     ctx.shadowOffsetY = 4;
-    ctx.fillText(String(rk.unitWord || 'Peserta'), padX + numW + 18, cursorY + 76);
+    ctx.fillText(String(rk.unitWord || 'Peserta'), padX + numW + 18, cursorY + (isSq ? 60 : 74));
 
-    // Trip sub
     const tripStr = String(rk.tripSub || '').trim().toUpperCase();
     if (tripStr) {
-      ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      ctx.font = `800 ${isSq ? 26 : 30}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
       ctx.fillStyle = '#ffffff';
-      let sx = padX;
-      for (const ch of [...tripStr]) {
-        ctx.fillText(ch, sx, cursorY + 154);
-        sx += ctx.measureText(ch).width + 2.4;
-      }
+      ctx.fillText(tripStr, padX, cursorY + (isSq ? 132 : 154), W - padX * 2);
     }
     ctx.restore();
 
-    // Location tag bottom-right of hero
     const locStr = String(rk.locationTag || '').trim();
     if (locStr) {
       ctx.save();
       ctx.font = '700 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-      const lw = measureSpacedText(ctx, locStr, 1.2) + 32;
+      const lw = Math.min(W - 80, measureSpacedText(ctx, locStr, 1.2) + 34);
       const lh = 36;
       const lxPos = W - 24 - lw;
       const lyPos = heroH - 16 - lh;
-      ctx.fillStyle = 'rgba(15,23,42,0.62)';
+      ctx.fillStyle = 'rgba(15,23,42,0.68)';
       roundRectPath(ctx, lxPos, lyPos, lw, lh, 999);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
       ctx.textBaseline = 'middle';
-      drawSpacedText(ctx, locStr, lxPos + lw / 2, lyPos + lh / 2, 1.2);
+      ctx.textAlign = 'center';
+      ctx.fillText(locStr, lxPos + lw / 2, lyPos + lh / 2, lw - 24);
       ctx.restore();
     }
 
-    // 2. 2x2 Photo Grid (668..1240, white 6px gaps)
-    const gap = 6;
     const cellW = (W - gap) / 2;
-    const cellH = (572 - gap * 3) / 2;
+    const cellH = (gridTotalH - gap * 3) / 2;
     const coords = [
       [0, heroH + gap],
       [cellW + gap, heroH + gap],
@@ -744,46 +1204,11 @@
       }
     });
 
-    // 3. Footer Bar (1240..1350 = 110px)
-    const footY = 1240;
-    const footH = 110;
-    const fGrad = ctx.createLinearGradient(0, footY, W, footY);
-    fGrad.addColorStop(0, shadeHex(brandHex, -6));
-    fGrad.addColorStop(0.55, brandHex);
-    fGrad.addColorStop(1, shadeHex(brandHex, 6));
-    ctx.fillStyle = fGrad;
-    ctx.fillRect(0, footY, W, footH);
-
-    ctx.save();
-    let fx = 44;
-    if (logoWhiteCanvas) {
-      drawLogoContain(ctx, logoWhiteCanvas, fx, footY + (footH - 48) / 2, 48, 48);
-      fx += 66;
-    }
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 21px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(rk.footerName || ''), fx, footY + 30);
-    ctx.fillStyle = 'rgba(255,255,255,0.86)';
-    ctx.font = '500 15px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(rk.footerSub || ''), fx, footY + 60);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fde68a';
-    ctx.font = '800 23px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(rk.footerCta || ''), W - 44, footY + 28);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '600 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(rk.footerSocial || ''), W - 44, footY + 61);
-    ctx.restore();
+    drawFooterBrandBar(W, footY, footH, brandHex, rk.footerName, rk.footerCta, rk.footerSocial);
   }
 
-  // =========================================================================
-  // RENDERER 2B: REKAP ROMBONGAN IG OPSI B — EDITORIAL COLLAGE (1080 x 1350)
-  // =========================================================================
   function renderRekapOpsiB() {
-    const W = 1080, H = 1350;
+    const { W, H, isSq } = getRekapDims();
     canvas.width = W;
     canvas.height = H;
     const rk = state.rk;
@@ -795,9 +1220,8 @@
 
     const padX = 48;
     const innerW = W - padX * 2;
-    const topY = 42;
+    const topY = isSq ? 30 : 42;
 
-    // Header left: dot + eyebrow
     ctx.save();
     ctx.fillStyle = brandHex;
     ctx.beginPath();
@@ -810,37 +1234,35 @@
     let ex = padX + 19;
     for (const ch of [...String(rk.eyebrow || '').toUpperCase()]) {
       ctx.fillText(ch, ex, topY + 10);
-      ex += ctx.measureText(ch).width + 3;
+      ex += ctx.measureText(ch).width + 2.8;
     }
 
-    // Stat line
-    const statY = topY + 34;
-    ctx.font = '900 120px "Playfair Display", Georgia, serif';
+    const statY = topY + 30;
+    ctx.font = `900 ${isSq ? 96 : 120}px "Playfair Display", Georgia, serif`;
     ctx.fillStyle = brandHex;
     ctx.textBaseline = 'top';
     const numStr = String(rk.bigNum || '120+');
     ctx.fillText(numStr, padX, statY);
     const numW = ctx.measureText(numStr).width;
 
-    ctx.font = 'italic 700 50px "Cormorant Garamond", Georgia, serif';
+    ctx.font = `italic 700 ${isSq ? 42 : 50}px "Cormorant Garamond", Georgia, serif`;
     ctx.fillStyle = '#1e293b';
-    ctx.fillText(String(rk.unitWord || 'Peserta'), padX + numW + 16, statY + 26);
+    ctx.fillText(String(rk.unitWord || 'Peserta'), padX + numW + 16, statY + (isSq ? 16 : 26));
 
-    ctx.font = '700 21px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.font = '700 20px "Plus Jakarta Sans", "Segoe UI", sans-serif';
     ctx.fillStyle = '#64748b';
-    ctx.fillText(String(rk.tripSub || ''), padX + numW + 16, statY + 84, 500);
+    ctx.fillText(String(rk.tripSub || ''), padX + numW + 16, statY + (isSq ? 66 : 84), 520);
 
-    // Header right: Original Logo + Pill
     if (logoImg) {
-      drawLogoContain(ctx, logoImg, W - padX - 180, topY, 180, 76);
+      drawLogoContain(ctx, logoImg, W - padX - 165, topY, 165, 70);
     }
     const pillTxt = String(rk.weekBadge || '').trim().toUpperCase();
     if (pillTxt) {
       ctx.font = '800 15px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-      const pw = measureSpacedText(ctx, pillTxt, 2) + 36;
-      const ph = 36;
+      const pw = measureSpacedText(ctx, pillTxt, 2) + 34;
+      const ph = 34;
       const px = W - padX - pw;
-      const py = topY + 92;
+      const py = topY + (isSq ? 78 : 92);
       ctx.fillStyle = '#f1e8df';
       roundRectPath(ctx, px, py, pw, ph, 999);
       ctx.fill();
@@ -852,204 +1274,363 @@
       drawSpacedText(ctx, pillTxt, px + pw / 2, py + ph / 2 + 1, 2);
     }
 
-    // Divider
-    const divY = 212;
+    const divY = isSq ? 174 : 210;
     ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
     ctx.fillRect(padX, divY, innerW, 2);
     ctx.restore();
 
-    // Mosaic Hero Card (508px)
-    const heroY = 234;
-    const heroH = 500;
+    const footH = 80;
+    const footY = H - 32 - footH;
+    const heroY = divY + 18;
+    const availH = footY - 16 - heroY;
+    const heroH = Math.round(availH * 0.54);
+    const gridY = heroY + heroH + 14;
+    const gridH = footY - 16 - gridY;
+
     if (rkImgs[0]) {
       drawCoverImage(ctx, rkImgs[0], padX, heroY, innerW, heroH, rk.focusY[0], 100, 18);
     } else {
       drawPlaceholderSlot(ctx, padX, heroY, innerW, heroH, 'Upload Foto Utama (Hero)', 18, true);
     }
 
-    // Hero Chip bottom-left
     const locStr = String(rk.locationTag || '').trim();
     if (locStr) {
       ctx.save();
-      ctx.font = '800 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-      const cw = ctx.measureText(locStr).width + 36;
-      const ch = 38;
-      const cx = padX + 22;
-      const cy = heroY + heroH - 20 - ch;
-      ctx.shadowColor = 'rgba(0,0,0,0.16)';
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetY = 4;
-      ctx.fillStyle = 'rgba(250,247,242,0.94)';
+      ctx.font = '800 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      const cw = Math.min(innerW - 44, ctx.measureText(locStr).width + 36);
+      const ch = 36;
+      const cx = padX + 20;
+      const cy = heroY + heroH - 18 - ch;
+      ctx.fillStyle = 'rgba(250,247,242,0.95)';
       roundRectPath(ctx, cx, cy, cw, ch, 999);
       ctx.fill();
-      ctx.shadowColor = 'transparent';
       ctx.fillStyle = shadeHex(brandHex, -10);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(locStr, cx + cw / 2, cy + ch / 2 + 1);
+      ctx.fillText(locStr, cx + cw / 2, cy + ch / 2 + 1, cw - 24);
       ctx.restore();
     }
 
-    // Bottom Mosaic Grid (426px)
-    const gridY = heroY + heroH + 16;
-    const gridH = 426;
-    const gap = 16;
+    const gap = 14;
     const leftW = Math.round((innerW - gap) * 0.575);
     const rightW = innerW - gap - leftW;
     const rightH = (gridH - gap) / 2;
 
-    if (rkImgs[1]) {
-      drawCoverImage(ctx, rkImgs[1], padX, gridY, leftW, gridH, rk.focusY[1], 100, 16);
-    } else {
-      drawPlaceholderSlot(ctx, padX, gridY, leftW, gridH, 'Foto 1', 16, false);
-    }
-    if (rkImgs[2]) {
-      drawCoverImage(ctx, rkImgs[2], padX + leftW + gap, gridY, rightW, rightH, rk.focusY[2], 100, 16);
-    } else {
-      drawPlaceholderSlot(ctx, padX + leftW + gap, gridY, rightW, rightH, 'Foto 2', 16, false);
-    }
-    if (rkImgs[3]) {
-      drawCoverImage(ctx, rkImgs[3], padX + leftW + gap, gridY + rightH + gap, rightW, rightH, rk.focusY[3], 100, 16);
-    } else {
-      drawPlaceholderSlot(ctx, padX + leftW + gap, gridY + rightH + gap, rightW, rightH, 'Foto 3', 16, false);
-    }
+    if (rkImgs[1]) drawCoverImage(ctx, rkImgs[1], padX, gridY, leftW, gridH, rk.focusY[1], 100, 16);
+    else drawPlaceholderSlot(ctx, padX, gridY, leftW, gridH, 'Foto 1', 16, false);
 
-    // Footer Strip (82px rounded)
-    const footY = H - 38 - 82;
-    const footH = 82;
+    if (rkImgs[2]) drawCoverImage(ctx, rkImgs[2], padX + leftW + gap, gridY, rightW, rightH, rk.focusY[2], 100, 16);
+    else drawPlaceholderSlot(ctx, padX + leftW + gap, gridY, rightW, rightH, 'Foto 2', 16, false);
+
+    if (rkImgs[3]) drawCoverImage(ctx, rkImgs[3], padX + leftW + gap, gridY + rightH + gap, rightW, rightH, rk.focusY[3], 100, 16);
+    else drawPlaceholderSlot(ctx, padX + leftW + gap, gridY + rightH + gap, rightW, rightH, 'Foto 3', 16, false);
+
     ctx.save();
-    ctx.shadowColor = `rgba(${rgb.r},${rgb.g},${rgb.b},0.22)`;
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 10;
     ctx.fillStyle = brandHex;
     roundRectPath(ctx, padX, footY, innerW, footH, 16);
     ctx.fill();
-    ctx.shadowColor = 'transparent';
-
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fef3c7';
-    ctx.font = '800 21px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(rk.footerCta || ''), padX + 32, footY + footH / 2 + 1);
+    ctx.font = '800 20px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(rk.footerCta || ''), padX + 28, footY + footH / 2 + 1, innerW * 0.5);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffffff';
     ctx.font = '600 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(rk.footerSocial || ''), W - padX - 32, footY + footH / 2 + 1);
+    ctx.fillText(String(rk.footerSocial || ''), W - padX - 28, footY + footH / 2 + 1, innerW * 0.44);
     ctx.restore();
   }
 
-  // =========================================================================
-  // RENDERER 3: POSTER JADWAL OPEN TRIP & DAFTAR HARGA (1080 x 1350)
-  // =========================================================================
-  function renderSchedulePoster() {
-    const W = 1080, H = 1350;
+  // OPSI C: ARMADA / PO BUS SHOWCASE
+  function renderRekapOpsiC() {
+    const { W, H, isSq } = getRekapDims();
     canvas.width = W;
     canvas.height = H;
-    const sc = state.sc;
-    const brandHex = sc.brandColor || '#9E3F3B';
+    const rk = state.rk;
+    const brandHex = rk.brandColor || '#065f46';
+
+    ctx.fillStyle = '#0B1220';
+    ctx.fillRect(0, 0, W, H);
+
+    const padX = 44;
+    const innerW = W - padX * 2;
+    const headH = 88;
+    const footH = isSq ? 94 : 108;
+    const footY = H - footH;
+
+    // Top Header Bar
+    ctx.save();
+    if (logoWhiteCanvas) {
+      drawLogoContain(ctx, logoWhiteCanvas, padX, 24, 42, 42);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 20px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(rk.footerName || brandNameFull), padX + (logoWhiteCanvas ? 56 : 0), 36, 560);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 15px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(rk.locationTag || ''), padX + (logoWhiteCanvas ? 56 : 0), 62, 560);
+
+    const badgeTxt = String(rk.weekBadge || 'ARMADA READY').trim().toUpperCase();
+    ctx.font = '900 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    const bw = measureSpacedText(ctx, badgeTxt, 1.8) + 38;
+    const bh = 40;
+    ctx.fillStyle = '#fde68a';
+    roundRectPath(ctx, W - padX - bw, 24, bw, bh, 999);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    drawSpacedText(ctx, badgeTxt, W - padX - bw / 2, 24 + bh / 2, 1.8);
+    ctx.restore();
+
+    // Hero Armada Photo
+    const heroY = headH + 8;
+    const chipRowH = 74;
+    const bodyAvail = footY - 18 - heroY - chipRowH - 28;
+    const heroH = Math.round(bodyAvail * 0.62);
+    const subPhotoY = heroY + heroH + chipRowH + 24;
+    const subPhotoH = footY - 18 - subPhotoY;
+
+    if (rkImgs[0]) {
+      drawCoverImage(ctx, rkImgs[0], padX, heroY, innerW, heroH, rk.focusY[0], 100, 20);
+    } else {
+      drawPlaceholderSlot(ctx, padX, heroY, innerW, heroH, 'Upload Foto Eksterior Bus / Unit Travel', 20, true);
+    }
+
+    // Bottom Hero Overlay Gradient + Big Seat/Stat + Title
+    ctx.save();
+    roundRectPath(ctx, padX, heroY, innerW, heroH, 20);
+    ctx.clip();
+    const hGrad = ctx.createLinearGradient(0, heroY + heroH * 0.35, 0, heroY + heroH);
+    hGrad.addColorStop(0, 'rgba(6,12,24,0)');
+    hGrad.addColorStop(1, 'rgba(6,12,24,0.92)');
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(padX, heroY, innerW, heroH);
+
+    const numStr = String(rk.bigNum || '59');
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `900 ${isSq ? 82 : 96}px "Montserrat", "Plus Jakarta Sans", sans-serif`;
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(numStr, padX + 28, heroY + heroH - 58);
+    const nw = ctx.measureText(numStr).width;
+
+    ctx.font = `italic 700 ${isSq ? 38 : 44}px "Cormorant Garamond", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(rk.unitWord || 'Seat'), padX + 28 + nw + 14, heroY + heroH - 62);
+
+    ctx.font = '800 24px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(String(rk.tripSub || '').toUpperCase(), padX + 28, heroY + heroH - 24, innerW - 56);
+    ctx.restore();
+
+    // 4 Spec Chips Row
+    const chipY = heroY + heroH + 14;
+    const rawSpecs = String(rk.specChips || 'Full AC | Reclining Seat | Karaoke & TV | USB Charger')
+      .split('|').map((s) => s.trim()).filter(Boolean).slice(0, 4);
+    while (rawSpecs.length < 4) rawSpecs.push('Siap Jalan');
+    const cGap = 12;
+    const chipW = (innerW - cGap * 3) / 4;
+
+    rawSpecs.forEach((lbl, idx) => {
+      const cx = padX + idx * (chipW + cGap);
+      ctx.save();
+      ctx.fillStyle = '#152238';
+      roundRectPath(ctx, cx, chipY, chipW, chipRowH, 14);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253,230,138,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(cx + chipW / 2, chipY + 20, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl.toUpperCase(), cx + chipW / 2, chipY + 48, chipW - 18);
+      ctx.restore();
+    });
+
+    // 2 Interior / Detail Photos Side by Side
+    const pGap = 16;
+    const subW = (innerW - pGap) / 2;
+    if (rkImgs[1]) drawCoverImage(ctx, rkImgs[1], padX, subPhotoY, subW, subPhotoH, rk.focusY[1], 100, 18);
+    else drawPlaceholderSlot(ctx, padX, subPhotoY, subW, subPhotoH, 'Foto Interior / Kabin 1', 18, false);
+
+    if (rkImgs[2]) drawCoverImage(ctx, rkImgs[2], padX + subW + pGap, subPhotoY, subW, subPhotoH, rk.focusY[2], 100, 18);
+    else drawPlaceholderSlot(ctx, padX + subW + pGap, subPhotoY, subW, subPhotoH, 'Foto Interior / Bagasi 2', 18, false);
+
+    drawFooterBrandBar(W, footY, footH, brandHex, rk.footerName, rk.footerCta, rk.footerSocial);
+  }
+
+  // OPSI D: EXECUTIVE DARK LUXURY
+  function renderRekapOpsiD() {
+    const { W, H, isSq } = getRekapDims();
+    canvas.width = W;
+    canvas.height = H;
+    const rk = state.rk;
+    const brandHex = rk.brandColor || '#0f4c81';
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#090F1D');
+    bg.addColorStop(1, '#111C33');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const padX = 48;
+    const innerW = W - padX * 2;
+    const topY = isSq ? 28 : 38;
+
+    ctx.save();
+    ctx.font = '800 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillStyle = '#fde68a';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('●  ' + String(rk.eyebrow || rk.tripSub || '').toUpperCase(), padX, topY + 10, 620);
+
+    const statY = topY + 28;
+    ctx.font = `900 ${isSq ? 94 : 114}px "Playfair Display", Georgia, serif`;
+    ctx.fillStyle = '#fde68a';
+    ctx.textBaseline = 'top';
+    const numStr = String(rk.bigNum || '120+');
+    ctx.fillText(numStr, padX, statY);
+    const nw = ctx.measureText(numStr).width;
+
+    ctx.font = `italic 700 ${isSq ? 40 : 48}px "Cormorant Garamond", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(String(rk.unitWord || 'Peserta'), padX + nw + 16, statY + 18);
+
+    ctx.font = '700 19px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(String(rk.tripSub || ''), padX + nw + 16, statY + (isSq ? 66 : 78), 500);
+
+    if (logoWhiteCanvas) {
+      drawLogoContain(ctx, logoWhiteCanvas, W - padX - 150, topY, 150, 62);
+    }
+    const badgeTxt = String(rk.weekBadge || '').trim().toUpperCase();
+    if (badgeTxt) {
+      ctx.font = '800 14px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      const pw = measureSpacedText(ctx, badgeTxt, 1.8) + 32;
+      const px = W - padX - pw;
+      const py = topY + 74;
+      ctx.fillStyle = 'rgba(253,230,138,0.14)';
+      roundRectPath(ctx, px, py, pw, 34, 999);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253,230,138,0.5)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.textBaseline = 'middle';
+      drawSpacedText(ctx, badgeTxt, px + pw / 2, py + 17, 1.8);
+    }
+
+    const divY = isSq ? 168 : 198;
+    ctx.fillStyle = 'rgba(253,230,138,0.22)';
+    ctx.fillRect(padX, divY, innerW, 1.5);
+    ctx.restore();
+
+    const footH = isSq ? 92 : 104;
+    const footY = H - footH;
+    const heroY = divY + 18;
+    const availH = footY - 20 - heroY;
+    const heroH = Math.round(availH * 0.62);
+    const gap = 14;
+    const gridY = heroY + heroH + gap;
+    const gridH = footY - 20 - gridY;
+
+    if (rkImgs[0]) drawCoverImage(ctx, rkImgs[0], padX, heroY, innerW, heroH, rk.focusY[0], 100, 18);
+    else drawPlaceholderSlot(ctx, padX, heroY, innerW, heroH, 'Upload Foto Utama (Hero)', 18, true);
+
+    const locStr = String(rk.locationTag || '').trim();
+    if (locStr) {
+      ctx.save();
+      ctx.font = '700 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      const cw = Math.min(innerW - 40, ctx.measureText(locStr).width + 36);
+      ctx.fillStyle = 'rgba(9,15,29,0.84)';
+      roundRectPath(ctx, padX + 18, heroY + heroH - 52, cw, 34, 999);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(253,230,138,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(locStr, padX + 18 + cw / 2, heroY + heroH - 35, cw - 20);
+      ctx.restore();
+    }
+
+    // 3 Equal Columns Grid
+    const colW = (innerW - gap * 2) / 3;
+    for (let i = 0; i < 3; i++) {
+      const gx = padX + i * (colW + gap);
+      const slot = i + 1;
+      if (rkImgs[slot]) drawCoverImage(ctx, rkImgs[slot], gx, gridY, colW, gridH, rk.focusY[slot], 100, 14);
+      else drawPlaceholderSlot(ctx, gx, gridY, colW, gridH, `Foto ${slot}`, 14, false);
+    }
+
+    drawFooterBrandBar(W, footY, footH, brandHex, rk.footerName, rk.footerCta, rk.footerSocial);
+  }
+
+  // OPSI E: TESTIMONI & HIGHLIGHT PELANGGAN
+  function renderRekapOpsiE() {
+    const { W, H, isSq } = getRekapDims();
+    canvas.width = W;
+    canvas.height = H;
+    const rk = state.rk;
+    const brandHex = rk.brandColor || '#9E3F3B';
     const rgb = hexToRgb(brandHex);
 
-    // Cream surface base
     ctx.fillStyle = '#FAF7F2';
     ctx.fillRect(0, 0, W, H);
 
-    // 1. Hero Top (0..520)
-    const heroH = 520;
-    if (scBgImg) {
-      drawCoverImage(ctx, scBgImg, 0, 0, W, heroH, sc.focusY);
+    const footH = isSq ? 92 : 106;
+    const footY = H - footH;
+    const heroH = Math.round((H - footH) * 0.58);
+
+    if (rkImgs[0]) {
+      drawCoverImage(ctx, rkImgs[0], 0, 0, W, heroH, rk.focusY[0]);
     } else {
-      const grad = ctx.createLinearGradient(0, 0, W, heroH);
-      grad.addColorStop(0, '#072a3d');
-      grad.addColorStop(0.55, '#0b5375');
-      grad.addColorStop(1, '#0f766e');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, heroH);
+      drawPlaceholderSlot(ctx, 0, 0, W, heroH, 'Upload Foto Rombongan / Penumpang Bahagia', 0, true);
     }
-    const scrim = ctx.createLinearGradient(0, 0, 0, heroH);
-    scrim.addColorStop(0, 'rgba(6,24,34,0.85)');
-    scrim.addColorStop(0.6, 'rgba(6,24,34,0.58)');
-    scrim.addColorStop(1, 'rgba(6,24,34,0.82)');
-    ctx.fillStyle = scrim;
+
+    const sky = ctx.createLinearGradient(0, 0, 0, heroH);
+    sky.addColorStop(0, 'rgba(10,20,34,0.72)');
+    sky.addColorStop(0.5, 'rgba(10,20,34,0.18)');
+    sky.addColorStop(1, 'rgba(10,20,34,0.68)');
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, heroH);
 
-    // Top bar: Logo + Handle | Yellow Badge
-    const padX = 52;
+    // Top bar
+    const padX = 48;
     ctx.save();
-    if (logoWhiteCanvas) {
-      drawLogoContain(ctx, logoWhiteCanvas, padX, 40, 28, 28);
-    }
-    const wmHandle = (cfg.brand_handle || 'mauratransmandiri').toLowerCase();
+    if (logoWhiteCanvas) drawLogoContain(ctx, logoWhiteCanvas, padX, 32, 34, 34);
     ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    let lx = padX + (logoWhiteCanvas ? 38 : 0);
-    for (const ch of [...wmHandle]) {
-      ctx.fillText(ch, lx, 54);
-      lx += ctx.measureText(ch).width + 3;
-    }
-
-    const badgeTxt = String(sc.badge || 'JADWAL OPEN TRIP').trim().toUpperCase();
-    if (badgeTxt) {
-      ctx.font = '900 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-      const bw = measureSpacedText(ctx, badgeTxt, 1.8) + 42;
-      const bh = 42;
-      const bx = W - padX - bw;
-      ctx.fillStyle = '#fde68a';
-      roundRectPath(ctx, bx, 33, bw, bh, 999);
-      ctx.fill();
-      ctx.fillStyle = '#681e1b';
-      drawSpacedText(ctx, badgeTxt, bx + bw / 2, 54, 1.8);
-    }
-
-    // Center Hero Headlines
-    let cy = 104;
-    const scScript = String(sc.scriptTop || '').trim();
-    if (scScript) {
-      ctx.font = '60px "Great Vibes", "Cormorant Garamond", cursive';
-      ctx.fillStyle = '#fde68a';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = 16;
-      ctx.fillText(scScript, W / 2, cy);
-      cy += 64;
-    }
-    const scTitle = String(sc.title || 'PULAU PARI').trim().toUpperCase();
-    ctx.font = '800 84px "Playfair Display", Georgia, serif';
     ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 22;
-    ctx.fillText(scTitle, W / 2, cy, W - 110);
-    cy += 92;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('@' + brandHandle.toLowerCase(), padX + (logoWhiteCanvas ? 44 : 0), 49);
 
-    const scDur = String(sc.duration || '').trim().toUpperCase();
-    if (scDur) {
-      ctx.font = '700 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.shadowBlur = 10;
-      ctx.textBaseline = 'middle';
-      drawSpacedText(ctx, scDur, W / 2, cy + 12, 3);
-      cy += 38;
-    }
-    const scPrice = String(sc.priceLine || '').trim();
-    if (scPrice) {
-      ctx.font = '700 46px "Cormorant Garamond", Georgia, serif';
-      ctx.fillStyle = '#fde68a';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(scPrice, W / 2, cy);
-    }
+    const bTxt = String(rk.weekBadge || 'TESTIMONI').toUpperCase();
+    ctx.font = '900 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    const bw = measureSpacedText(ctx, bTxt, 1.8) + 38;
+    ctx.fillStyle = '#fde68a';
+    roundRectPath(ctx, W - padX - bw, 28, bw, 40, 999);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    drawSpacedText(ctx, bTxt, W - padX - bw / 2, 48, 1.8);
     ctx.restore();
 
-    // 2. White Overlapping Schedule Card (y=440..1210, h=770)
+    // Overlapping Quote Card
     const cardX = 48;
-    const cardY = 440;
+    const cardY = heroH - 72;
     const cardW = W - cardX * 2;
-    const cardH = 770;
+    const cardH = footY - 26 - cardY;
+
     ctx.save();
     ctx.shadowColor = 'rgba(15,23,42,0.14)';
     ctx.shadowBlur = 32;
@@ -1058,184 +1639,501 @@
     roundRectPath(ctx, cardX, cardY, cardW, cardH, 24);
     ctx.fill();
     ctx.shadowColor = 'transparent';
-    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
+    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.18)`;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Card section header
-    ctx.fillStyle = shadeHex(brandHex, -6);
+    // Stars + Stat Badge
+    ctx.font = '800 34px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#f59e0b';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★★★★★', cardX + 38, cardY + 50);
+
+    const statLabel = `${rk.bigNum || '5.0'} ${rk.unitWord || 'Rating'}`;
+    ctx.font = '800 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    const sbW = ctx.measureText(statLabel).width + 36;
+    ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.10)`;
+    roundRectPath(ctx, cardX + cardW - 38 - sbW, cardY + 30, sbW, 40, 999);
+    ctx.fill();
+    ctx.fillStyle = brandHex;
+    ctx.textAlign = 'center';
+    ctx.fillText(statLabel, cardX + cardW - 38 - sbW / 2, cardY + 50);
+
+    // Quote Body
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `italic 700 ${isSq ? 29 : 34}px "Cormorant Garamond", Georgia, serif`;
+    const quoteLines = wrapTextLines(ctx, rk.quote || REKAP_PRESETS.testimoni.quote, cardW - 76, 4);
+    const lineH = isSq ? 38 : 46;
+    let qy = cardY + 92;
+    quoteLines.forEach((ln) => {
+      ctx.fillText(ln, cardX + 38, qy, cardW - 76);
+      qy += lineH;
+    });
+
+    // Author + Trip Info bottom of card
+    ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.14)`;
+    ctx.fillRect(cardX + 38, cardY + cardH - 84, cardW - 76, 1.5);
+
+    ctx.fillStyle = brandHex;
+    ctx.font = '800 20px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(rk.quoteAuthor || REKAP_PRESETS.testimoni.quoteAuthor), cardX + 38, cardY + cardH - 66, cardW - 76);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(`${rk.tripSub || ''} • ${rk.locationTag || ''}`, cardX + 38, cardY + cardH - 36, cardW - 76);
+    ctx.restore();
+
+    drawFooterBrandBar(W, footY, footH, brandHex, rk.footerName, rk.footerCta, rk.footerSocial);
+  }
+
+  // =========================================================================
+  // RENDERER 3: POSTER TARIF / JADWAL / ARMADA (4:5 | 1:1 | 9:16)
+  // =========================================================================
+  function getScheduleDims() {
+    const W = 1080;
+    const ratio = state.sc.ratio || '4:5';
+    const H = ratio === '1:1' ? 1080 : (ratio === '9:16' ? 1920 : 1350);
+    return { W, H, ratio };
+  }
+
+  function renderSchedulePoster() {
+    const { W, H, ratio } = getScheduleDims();
+    canvas.width = W;
+    canvas.height = H;
+    const sc = state.sc;
+    const theme = sc.theme || 'clean_light';
+    const isDark = theme === 'dark_gold';
+    const isPromo = theme === 'promo_bold';
+    const isGrid = theme === 'modern_grid';
+    const brandHex = sc.brandColor || '#9E3F3B';
+    const rgb = hexToRgb(brandHex);
+
+    // Base Background
+    if (isDark) {
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#080E1A');
+      bg.addColorStop(1, '#111B2E');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      ctx.fillStyle = '#FAF7F2';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Proportions by Aspect Ratio
+    const heroH = ratio === '1:1' ? 355 : (ratio === '9:16' ? 620 : 495);
+    const footH = ratio === '1:1' ? 92 : (ratio === '9:16' ? 120 : 108);
+    const footY = H - footH;
+    const cardY = heroH - (ratio === '1:1' ? 42 : 66);
+    const cardH = footY - (ratio === '1:1' ? 22 : 28) - cardY;
+
+    // 1. Hero Area
+    if (scBgImg) {
+      drawCoverImage(ctx, scBgImg, 0, 0, W, heroH, sc.focusY);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, W, heroH);
+      if (isDark) {
+        grad.addColorStop(0, '#061422');
+        grad.addColorStop(0.6, '#0c233c');
+        grad.addColorStop(1, shadeHex(brandHex, -12));
+      } else if (isPromo) {
+        grad.addColorStop(0, shadeHex(brandHex, -14));
+        grad.addColorStop(1, shadeHex(brandHex, 6));
+      } else {
+        grad.addColorStop(0, '#072a3d');
+        grad.addColorStop(0.55, '#0b5375');
+        grad.addColorStop(1, '#0f766e');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, heroH);
+    }
+
+    const scrim = ctx.createLinearGradient(0, 0, 0, heroH);
+    scrim.addColorStop(0, isPromo ? 'rgba(10,16,28,0.62)' : 'rgba(6,20,34,0.82)');
+    scrim.addColorStop(0.6, isPromo ? 'rgba(10,16,28,0.28)' : 'rgba(6,20,34,0.56)');
+    scrim.addColorStop(1, 'rgba(6,20,34,0.86)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, W, heroH);
+
+    // Top bar: Logo + Handle | Pill Badge
+    const padX = 50;
+    const barY = ratio === '1:1' ? 28 : (ratio === '9:16' ? 54 : 36);
+    ctx.save();
+    if (logoWhiteCanvas) {
+      drawLogoContain(ctx, logoWhiteCanvas, padX, barY, 28, 28);
+    }
+    ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    let lx = padX + (logoWhiteCanvas ? 38 : 0);
+    for (const ch of [...brandHandle.toLowerCase()]) {
+      ctx.fillText(ch, lx, barY + 14);
+      lx += ctx.measureText(ch).width + 2.8;
+    }
+
+    const badgeTxt = String(sc.badge || 'INFO & TARIF').trim().toUpperCase();
+    if (badgeTxt) {
+      ctx.font = '900 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      const bw = measureSpacedText(ctx, badgeTxt, 1.8) + 40;
+      const bh = 38;
+      const bx = W - padX - bw;
+      ctx.fillStyle = '#fde68a';
+      roundRectPath(ctx, bx, barY - 5, bw, bh, 999);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      drawSpacedText(ctx, badgeTxt, bx + bw / 2, barY + 14, 1.8);
+    }
+
+    // Center Hero Headlines
+    let cy = barY + (ratio === '1:1' ? 46 : (ratio === '9:16' ? 92 : 60));
+    const scScript = String(sc.scriptTop || '').trim();
+    if (scScript) {
+      ctx.font = `${ratio === '1:1' ? 46 : 58}px "Great Vibes", "Cormorant Garamond", cursive`;
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 16;
+      ctx.fillText(scScript, W / 2, cy, W - 100);
+      cy += ratio === '1:1' ? 46 : 60;
+    }
+
+    const scTitle = String(sc.title || 'LAYANAN TRANSPORT').trim().toUpperCase();
+    const titleSize = ratio === '1:1' ? 64 : (ratio === '9:16' ? 86 : 76);
+    ctx.font = isPromo
+      ? `900 ${titleSize - 4}px "Montserrat", "Plus Jakarta Sans", sans-serif`
+      : `800 ${titleSize}px "Playfair Display", Georgia, serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 22;
+    ctx.fillText(scTitle, W / 2, cy, W - 96);
+    cy += Math.round(titleSize * 1.12);
+
+    const scDur = String(sc.duration || '').trim().toUpperCase();
+    if (scDur) {
+      ctx.font = `700 ${ratio === '1:1' ? 18 : 21}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.shadowBlur = 10;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(scDur, W / 2, cy + 12, W - 110);
+      cy += ratio === '1:1' ? 30 : 38;
+    }
+
+    const scPrice = String(sc.priceLine || '').trim();
+    if (scPrice) {
+      if (isPromo) {
+        ctx.font = '900 26px "Montserrat", "Plus Jakarta Sans", sans-serif';
+        const pw = Math.min(W - 120, ctx.measureText(scPrice).width + 54);
+        const ph = 48;
+        ctx.shadowColor = 'rgba(0,0,0,0.3)';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#fde68a';
+        roundRectPath(ctx, (W - pw) / 2, cy + 4, pw, ph, 999);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scPrice, W / 2, cy + 4 + ph / 2 + 1, pw - 24);
+      } else {
+        ctx.font = `700 ${ratio === '1:1' ? 38 : 44}px "Cormorant Garamond", Georgia, serif`;
+        ctx.fillStyle = '#fde68a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(scPrice, W / 2, cy, W - 100);
+      }
+    }
+    ctx.restore();
+
+    // 2. Main Schedule / Tariff / Fleet Card
+    const cardX = 44;
+    const cardW = W - cardX * 2;
+    ctx.save();
+    ctx.shadowColor = isDark ? 'rgba(0,0,0,0.5)' : 'rgba(15,23,42,0.14)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = isDark ? '#111B2E' : '#ffffff';
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, 24);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = isDark ? 'rgba(253,230,138,0.28)' : `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
+    ctx.lineWidth = isDark || isPromo ? 2 : 1.5;
+    ctx.stroke();
+
+    // Card Section Header
+    const cardHead = String(sc.cardHeading || 'DAFTAR TARIF & LAYANAN').toUpperCase();
+    ctx.fillStyle = isDark ? '#fde68a' : shadeHex(brandHex, -6);
     ctx.font = '800 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('KEBERANGKATAN & DAFTAR HARGA', cardX + 36, cardY + 38);
-    ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.14)`;
-    ctx.fillRect(cardX + 36, cardY + 64, cardW - 72, 2);
+    ctx.fillText(cardHead, cardX + 34, cardY + 34, cardW - 68);
+    ctx.fillStyle = isDark ? 'rgba(253,230,138,0.18)' : `rgba(${rgb.r},${rgb.g},${rgb.b},0.14)`;
+    ctx.fillRect(cardX + 34, cardY + 58, cardW - 68, 2);
 
-    // Parse up to 6 rows (`Label | Price | Keterangan`)
-    const rawRows = String(sc.rowsText || '').split(/\r?\n/).map((r) => r.trim()).filter(Boolean).slice(0, 6);
-    const listTop = cardY + 80;
-    const listAvailH = 540;
-    const rowCount = Math.max(1, rawRows.length);
-    const rowH = Math.min(92, Math.floor(listAvailH / rowCount));
+    // Bottom Meta Info Box inside Card
+    const metaBoxH = ratio === '1:1' ? 84 : 96;
+    const metaBoxY = cardY + cardH - metaBoxH - 18;
+    ctx.fillStyle = isDark ? '#0B1322' : '#FAF7F2';
+    roundRectPath(ctx, cardX + 26, metaBoxY, cardW - 52, metaBoxH, 16);
+    ctx.fill();
+    ctx.strokeStyle = isDark ? 'rgba(253,230,138,0.18)' : `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const lbl1 = String(sc.metaLabel1 || 'LAYANAN').trim().toUpperCase();
+    const lbl2 = String(sc.metaLabel2 || 'FASILITAS').trim().toUpperCase();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isDark ? '#fde68a' : brandHex;
+    ctx.font = '800 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(`${lbl1}:  ` + String(sc.meetingPoint || '-'), cardX + 46, metaBoxY + Math.round(metaBoxH * 0.34), cardW - 92);
+    ctx.fillStyle = isDark ? '#cbd5e1' : '#475569';
+    ctx.font = '600 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(`${lbl2}:  ` + String(sc.facilities || '-'), cardX + 46, metaBoxY + Math.round(metaBoxH * 0.70), cardW - 92);
+
+    // Rows Area
+    const maxRows = ratio === '1:1' ? 6 : 8;
+    const rawRows = String(sc.rowsText || '').split(/\r?\n/).map((r) => r.trim()).filter(Boolean).slice(0, maxRows);
+    const listTop = cardY + 72;
+    const listAvailH = Math.max(120, metaBoxY - 12 - listTop);
 
     if (!rawRows.length) {
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      ctx.font = '600 21px "Plus Jakarta Sans", "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Klik "Tarik Jadwal / Harga" atau ketik daftar jadwal di panel kiri', W / 2, listTop + 160);
+      ctx.fillText('Tarik data dari DB (Travel / Bus / Wisata) atau ketik baris di panel kiri', W / 2, listTop + listAvailH / 2);
+    } else if (isGrid) {
+      // MODERN 2-KOLOM GRID CARDS
+      const cols = 2;
+      const gGap = 14;
+      const boxW = (cardW - 52 - gGap) / cols;
+      const totalGridRows = Math.ceil(rawRows.length / cols);
+      const boxH = Math.min(138, Math.floor((listAvailH - gGap * Math.max(0, totalGridRows - 1)) / totalGridRows));
+
+      rawRows.forEach((line, idx) => {
+        const parts = line.split('|').map((s) => s.trim());
+        const cLeft = parts[0] || '';
+        const cMid = parts[1] || '';
+        const cRight = parts[2] || '';
+        const colIdx = idx % cols;
+        const rowIdx = Math.floor(idx / cols);
+        const bx = cardX + 26 + colIdx * (boxW + gGap);
+        const by = listTop + rowIdx * (boxH + gGap);
+
+        ctx.fillStyle = '#f8fafc';
+        roundRectPath(ctx, bx, by, boxW, boxH, 16);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Top accent bar on card
+        ctx.fillStyle = brandHex;
+        roundRectPath(ctx, bx, by, boxW, 6, 4);
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 20px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        ctx.fillText(cLeft, bx + 18, by + 18, boxW - 36);
+
+        if (cMid) {
+          ctx.fillStyle = brandHex;
+          ctx.font = '900 27px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+          ctx.fillText(cMid, bx + 18, by + Math.round(boxH * 0.44), boxW - 36);
+        }
+        if (cRight) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = '700 15px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+          ctx.fillText(cRight, bx + 18, by + boxH - 26, boxW - 36);
+        }
+      });
     } else {
+      // ROW LIST (clean_light / dark_gold / promo_bold)
+      const rowCount = Math.max(1, rawRows.length);
+      const rowH = Math.min(94, Math.floor(listAvailH / rowCount));
+      const padV = Math.max(0, Math.floor((listAvailH - rowH * rowCount) / 2));
+
       rawRows.forEach((line, idx) => {
         const parts = line.split('|').map((s) => s.trim());
         const colLeft = parts[0] || '';
         const colMid = parts[1] || '';
         const colRight = parts[2] || '';
-        const ry = listTop + idx * rowH;
+        const ry = listTop + padV + idx * rowH;
 
         if (idx % 2 === 0) {
-          ctx.fillStyle = 'rgba(248,250,252,0.9)';
-          roundRectPath(ctx, cardX + 28, ry + 4, cardW - 56, rowH - 10, 14);
+          ctx.fillStyle = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(248,250,252,0.95)';
+          roundRectPath(ctx, cardX + 26, ry + 4, cardW - 52, rowH - 8, 14);
           ctx.fill();
         }
 
-        // Left date / tier badge
-        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.10)`;
-        const pillW = Math.min(340, Math.max(210, ctx.measureText(colLeft).width + 48));
-        roundRectPath(ctx, cardX + 42, ry + (rowH - 48) / 2 - 1, pillW, 48, 12);
+        // Left Pill
+        ctx.font = '800 21px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        const pillW = Math.min(430, Math.max(210, ctx.measureText(colLeft).width + 44));
+        const pillH = Math.min(48, rowH - 16);
+        ctx.fillStyle = isDark
+          ? 'rgba(253,230,138,0.12)'
+          : (isPromo ? brandHex : `rgba(${rgb.r},${rgb.g},${rgb.b},0.10)`);
+        roundRectPath(ctx, cardX + 38, ry + (rowH - pillH) / 2, pillW, pillH, 12);
         ctx.fill();
 
-        ctx.fillStyle = shadeHex(brandHex, -10);
-        ctx.font = '800 23px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        ctx.fillStyle = isDark ? '#fde68a' : (isPromo ? '#ffffff' : shadeHex(brandHex, -10));
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(colLeft, cardX + 60, ry + rowH / 2 - 1, pillW - 36);
+        ctx.fillText(colLeft, cardX + 54, ry + rowH / 2, pillW - 32);
 
-        // Right availability status pill (if present)
-        let rightBound = cardX + cardW - 44;
+        // Right Status Pill
+        let rightBound = cardX + cardW - 40;
         if (colRight) {
           const isFull = /penuh|full|habis/i.test(colRight);
-          ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-          const stW = ctx.measureText(colRight).width + 32;
+          ctx.font = '700 16px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+          const stW = Math.min(230, ctx.measureText(colRight).width + 30);
           const stX = rightBound - stW;
-          const stY = ry + (rowH - 38) / 2 - 1;
-          ctx.fillStyle = isFull ? '#fee2e2' : '#dcfce7';
-          roundRectPath(ctx, stX, stY, stW, 38, 999);
+          const stH = Math.min(36, rowH - 22);
+          const stY = ry + (rowH - stH) / 2;
+          ctx.fillStyle = isFull
+            ? (isDark ? 'rgba(239,68,68,0.2)' : '#fee2e2')
+            : (isDark ? 'rgba(16,185,129,0.2)' : '#dcfce7');
+          roundRectPath(ctx, stX, stY, stW, stH, 999);
           ctx.fill();
-          ctx.fillStyle = isFull ? '#b91c1c' : '#15803d';
+          ctx.fillStyle = isFull ? (isDark ? '#fca5a5' : '#b91c1c') : (isDark ? '#6ee7b7' : '#15803d');
           ctx.textAlign = 'center';
-          ctx.fillText(colRight, stX + stW / 2, ry + rowH / 2 - 1);
-          rightBound = stX - 20;
+          ctx.fillText(colRight, stX + stW / 2, ry + rowH / 2, stW - 16);
+          rightBound = stX - 18;
         }
 
-        // Middle/Right bold price
+        // Price / Capacity Middle-Right
         if (colMid) {
-          ctx.fillStyle = '#0f172a';
-          ctx.font = '800 28px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+          ctx.fillStyle = isDark ? '#fde68a' : '#0f172a';
+          ctx.font = '800 26px "Plus Jakarta Sans", "Segoe UI", sans-serif';
           ctx.textAlign = 'right';
-          ctx.fillText(colMid, rightBound, ry + rowH / 2 - 1, 240);
+          ctx.fillText(colMid, rightBound, ry + rowH / 2, 230);
         }
       });
     }
-
-    // Bottom Card Box: Meeting Point + Facilities
-    const metaBoxY = cardY + cardH - 126;
-    ctx.fillStyle = '#FAF7F2';
-    roundRectPath(ctx, cardX + 28, metaBoxY, cardW - 56, 102, 16);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = brandHex;
-    ctx.font = '800 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText('MEETING POINT:  ' + String(sc.meetingPoint || '-'), cardX + 50, metaBoxY + 34, cardW - 100);
-    ctx.fillStyle = '#475569';
-    ctx.font = '600 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText('INCLUDE:  ' + String(sc.facilities || '-'), cardX + 50, metaBoxY + 70, cardW - 100);
     ctx.restore();
 
-    // 3. Bottom Footer Bar (1240..1350)
-    const footY = 1240;
-    const footH = 110;
-    const fGrad = ctx.createLinearGradient(0, footY, W, footY);
-    fGrad.addColorStop(0, shadeHex(brandHex, -6));
-    fGrad.addColorStop(0.55, brandHex);
-    fGrad.addColorStop(1, shadeHex(brandHex, 6));
-    ctx.fillStyle = fGrad;
-    ctx.fillRect(0, footY, W, footH);
+    // 3. Bottom Footer Bar
+    drawFooterBrandBar(W, footY, footH, brandHex, brandNameFull, sc.footerCta, sc.footerSocial);
+  }
 
-    ctx.save();
-    let fx = 44;
-    if (logoWhiteCanvas) {
-      drawLogoContain(ctx, logoWhiteCanvas, fx, footY + (footH - 48) / 2, 48, 48);
-      fx += 66;
+  // =========================================================================
+  // SMART AUTO-CAPTION PER VERTIKAL (TRAVEL / PO BUS / WISATA)
+  // =========================================================================
+  function detectVertical() {
+    if (state.captionVertical && state.captionVertical !== 'auto') {
+      return state.captionVertical;
     }
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(cfg.brand_name || 'MAURA TRANS MANDIRI'), fx, footY + 28);
-    ctx.fillStyle = '#fde68a';
-    ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(sc.footerCta || ''), fx, footY + 58);
+    let blob = '';
+    if (state.mode === 'twibbon') {
+      const presetCat = TWIBBON_PRESETS[state.twPreset]?.cat;
+      blob = `${state.tw.scriptTop} ${state.tw.headline} ${state.tw.metaText} ${state.tw.subCaption}`.toLowerCase();
+      if (/bus|jetbus|pariwisata|ziarah|study tour|59 seat|31 seat/.test(blob)) return 'bus';
+      if (/travel|door to door|antar kota|carter|hiace|bandung|jogja/.test(blob)) return 'travel';
+      if (/open trip|private trip|pulau|wisata|island|bromo|dieng/.test(blob)) return 'wisata';
+      if (presetCat) return presetCat;
+    } else if (state.mode === 'rekap') {
+      blob = `${state.rk.eyebrow} ${state.rk.tripSub} ${state.rk.locationTag} ${state.rk.specChips} ${state.rk.footerSub}`.toLowerCase();
+      if (/bus|jetbus|pariwisata|armada|seat/.test(blob)) return 'bus';
+      if (/travel|door to door|penumpang|hiace|elf/.test(blob)) return 'travel';
+      if (/open|private trip|pulau|wisata/.test(blob)) return 'wisata';
+    } else {
+      blob = `${state.sc.badge} ${state.sc.title} ${state.sc.duration} ${state.sc.rowsText} ${state.sc.facilities}`.toLowerCase();
+      if (/bus|jetbus|pariwisata|ziarah|study tour|mercedes|hino|big bus|medium bus/.test(blob)) return 'bus';
+      if (/travel|door to door|rute|jadwal\/hari|jakarta|bandung|yogyakarta|carter/.test(blob)) return 'travel';
+      if (/open trip|private trip|pulau|wisata|snorkeling/.test(blob)) return 'wisata';
+    }
+    return DEFAULT_VERTICAL;
+  }
 
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(String(sc.footerSocial || ''), W - 44, footY + 46);
-    ctx.restore();
+  function buildHashtags(vertical, textBlob) {
+    const hTag = '#' + brandHandle.replace(/[^a-z0-9]/gi, '');
+    if (vertical === 'bus') {
+      return `#sewabuspariwisata #pobus #buspariwisata #bigbus #mediumbus #studytour #buspariwisatamurah ${hTag}`;
+    }
+    if (vertical === 'travel') {
+      return `#traveldoortodoor #travelantarkota #travelharian #carterdrop #travelhiace #travelindonesia ${hTag}`;
+    }
+    const lower = String(textBlob || '').toLowerCase();
+    if (lower.includes('pulau pari')) {
+      return `#pulaupari #kepulauanseribu #opentrippulaupari #privatetrip #wisatapulau ${hTag}`;
+    }
+    return `#opentrip #privatetrip #paketwisata #wisataindonesia #liburanseru ${hTag}`;
   }
 
   function buildAutoCaption() {
-    const wa = cfg.brand_wa || '0822-2322-6007';
-    const web = cfg.brand_website || 'mauratransmandiri.com';
-    const handle = '@' + (cfg.brand_handle || 'mauratransmandiri');
-    const brand = cfg.brand_name || 'Maura Trans Mandiri';
+    const vertical = detectVertical();
+    const handle = '@' + brandHandle;
 
     if (state.mode === 'twibbon') {
       const tw = state.tw;
       const head = String(tw.headline || '').replace(/\s+/g, ' ').trim();
+      const ctaLine = vertical === 'bus'
+        ? `Cek unit & penawaran harga sewa bus 👉 WhatsApp: ${waNum}`
+        : (vertical === 'travel'
+          ? `Booking kursi / carter 24 jam 👉 WhatsApp: ${waNum}`
+          : `Booking & tanya jadwal langsung WhatsApp: ${waNum}`);
       const lines = [
-        `✨ ${tw.scriptTop || 'Trip Spesial'} — ${head}`,
-        tw.metaText ? `📅 ${tw.metaText}` : '',
+        `✨ ${tw.scriptTop || 'Layanan Terbaik'} — ${head}`,
+        tw.metaText ? `🚐 ${tw.metaText}` : '',
         tw.priceText ? `💰 ${tw.priceText} ${tw.priceUnit || ''}`.trim() : '',
-        tw.subCaption ? `📍 ${tw.subCaption}` : '',
+        tw.subCaption ? `✅ ${tw.subCaption}` : '',
         '',
-        `Booking & tanya jadwal langsung WhatsApp: ${wa}`,
-        `🌐 ${web} | ${handle}`,
+        ctaLine,
+        `🌐 ${brandWebsite} | ${handle}`,
         '',
-        '#pulaupari #kepulauanseribu #opentrippulaupari #privatetrip #travelindonesia #liburanseru',
+        buildHashtags(vertical, `${head} ${tw.subCaption}`),
       ];
       return lines.filter((l, i, arr) => l !== '' || (arr[i - 1] !== '' && i < arr.length - 1)).join('\n');
     }
 
     if (state.mode === 'rekap') {
       const rk = state.rk;
+      let opener = `🎉 Terima kasih ${rk.bigNum} ${rk.unitWord} yang sudah mempercayakan perjalanan bersama ${brandNameFull}!`;
+      if (rk.layout === 'opsi_c') {
+        opener = `🚌 Ready Armada Pilihan: ${rk.tripSub} (${rk.bigNum} ${rk.unitWord}) — ${rk.locationTag}!`;
+      } else if (rk.layout === 'opsi_e') {
+        opener = `⭐ Kata Pelanggan ${brandNameFull}: ${rk.quote}`;
+      }
       return [
-        `🎉 Terima kasih ${rk.bigNum} ${rk.unitWord} yang sudah mempercayakan perjalanan bersama ${brand}!`,
-        `📸 ${rk.tripSub} (${rk.weekBadge}) — ${rk.locationTag}`,
+        opener,
+        rk.layout === 'opsi_c'
+          ? `✅ Spesifikasi: ${String(rk.specChips || '').replace(/\s*\|\s*/g, ' • ')}`
+          : `📸 ${rk.tripSub} (${rk.weekBadge}) — ${rk.locationTag}`,
         '',
-        `${rk.footerCta || 'Ada kamu di sini? Yuk absen di komentar!'}`,
-        `Info trip & sewa armada berikutnya 👉 WA ${wa} | 🌐 ${web}`,
+        `${rk.footerCta || 'Yuk jadwalkan perjalananmu bersama kami!'}`,
+        `Info & pemesanan 👉 WA ${waNum} | 🌐 ${brandWebsite}`,
         '',
-        `#rekapmingguan #pulaupari #wisatapulau #opentrip #privatetrip #${cfg.brand_handle || 'travel'}`,
+        buildHashtags(vertical, `${rk.tripSub} ${rk.locationTag}`),
       ].join('\n');
     }
 
     const sc = state.sc;
-    const rows = String(sc.rowsText || '').split(/\r?\n/).filter(Boolean).slice(0, 6).map((r) => '• ' + r);
+    const rows = String(sc.rowsText || '').split(/\r?\n/).filter(Boolean).slice(0, 8).map((r) => '• ' + r);
+    const emoji = vertical === 'bus' ? '🚌' : (vertical === 'travel' ? '🚐' : '📅');
+    const footerPrompt = vertical === 'bus'
+      ? `Amankan unit tanggal pilihanmu 👉 WA ${waNum} | 🌐 ${brandWebsite}`
+      : (vertical === 'travel'
+        ? `Pesan kursi door to door sekarang 👉 WA ${waNum} | 🌐 ${brandWebsite}`
+        : `Amankan seat sekarang 👉 WA ${waNum} | 🌐 ${brandWebsite}`);
     return [
-      `📅 ${sc.badge || 'JADWAL OPEN TRIP'} — ${sc.title} (${sc.duration})`,
-      `💰 ${sc.priceLine}`,
+      `${emoji} ${sc.badge || 'INFO LAYANAN'} — ${sc.title} (${sc.duration})`,
+      sc.priceLine ? `💰 ${sc.priceLine}` : '',
       ...rows,
-      `📍 Meeting Point: ${sc.meetingPoint}`,
-      `✅ Include: ${sc.facilities}`,
+      `📍 ${sc.metaLabel1 || 'Info'}: ${sc.meetingPoint}`,
+      `✅ ${sc.metaLabel2 || 'Fasilitas'}: ${sc.facilities}`,
       '',
-      `Amankan seat sekarang 👉 WA ${wa} | 🌐 ${web}`,
+      footerPrompt,
       '',
-      `#jadwalopentrip #pulaupari #kepulauanseribu #pakettrip #${cfg.brand_handle || 'travel'}`,
-    ].join('\n');
+      buildHashtags(vertical, `${sc.title} ${sc.rowsText} ${sc.facilities}`),
+    ].filter(Boolean).join('\n');
   }
 
   function updateAutoCaption(force = false) {
@@ -1244,21 +2142,41 @@
     box.value = buildAutoCaption();
   }
 
+  // =========================================================================
+  // RENDER ORCHESTRATOR
+  // =========================================================================
   function render() {
     saveState();
     const resBadge = document.getElementById('csResolutionBadge');
+    const rkSizeEl = document.getElementById('rkDlSizeLabel');
+    const scSizeEl = document.getElementById('scDlSizeLabel');
     const toggle = (id, show) => document.getElementById(id)?.classList.toggle('d-none', !show);
 
     if (state.mode === 'twibbon') {
       renderTwibbon({ transparentOnly: false, previewBgFill: false });
       if (resBadge) resBadge.textContent = '1080 × 1920 px (9:16 Reels / TikTok)';
     } else if (state.mode === 'rekap') {
-      if (state.rk.layout === 'opsi_b') renderRekapOpsiB();
+      const lay = state.rk.layout;
+      if (lay === 'opsi_b') renderRekapOpsiB();
+      else if (lay === 'opsi_c') renderRekapOpsiC();
+      else if (lay === 'opsi_d') renderRekapOpsiD();
+      else if (lay === 'opsi_e') renderRekapOpsiE();
       else renderRekapOpsiA();
-      if (resBadge) resBadge.textContent = '1080 × 1350 px (4:5 Feed IG)';
+
+      const sz = state.rk.ratio === '1:1' ? '1080 × 1080 px (1:1 Square)' : '1080 × 1350 px (4:5 Feed IG)';
+      if (resBadge) resBadge.textContent = sz;
+      if (rkSizeEl) rkSizeEl.textContent = state.rk.ratio === '1:1' ? '1080×1080' : '1080×1350';
     } else {
       renderSchedulePoster();
-      if (resBadge) resBadge.textContent = '1080 × 1350 px (4:5 Poster Jadwal)';
+      const mapBadge = {
+        '4:5': '1080 × 1350 px (4:5 Feed IG)',
+        '1:1': '1080 × 1080 px (1:1 Square)',
+        '9:16': '1080 × 1920 px (9:16 Story / WA)',
+      };
+      const mapBtn = { '4:5': '1080×1350', '1:1': '1080×1080', '9:16': '1080×1920' };
+      const rKey = state.sc.ratio || '4:5';
+      if (resBadge) resBadge.textContent = mapBadge[rKey] || mapBadge['4:5'];
+      if (scSizeEl) scSizeEl.textContent = mapBtn[rKey] || '1080×1350';
     }
 
     toggle('csTwibbonControls', state.mode === 'twibbon');
@@ -1268,16 +2186,25 @@
     toggle('csExportRekapWrap', state.mode === 'rekap');
     toggle('csExportScheduleWrap', state.mode === 'schedule');
 
-    // Toggle Foto 4 slot visibility when switching Opsi A (4 grid) vs Opsi B (3 grid)
-    const slot4 = document.getElementById('csSlotCard4');
-    if (slot4) {
-      slot4.classList.toggle('opacity-50', state.mode === 'rekap' && state.rk.layout === 'opsi_b');
+    // Photo slot availability hints per Rekap layout
+    const lay = state.rk.layout;
+    for (let i = 1; i <= 4; i++) {
+      const card = document.getElementById(`csSlotCard${i}`);
+      if (!card) continue;
+      let dim = false;
+      if (state.mode === 'rekap') {
+        if (lay === 'opsi_b' || lay === 'opsi_d') dim = i === 4;
+        else if (lay === 'opsi_c') dim = i >= 3;
+        else if (lay === 'opsi_e') dim = i >= 1;
+      }
+      card.classList.toggle('opacity-50', dim);
     }
+
     updateAutoCaption(false);
   }
 
   // =========================================================================
-  // UI BINDING
+  // UI BINDING & FILTERING
   // =========================================================================
   function bindVal(id, obj, key, eventName = 'input') {
     const el = document.getElementById(id);
@@ -1289,9 +2216,35 @@
     });
   }
 
+  function applyTwibbonCategoryFilter(cat) {
+    state.twCatFilter = cat || 'all';
+    document.querySelectorAll('[data-tw-cat]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-tw-cat') === state.twCatFilter);
+    });
+    document.querySelectorAll('[data-tw-preset]').forEach((btn) => {
+      const bCat = btn.getAttribute('data-cat') || 'wisata';
+      const show = state.twCatFilter === 'all' || bCat === state.twCatFilter;
+      btn.classList.toggle('d-none', !show);
+    });
+  }
+
+  function applyScheduleSourceTab(src) {
+    state.sc.sourceTab = ['travel', 'fleet', 'tour'].includes(src) ? src : 'travel';
+    document.querySelectorAll('[data-sc-source]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-sc-source') === state.sc.sourceTab);
+    });
+    document.getElementById('scSrcTravel')?.classList.toggle('d-none', state.sc.sourceTab !== 'travel');
+    document.getElementById('scSrcFleet')?.classList.toggle('d-none', state.sc.sourceTab !== 'fleet');
+    document.getElementById('scSrcTour')?.classList.toggle('d-none', state.sc.sourceTab !== 'tour');
+  }
+
   function syncFormInputs() {
     const map = [
       ['twScrimTheme', state.tw, 'scrimTheme'],
+      ['twFrameStyle', state.tw, 'frameStyle'],
+      ['twHeadlineFont', state.tw, 'headlineFont'],
+      ['twTextScale', state.tw, 'textScale'],
+      ['twAccentColor', state.tw, 'accentColor'],
       ['twPosition', state.tw, 'position'],
       ['twLogoMode', state.tw, 'logoMode'],
       ['twWatermark', state.tw, 'watermark'],
@@ -1312,6 +2265,9 @@
       ['rkEyebrow', state.rk, 'eyebrow'],
       ['rkTripSub', state.rk, 'tripSub'],
       ['rkLocationTag', state.rk, 'locationTag'],
+      ['rkSpecChips', state.rk, 'specChips'],
+      ['rkQuote', state.rk, 'quote'],
+      ['rkQuoteAuthor', state.rk, 'quoteAuthor'],
       ['rkFooterName', state.rk, 'footerName'],
       ['rkFooterSub', state.rk, 'footerSub'],
       ['rkFooterCta', state.rk, 'footerCta'],
@@ -1322,8 +2278,11 @@
       ['scDuration', state.sc, 'duration'],
       ['scTitle', state.sc, 'title'],
       ['scPriceLine', state.sc, 'priceLine'],
+      ['scCardHeading', state.sc, 'cardHeading'],
       ['scRows', state.sc, 'rowsText'],
+      ['scMetaLabel1', state.sc, 'metaLabel1'],
       ['scMeetingPoint', state.sc, 'meetingPoint'],
+      ['scMetaLabel2', state.sc, 'metaLabel2'],
       ['scFacilities', state.sc, 'facilities'],
       ['scFooterCta', state.sc, 'footerCta'],
       ['scFooterSocial', state.sc, 'footerSocial'],
@@ -1334,8 +2293,12 @@
       const el = document.getElementById(id);
       if (el) el.value = obj[key] ?? '';
     });
+
     const botChk = document.getElementById('twHasBotScrim');
     if (botChk) botChk.checked = Boolean(state.tw.hasBotScrim);
+
+    const capSel = document.getElementById('csCaptionVertical');
+    if (capSel) capSel.value = state.captionVertical || 'auto';
 
     for (let i = 0; i < 5; i++) {
       const fEl = document.getElementById(`rkFocus${i}`);
@@ -1351,23 +2314,34 @@
     document.querySelectorAll('[data-rk-layout]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-rk-layout') === state.rk.layout);
     });
+    document.querySelectorAll('[data-rk-ratio]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-rk-ratio') === (state.rk.ratio || '4:5'));
+    });
+    document.querySelectorAll('[data-sc-theme]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-sc-theme') === (state.sc.theme || 'clean_light'));
+    });
+    document.querySelectorAll('[data-sc-ratio]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-sc-ratio') === (state.sc.ratio || '4:5'));
+    });
+
+    applyTwibbonCategoryFilter(state.twCatFilter || 'all');
+    applyScheduleSourceTab(state.sc.sourceTab || 'travel');
 
     const priceFields = document.getElementById('twPriceFields');
-    if (priceFields) {
-      priceFields.classList.toggle('d-none', state.tw.subMode === 'pill');
-    }
+    if (priceFields) priceFields.classList.toggle('d-none', state.tw.subMode === 'pill');
     const twMetaLbl = document.getElementById('twMetaLabel');
     if (twMetaLbl) {
       twMetaLbl.textContent = state.tw.subMode === 'pill' ? 'Teks Pill Badge' : 'Meta / Durasi (di tengah garis)';
     }
-    const rkNameWrap = document.getElementById('rkOpsiAOnlyFields');
-    const rkEyeWrap = document.getElementById('rkOpsiBOnlyFields');
-    if (rkNameWrap) rkNameWrap.classList.toggle('d-none', state.rk.layout === 'opsi_b');
-    if (rkEyeWrap) rkEyeWrap.classList.toggle('d-none', state.rk.layout !== 'opsi_b');
+
+    const lay = state.rk.layout;
+    document.getElementById('rkOpsiAOnlyFields')?.classList.toggle('d-none', lay === 'opsi_b');
+    document.getElementById('rkOpsiBOnlyFields')?.classList.toggle('d-none', !['opsi_b', 'opsi_d'].includes(lay));
+    document.getElementById('rkSpecWrap')?.classList.toggle('d-none', lay !== 'opsi_c');
+    document.getElementById('rkQuoteWrap')?.classList.toggle('d-none', lay !== 'opsi_e');
   }
 
   function wireControls() {
-    // Mode switch
     document.querySelectorAll('[data-cs-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const m = btn.getAttribute('data-cs-mode');
@@ -1376,21 +2350,26 @@
         syncFormInputs();
         render();
         loadDbPresets();
-        if (state.mode === 'schedule' && !toursCache.length) {
-          loadTours(false);
+        if (state.mode === 'schedule') {
+          if (!toursCache.length) loadTours(false);
+          if (!sourcesLoaded) loadSources();
         }
       });
     });
 
-    // Company selector (Super Admin)
-    const compSel = document.getElementById('csCompanySelect');
-    if (compSel) {
-      compSel.addEventListener('change', () => {
-        const u = new URL(location.href);
-        u.searchParams.set('company_id', compSel.value);
-        location.href = u.toString();
+    document.getElementById('csCompanySelect')?.addEventListener('change', (e) => {
+      const u = new URL(location.href);
+      u.searchParams.set('company_id', e.target.value);
+      location.href = u.toString();
+    });
+
+    // Twibbon category filter
+    document.querySelectorAll('[data-tw-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyTwibbonCategoryFilter(btn.getAttribute('data-tw-cat'));
+        saveState();
       });
-    }
+    });
 
     // Twibbon presets
     document.querySelectorAll('[data-tw-preset]').forEach((btn) => {
@@ -1399,23 +2378,78 @@
         const p = TWIBBON_PRESETS[key];
         if (!p) return;
         state.twPreset = key;
-        Object.assign(state.tw, p);
+        const copy = Object.assign({}, p);
+        delete copy.cat;
+        Object.assign(state.tw, copy);
+        captionDirty = false;
         syncFormInputs();
         render();
       });
     });
 
-    // Rekap layout switch
+    // Rekap layouts, ratios & quick copy presets
     document.querySelectorAll('[data-rk-layout]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.rk.layout = btn.getAttribute('data-rk-layout') === 'opsi_b' ? 'opsi_b' : 'opsi_a';
+        const l = btn.getAttribute('data-rk-layout');
+        state.rk.layout = ['opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'opsi_e'].includes(l) ? l : 'opsi_a';
+        captionDirty = false;
         syncFormInputs();
         render();
       });
     });
 
-    // Inputs
+    document.querySelectorAll('[data-rk-ratio]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.rk.ratio = btn.getAttribute('data-rk-ratio') === '1:1' ? '1:1' : '4:5';
+        syncFormInputs();
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-rk-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-rk-preset');
+        const p = REKAP_PRESETS[key];
+        if (!p) return;
+        Object.assign(state.rk, p);
+        captionDirty = false;
+        syncFormInputs();
+        render();
+      });
+    });
+
+    // Schedule sources, themes & ratios
+    document.querySelectorAll('[data-sc-source]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyScheduleSourceTab(btn.getAttribute('data-sc-source'));
+        saveState();
+      });
+    });
+
+    document.querySelectorAll('[data-sc-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const th = btn.getAttribute('data-sc-theme');
+        state.sc.theme = ['clean_light', 'dark_gold', 'promo_bold', 'modern_grid'].includes(th) ? th : 'clean_light';
+        syncFormInputs();
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-sc-ratio]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const r = btn.getAttribute('data-sc-ratio');
+        state.sc.ratio = ['4:5', '1:1', '9:16'].includes(r) ? r : '4:5';
+        syncFormInputs();
+        render();
+      });
+    });
+
+    // Form bindings
+    bindVal('twFrameStyle', state.tw, 'frameStyle', 'change');
     bindVal('twScrimTheme', state.tw, 'scrimTheme', 'change');
+    bindVal('twHeadlineFont', state.tw, 'headlineFont', 'change');
+    bindVal('twTextScale', state.tw, 'textScale');
+    bindVal('twAccentColor', state.tw, 'accentColor');
     bindVal('twPosition', state.tw, 'position', 'change');
     bindVal('twLogoMode', state.tw, 'logoMode', 'change');
     bindVal('twWatermark', state.tw, 'watermark');
@@ -1430,22 +2464,15 @@
     bindVal('twFocusY', state.tw, 'focusY');
     bindVal('twZoom', state.tw, 'zoom');
 
-    const subModeSel = document.getElementById('twSubMode');
-    if (subModeSel) {
-      subModeSel.addEventListener('change', () => {
-        state.tw.subMode = subModeSel.value === 'pill' ? 'pill' : 'price';
-        syncFormInputs();
-        render();
-      });
-    }
-
-    const botChk = document.getElementById('twHasBotScrim');
-    if (botChk) {
-      botChk.addEventListener('change', () => {
-        state.tw.hasBotScrim = botChk.checked;
-        render();
-      });
-    }
+    document.getElementById('twSubMode')?.addEventListener('change', (e) => {
+      state.tw.subMode = e.target.value === 'pill' ? 'pill' : 'price';
+      syncFormInputs();
+      render();
+    });
+    document.getElementById('twHasBotScrim')?.addEventListener('change', (e) => {
+      state.tw.hasBotScrim = e.target.checked;
+      render();
+    });
 
     bindVal('rkBigNum', state.rk, 'bigNum');
     bindVal('rkUnitWord', state.rk, 'unitWord');
@@ -1453,6 +2480,9 @@
     bindVal('rkEyebrow', state.rk, 'eyebrow');
     bindVal('rkTripSub', state.rk, 'tripSub');
     bindVal('rkLocationTag', state.rk, 'locationTag');
+    bindVal('rkSpecChips', state.rk, 'specChips');
+    bindVal('rkQuote', state.rk, 'quote');
+    bindVal('rkQuoteAuthor', state.rk, 'quoteAuthor');
     bindVal('rkFooterName', state.rk, 'footerName');
     bindVal('rkFooterSub', state.rk, 'footerSub');
     bindVal('rkFooterCta', state.rk, 'footerCta');
@@ -1464,15 +2494,17 @@
     bindVal('scDuration', state.sc, 'duration');
     bindVal('scTitle', state.sc, 'title');
     bindVal('scPriceLine', state.sc, 'priceLine');
+    bindVal('scCardHeading', state.sc, 'cardHeading');
     bindVal('scRows', state.sc, 'rowsText');
+    bindVal('scMetaLabel1', state.sc, 'metaLabel1');
     bindVal('scMeetingPoint', state.sc, 'meetingPoint');
+    bindVal('scMetaLabel2', state.sc, 'metaLabel2');
     bindVal('scFacilities', state.sc, 'facilities');
     bindVal('scFooterCta', state.sc, 'footerCta');
     bindVal('scFooterSocial', state.sc, 'footerSocial');
     bindVal('scBrandColor', state.sc, 'brandColor');
     bindVal('scFocusY', state.sc, 'focusY');
 
-    // Swatches for brand color
     document.querySelectorAll('[data-brand-swatch]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const col = btn.getAttribute('data-brand-swatch');
@@ -1484,23 +2516,20 @@
       });
     });
 
-    // Twibbon Background Photo upload
+    // Twibbon Background Photo
     const twFile = document.getElementById('twBgFile');
-    if (twFile) {
-      twFile.addEventListener('change', async () => {
-        const file = twFile.files && twFile.files[0];
-        if (!file) return;
-        try {
-          const { img } = await readImageFile(file);
-          twBgImg = img;
-          document.getElementById('twBgClearBtn')?.classList.remove('d-none');
-          document.getElementById('btnDlTwibbonJpg')?.classList.remove('disabled');
-          render();
-        } catch (err) {
-          alert(err.message || 'Gagal membaca gambar.');
-        }
-      });
-    }
+    twFile?.addEventListener('change', async () => {
+      const file = twFile.files && twFile.files[0];
+      if (!file) return;
+      try {
+        const { img } = await readImageFile(file);
+        twBgImg = img;
+        document.getElementById('twBgClearBtn')?.classList.remove('d-none');
+        render();
+      } catch (err) {
+        alert(err.message || 'Gagal membaca gambar.');
+      }
+    });
     document.getElementById('twBgClearBtn')?.addEventListener('click', () => {
       twBgImg = null;
       if (twFile) twFile.value = '';
@@ -1508,69 +2537,61 @@
       render();
     });
 
-    // Rekap single & bulk photo uploads
+    // Rekap single & bulk photos
     for (let i = 0; i < 5; i++) {
       const inp = document.getElementById(`rkFile${i}`);
       const clearBtn = document.getElementById(`rkClear${i}`);
       const focusInp = document.getElementById(`rkFocus${i}`);
       const thumb = document.getElementById(`rkThumb${i}`);
 
-      if (inp) {
-        inp.addEventListener('change', async () => {
-          const file = inp.files && inp.files[0];
-          if (!file) return;
-          try {
-            const { img, dataUrl } = await readImageFile(file);
-            rkImgs[i] = img;
-            if (thumb) thumb.innerHTML = `<img src="${dataUrl}" alt="">`;
-            clearBtn?.classList.remove('d-none');
-            render();
-          } catch (err) {
-            alert(err.message || 'Gagal membaca foto.');
-          }
-        });
-      }
-      if (clearBtn) {
-        clearBtn.addEventListener('click', () => {
-          rkImgs[i] = null;
-          if (inp) inp.value = '';
-          if (thumb) thumb.innerHTML = '<i class="bi bi-image"></i>';
-          clearBtn.classList.add('d-none');
+      inp?.addEventListener('change', async () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        try {
+          const { img, dataUrl } = await readImageFile(file);
+          rkImgs[i] = img;
+          if (thumb) thumb.innerHTML = `<img src="${dataUrl}" alt="">`;
+          clearBtn?.classList.remove('d-none');
           render();
-        });
-      }
-      if (focusInp) {
-        focusInp.addEventListener('input', () => {
-          state.rk.focusY[i] = Number(focusInp.value);
-          render();
-        });
-      }
-    }
-
-    const bulkInp = document.getElementById('rkBulkFiles');
-    if (bulkInp) {
-      bulkInp.addEventListener('change', async () => {
-        const files = [...(bulkInp.files || [])].slice(0, 5);
-        if (!files.length) return;
-        let idx = 0;
-        for (const f of files) {
-          while (idx < 5 && rkImgs[idx] !== null) idx++;
-          if (idx >= 5) break;
-          try {
-            const { img, dataUrl } = await readImageFile(f);
-            rkImgs[idx] = img;
-            const thumb = document.getElementById(`rkThumb${idx}`);
-            if (thumb) thumb.innerHTML = `<img src="${dataUrl}" alt="">`;
-            document.getElementById(`rkClear${idx}`)?.classList.remove('d-none');
-            idx++;
-          } catch (e) {}
+        } catch (err) {
+          alert(err.message || 'Gagal membaca foto.');
         }
-        bulkInp.value = '';
+      });
+      clearBtn?.addEventListener('click', () => {
+        rkImgs[i] = null;
+        if (inp) inp.value = '';
+        if (thumb) thumb.innerHTML = '<i class="bi bi-image"></i>';
+        clearBtn.classList.add('d-none');
+        render();
+      });
+      focusInp?.addEventListener('input', () => {
+        state.rk.focusY[i] = Number(focusInp.value);
         render();
       });
     }
 
-    // Fetch real booking stats button
+    const bulkInp = document.getElementById('rkBulkFiles');
+    bulkInp?.addEventListener('change', async () => {
+      const files = [...(bulkInp.files || [])].slice(0, 5);
+      if (!files.length) return;
+      let idx = 0;
+      for (const f of files) {
+        while (idx < 5 && rkImgs[idx] !== null) idx++;
+        if (idx >= 5) break;
+        try {
+          const { img, dataUrl } = await readImageFile(f);
+          rkImgs[idx] = img;
+          const thumb = document.getElementById(`rkThumb${idx}`);
+          if (thumb) thumb.innerHTML = `<img src="${dataUrl}" alt="">`;
+          document.getElementById(`rkClear${idx}`)?.classList.remove('d-none');
+          idx++;
+        } catch (e) {}
+      }
+      bulkInp.value = '';
+      render();
+    });
+
+    // Stats Fetch (Rekap)
     const fetchBtn = document.getElementById('btnFetchStats');
     if (fetchBtn) {
       const setPeriodPreset = (preset) => {
@@ -1580,20 +2601,20 @@
         const now = new Date();
         const fmt = (d) => d.toISOString().slice(0, 10);
         if (preset === 'last_week') {
-          const day = (now.getDay() + 6) % 7; // Mon=0
+          const day = (now.getDay() + 6) % 7;
           const thisMon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day);
           const lastMon = new Date(thisMon.getFullYear(), thisMon.getMonth(), thisMon.getDate() - 7);
           const lastSun = new Date(lastMon.getFullYear(), lastMon.getMonth(), lastMon.getDate() + 6);
           fromInp.value = fmt(lastMon);
           toInp.value = fmt(lastSun);
           state.rk.weekBadge = 'MINGGU LALU';
-          state.rk.eyebrow = 'REKAP TRIP MINGGU LALU';
+          state.rk.eyebrow = 'REKAP PERJALANAN MINGGU LALU';
         } else if (preset === 'this_month') {
           const first = new Date(now.getFullYear(), now.getMonth(), 1);
           fromInp.value = fmt(first);
           toInp.value = fmt(now);
           state.rk.weekBadge = 'BULAN INI';
-          state.rk.eyebrow = 'REKAP TRIP BULAN INI';
+          state.rk.eyebrow = 'REKAP PERJALANAN BULAN INI';
         } else if (preset === 'last_30') {
           const prev = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
           fromInp.value = fmt(prev);
@@ -1631,15 +2652,15 @@
           const j = await res.json();
           if (!j.ok) throw new Error('Gagal membaca statistik');
           state.rk.bigNum = j.suggested_plus || String(j.total_count || 0);
+          if (j.suggested_unit) state.rk.unitWord = j.suggested_unit;
+          captionDirty = false;
           syncFormInputs();
           render();
           if (infoEl) {
             infoEl.classList.remove('d-none');
             infoEl.innerHTML =
               `Total: <strong>${j.total_count}</strong> ` +
-              `(Wisata: ${j.tour_pax} pax / ${j.tour_cnt} ord, ` +
-              `Travel: ${j.travel_pax} pnp / ${j.travel_cnt} ord, ` +
-              `Rental: ${j.rental_cnt} ord) — diisi <strong>${j.suggested_plus}</strong>`;
+              `(Wisata: ${j.tour_pax} pax, Travel: ${j.travel_pax} pnp, PO Bus/Rental: ${j.rental_cnt} ord) — diisi <strong>${j.suggested_plus} ${j.suggested_unit || ''}</strong>`;
           }
         } catch (err) {
           if (infoEl) {
@@ -1662,7 +2683,6 @@
       a.click();
       a.remove();
     };
-
     const slug = (s) => String(s || 'konten').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'konten';
     const compSlug = slug(cfg.company_code || 'vst');
 
@@ -1700,32 +2720,30 @@
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       render();
       const url = canvas.toDataURL('image/jpeg', 0.94);
-      triggerDownload(url, `jadwal-${compSlug}-${slug(state.sc.title)}-${new Date().toISOString().slice(0, 10)}.jpg`);
+      triggerDownload(url, `poster-${compSlug}-${slug(state.sc.title)}-${new Date().toISOString().slice(0, 10)}.jpg`);
     });
 
     document.getElementById('btnDlSchedulePng')?.addEventListener('click', async () => {
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       render();
       const url = canvas.toDataURL('image/png');
-      triggerDownload(url, `jadwal-${compSlug}-${slug(state.sc.title)}-${new Date().toISOString().slice(0, 10)}.png`);
+      triggerDownload(url, `poster-${compSlug}-${slug(state.sc.title)}-${new Date().toISOString().slice(0, 10)}.png`);
     });
 
-    // Schedule mode photo upload
+    // Schedule photo upload
     const scFile = document.getElementById('scBgFile');
-    if (scFile) {
-      scFile.addEventListener('change', async () => {
-        const file = scFile.files && scFile.files[0];
-        if (!file) return;
-        try {
-          const { img } = await readImageFile(file);
-          scBgImg = img;
-          document.getElementById('scBgClearBtn')?.classList.remove('d-none');
-          render();
-        } catch (err) {
-          alert(err.message || 'Gagal membaca gambar.');
-        }
-      });
-    }
+    scFile?.addEventListener('change', async () => {
+      const file = scFile.files && scFile.files[0];
+      if (!file) return;
+      try {
+        const { img } = await readImageFile(file);
+        scBgImg = img;
+        document.getElementById('scBgClearBtn')?.classList.remove('d-none');
+        render();
+      } catch (err) {
+        alert(err.message || 'Gagal membaca gambar.');
+      }
+    });
     document.getElementById('scBgClearBtn')?.addEventListener('click', () => {
       scBgImg = null;
       if (scFile) scFile.value = '';
@@ -1733,15 +2751,23 @@
       render();
     });
 
-    // Fetch tour catalog & schedules
+    // Data Pull Controls (Travel, Fleet/PO Bus, Tours)
     document.getElementById('btnFetchTours')?.addEventListener('click', () => loadTours(true));
     document.getElementById('scPkgSelect')?.addEventListener('change', () => applyTourSelection());
+    document.getElementById('btnApplyTravelCity')?.addEventListener('click', () => applyTravelCitySelection());
+    document.getElementById('scTravelSearch')?.addEventListener('input', () => renderTravelRouteOptions());
+    document.getElementById('btnApplyTravelRoute')?.addEventListener('click', () => applyTravelRouteSelection());
+    document.getElementById('btnApplyFleet')?.addEventListener('click', () => applyFleetSelection());
 
-    // Auto-caption controls
+    // Caption controls
     const capBox = document.getElementById('csCaptionBox');
-    if (capBox) {
-      capBox.addEventListener('input', () => { captionDirty = true; });
-    }
+    capBox?.addEventListener('input', () => { captionDirty = true; });
+    document.getElementById('csCaptionVertical')?.addEventListener('change', (e) => {
+      state.captionVertical = e.target.value;
+      captionDirty = false;
+      saveState();
+      updateAutoCaption(true);
+    });
     document.getElementById('btnRefreshCaption')?.addEventListener('click', () => {
       captionDirty = false;
       updateAutoCaption(true);
@@ -1766,16 +2792,16 @@
       });
     }
 
-    // Database presets controls
+    // DB Presets & Reset
     document.getElementById('btnLoadDbPreset')?.addEventListener('click', () => applySelectedDbPreset());
     document.getElementById('btnSaveDbPreset')?.addEventListener('click', () => saveDbPreset());
     document.getElementById('btnDelDbPreset')?.addEventListener('click', () => deleteDbPreset());
-
-    // Reset button
     document.getElementById('btnResetStudio')?.addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEY);
       const fresh = defaultState();
       state.twPreset = fresh.twPreset;
+      state.twCatFilter = fresh.twCatFilter;
+      state.captionVertical = fresh.captionVertical;
       state.tw = fresh.tw;
       state.rk = fresh.rk;
       state.sc = fresh.sc;
@@ -1785,6 +2811,9 @@
     });
   }
 
+  // =========================================================================
+  // DB PRESETS CRUD
+  // =========================================================================
   function showPresetMsg(text, isErr = false) {
     const el = document.getElementById('csPresetMsg');
     if (!el) return;
@@ -1902,6 +2931,223 @@
     }
   }
 
+  // =========================================================================
+  // DATA PULL: TRAVEL, PO BUS ARMADA & PAKET WISATA
+  // =========================================================================
+  function setScheduleInfo(msg) {
+    const infoEl = document.getElementById('scToursInfo');
+    if (!infoEl) return;
+    infoEl.classList.remove('d-none');
+    infoEl.textContent = msg;
+  }
+
+  function renderTravelRouteOptions() {
+    const sel = document.getElementById('scTravelRoute');
+    if (!sel) return;
+    const kw = String(document.getElementById('scTravelSearch')?.value || '').trim().toLowerCase();
+    const routes = travelCache.routes || [];
+    const filtered = kw
+      ? routes.filter((r) => (`${r.name} ${r.code} ${r.pickup_city} ${r.delivery_city}`).toLowerCase().includes(kw))
+      : routes;
+
+    sel.innerHTML = '';
+    if (!filtered.length) {
+      sel.innerHTML = '<option value="">Tidak ada rute Travel aktif</option>';
+      return;
+    }
+    filtered.slice(0, 80).forEach((r) => {
+      const opt = document.createElement('option');
+      opt.value = String(r.id);
+      opt.textContent = `${r.name} (${r.price_text})`;
+      sel.appendChild(opt);
+    });
+  }
+
+  function applyTravelCitySelection() {
+    const citySel = document.getElementById('scTravelCity');
+    const cityId = citySel?.value || '';
+    const routes = travelCache.routes || [];
+    if (!routes.length) {
+      setScheduleInfo('Belum ada data rute Travel aktif di perusahaan ini — silakan isi manual.');
+      return;
+    }
+    const chosen = cityId
+      ? routes.filter((r) => String(r.pickup_city_id) === String(cityId))
+      : routes;
+    const cityObj = (travelCache.origin_cities || []).find((c) => String(c.id) === String(cityId));
+    const cityName = cityObj?.name || chosen[0]?.pickup_city || 'JABODETABEK';
+
+    const maxR = state.sc.ratio === '1:1' ? 6 : 8;
+    const pick = chosen.slice(0, maxR);
+    let minP = null;
+    pick.forEach((r) => {
+      if (r.base_price > 0 && (minP === null || r.base_price < minP)) minP = r.base_price;
+    });
+    const minText = minP ? (minP >= 1000000 ? `Rp ${(minP / 1000000).toFixed(1)} Jt` : `Rp ${Math.round(minP / 1000)}K`) : 'TERJANGKAU';
+
+    state.sc.badge = 'TRAVEL DOOR TO DOOR';
+    state.sc.scriptTop = 'Berangkat Setiap Hari';
+    state.sc.title = `TRAVEL DARI ${cityName.toUpperCase()}`;
+    state.sc.duration = 'JEMPUT DEPAN RUMAH • VIA TOL';
+    state.sc.priceLine = `MULAI ${minText} / SEAT`;
+    state.sc.cardHeading = 'DAFTAR RUTE & TARIF POPULER';
+    state.sc.metaLabel1 = 'AREA JEMPUT';
+    state.sc.meetingPoint = `${cityName} & Sekitarnya (Door to Door)`;
+    state.sc.metaLabel2 = 'FASILITAS';
+    state.sc.facilities = 'Full AC • Reclining Seat • Audio/Charger • Driver Ramah';
+    state.sc.rowsText = pick.map((r) => `${r.name} | ${r.price_text} | ${r.times_badge}`).join('\n');
+
+    captionDirty = false;
+    syncFormInputs();
+    render();
+    setScheduleInfo(`Terisi ${pick.length} rute Travel asal ${cityName} dari database.`);
+  }
+
+  function applyTravelRouteSelection() {
+    const sel = document.getElementById('scTravelRoute');
+    const route = (travelCache.routes || []).find((r) => String(r.id) === (sel?.value || ''));
+    if (!route) {
+      setScheduleInfo('Pilih rute Travel terlebih dahulu.');
+      return;
+    }
+
+    const tariffs = Array.isArray(route.tariffs) && route.tariffs.length
+      ? route.tariffs
+      : [{ category: 'Travel Reguler', price_text: route.price_text, seat_capacity: 10, note: 'Per Seat' }];
+
+    state.sc.badge = 'TARIF & JADWAL TRAVEL';
+    state.sc.scriptTop = '24 Jam Door to Door';
+    state.sc.title = String(route.name || 'TRAVEL').toUpperCase();
+    state.sc.duration = route.time_count > 0 ? `JAM: ${route.times_preview}` : 'BERANGKAT SETIAP HARI';
+    state.sc.priceLine = `MULAI ${route.price_text} / SEAT`;
+    state.sc.cardHeading = 'PILIHAN LAYANAN & KELAS TARIF';
+    state.sc.metaLabel1 = 'RUTE PERJALANAN';
+    state.sc.meetingPoint = `${route.pickup_city || 'Asal'} ⇄ ${route.delivery_city || 'Tujuan'} (Door to Door)`;
+    state.sc.metaLabel2 = 'JADWAL';
+    state.sc.facilities = route.time_count > 0
+      ? `Berangkat: ${route.times.slice(0, 7).join(', ')}`
+      : 'Berangkat Fleksibel Pagi • Siang • Sore • Malam';
+
+    state.sc.rowsText = tariffs.slice(0, 8).map((t) => {
+      const cat = t.category.replace(/^Carter Drop /i, 'Carter ');
+      const cap = t.seat_capacity > 0 ? `${t.seat_capacity} Seat` : 'Door to Door';
+      return `${cat} | ${t.price_text} | ${cap}`;
+    }).join('\n');
+
+    captionDirty = false;
+    syncFormInputs();
+    render();
+    setScheduleInfo(`Terisi tarif & jam rute "${route.name}" (${tariffs.length} kelas layanan).`);
+  }
+
+  function applyFleetSelection() {
+    const sel = document.getElementById('scFleetSelect');
+    const val = sel?.value || 'all';
+    const groups = fleetCache.groups || [];
+    if (!groups.length) {
+      setScheduleInfo('Belum ada armada aktif di database untuk perusahaan ini.');
+      return;
+    }
+
+    if (val === 'all') {
+      state.sc.badge = 'PO BUS & ARMADA';
+      state.sc.scriptTop = 'Armada Nyaman & Terawat';
+      state.sc.title = `ARMADA ${shortBrand.toUpperCase()}`;
+      state.sc.duration = `TOTAL ${fleetCache.total_units} UNIT SIAP BERANGKAT`;
+      state.sc.priceLine = 'HARGA TERBAIK • CREW PROFESIONAL';
+      state.sc.cardHeading = 'DAFTAR ARMADA & KAPASITAS SEAT';
+      state.sc.metaLabel1 = 'LAYANAN';
+      state.sc.meetingPoint = 'Study Tour • Ziarah • Gathering • Carter Drop • Wisata';
+      state.sc.metaLabel2 = 'FASILITAS';
+      state.sc.facilities = groups[0].facilities || 'Full AC • Reclining Seat • Karaoke • Charger';
+      state.sc.rowsText = groups.slice(0, 8).map((g) => (
+        `${g.short_label} | ${g.seat_label} | ${g.unit_count} Unit Ready`
+      )).join('\n');
+
+      captionDirty = false;
+      syncFormInputs();
+      render();
+      setScheduleInfo(`Terisi ${Math.min(8, groups.length)} tipe armada (total ${fleetCache.total_units} unit aktif).`);
+      return;
+    }
+
+    const g = groups.find((x) => x.key === val);
+    if (!g) return;
+    state.sc.badge = 'UNIT PARIWISATA READY';
+    state.sc.scriptTop = 'Armada Eksekutif';
+    state.sc.title = g.short_label.toUpperCase();
+    state.sc.duration = `KAPASITAS ${g.seat_label.toUpperCase()} • ${g.unit_count} UNIT READY`;
+    state.sc.priceLine = g.max_year > 0 ? `TAHUN ARMADA S.D. ${g.max_year}` : 'SIAP PERJALANAN JAUH';
+    state.sc.cardHeading = 'SPESIFIKASI & KEUNGGULAN UNIT';
+    state.sc.metaLabel1 = 'COCOK UNTUK';
+    state.sc.meetingPoint = 'Study Tour • Outing Kantor • Ziarah • Wisata Keluarga';
+    state.sc.metaLabel2 = 'FASILITAS';
+    state.sc.facilities = g.facilities;
+    state.sc.rowsText = [
+      `Kategori Unit | ${g.cat_name} | ${g.unit_count} Unit Aktif`,
+      `Kapasitas Kursi | ${g.seat_label} | Reclining Seat`,
+      `Kenyamanan Kabin | Full AC + Karaoke | TV LED & Sound`,
+      `Daya & Bagasi | USB Charger | Bagasi Luas`,
+    ].join('\n');
+
+    captionDirty = false;
+    syncFormInputs();
+    render();
+    setScheduleInfo(`Terisi detail armada "${g.display_name}".`);
+  }
+
+  async function loadSources() {
+    if (!cfg.sources_url) return;
+    try {
+      const u = new URL(cfg.sources_url, location.origin);
+      u.searchParams.set('company_id', cid);
+      u.searchParams.set('type', 'all');
+      const res = await fetch(u.toString(), { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      if (!j.ok) return;
+      sourcesLoaded = true;
+
+      travelCache = j.travel || { origin_cities: [], routes: [] };
+      fleetCache = j.fleet || { total_units: 0, groups: [], categories: [] };
+
+      const citySel = document.getElementById('scTravelCity');
+      if (citySel) {
+        citySel.innerHTML = '';
+        if (!travelCache.origin_cities.length) {
+          citySel.innerHTML = '<option value="">Belum ada rute Travel aktif</option>';
+        } else {
+          travelCache.origin_cities.forEach((c) => {
+            const opt = document.createElement('option');
+            opt.value = String(c.id);
+            opt.textContent = `Dari ${c.name} (${c.route_count} rute)`;
+            citySel.appendChild(opt);
+          });
+        }
+      }
+      renderTravelRouteOptions();
+
+      const fleetSel = document.getElementById('scFleetSelect');
+      if (fleetSel) {
+        fleetSel.innerHTML = '';
+        if (!fleetCache.groups.length) {
+          fleetSel.innerHTML = '<option value="">Belum ada armada aktif — isi manual</option>';
+        } else {
+          const allOpt = document.createElement('option');
+          allOpt.value = 'all';
+          allOpt.textContent = `Ringkasan Semua Armada (${fleetCache.total_units} Unit Aktif)`;
+          fleetSel.appendChild(allOpt);
+          fleetCache.groups.forEach((g) => {
+            const opt = document.createElement('option');
+            opt.value = g.key;
+            opt.textContent = `${g.display_name} (${g.unit_count} unit, ${g.seat_label})`;
+            fleetSel.appendChild(opt);
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
   function applyTourSelection() {
     const sel = document.getElementById('scPkgSelect');
     if (!sel || !sel.value) return;
@@ -1914,7 +3160,10 @@
     state.sc.title = String(pkg.destination || pkg.name || 'WISATA').split(',')[0].toUpperCase();
     state.sc.duration = pkg.duration_label || '2 HARI 1 MALAM';
     state.sc.priceLine = (pkg.headline_text || 'HUBUNGI ADMIN') + ' / ORANG';
-    state.sc.meetingPoint = pkg.meeting_point || 'Pelabuhan Kali Adem, Muara Angke';
+    state.sc.cardHeading = 'KEBERANGKATAN & DAFTAR HARGA';
+    state.sc.metaLabel1 = 'MEETING POINT';
+    state.sc.meetingPoint = pkg.meeting_point || 'Meeting Point Terkonfirmasi';
+    state.sc.metaLabel2 = 'INCLUDE';
 
     let rows = [];
     if (isOpen && Array.isArray(pkg.schedules) && pkg.schedules.length) {
@@ -1925,23 +3174,18 @@
       rows = pkg.schedules.map((s) => `${s.date_label} | ${s.price_text} | ${s.note}`);
     }
     if (rows.length) {
-      state.sc.rowsText = rows.slice(0, 6).join('\n');
+      state.sc.rowsText = rows.slice(0, 8).join('\n');
     }
 
-    const infoEl = document.getElementById('scToursInfo');
-    if (infoEl) {
-      infoEl.classList.remove('d-none');
-      infoEl.textContent = `Terisi otomatis dari paket "${pkg.name}" (${rows.length} baris jadwal/tier harga).`;
-    }
     captionDirty = false;
     syncFormInputs();
     render();
+    setScheduleInfo(`Terisi otomatis dari paket "${pkg.name}" (${rows.length} baris jadwal/tier harga).`);
   }
 
   async function loadTours(applyNow = false) {
     if (!cfg.tours_url) return;
     const sel = document.getElementById('scPkgSelect');
-    const infoEl = document.getElementById('scToursInfo');
     try {
       const u = new URL(cfg.tours_url, location.origin);
       u.searchParams.set('company_id', cid);
@@ -1952,7 +3196,7 @@
       if (sel) {
         sel.innerHTML = '';
         if (!toursCache.length) {
-          sel.innerHTML = '<option value="">Belum ada paket wisata aktif — silakan isi manual</option>';
+          sel.innerHTML = '<option value="">Belum ada paket wisata aktif — pilih Tab Rute Travel / PO Bus</option>';
         } else {
           toursCache.forEach((p) => {
             const opt = document.createElement('option');
@@ -1964,10 +3208,7 @@
         }
       }
     } catch (err) {
-      if (infoEl) {
-        infoEl.classList.remove('d-none');
-        infoEl.textContent = 'Gagal memuat katalog paket: ' + (err.message || 'error');
-      }
+      setScheduleInfo('Gagal memuat katalog paket: ' + (err.message || 'error'));
     }
   }
 
@@ -1977,6 +3218,7 @@
     await loadLogoDataUri();
     loadDbPresets();
     loadTours(false);
+    loadSources();
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => render()).catch(() => {});
     }

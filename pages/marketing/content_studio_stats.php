@@ -122,6 +122,15 @@ if ($totalCount >= 100) {
     $suggested = (string) $totalCount;
 }
 
+$suggestedUnit = match ($source) {
+    'tour'   => 'Peserta',
+    'travel' => 'Penumpang',
+    'rental' => 'Trip Bus',
+    default  => ($rentalCnt > 0 && $tourPax === 0 && $travelPax === 0)
+        ? 'Trip Bus'
+        : ($travelPax > $tourPax ? 'Penumpang' : 'Peserta'),
+};
+
 echo json_encode([
     'ok'             => true,
     'company_id'     => $cid,
@@ -135,4 +144,5 @@ echo json_encode([
     'rental_cnt'     => $rentalCnt,
     'total_count'    => $totalCount,
     'suggested_plus' => $suggested,
+    'suggested_unit' => $suggestedUnit,
 ]);

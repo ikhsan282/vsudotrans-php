@@ -237,3 +237,134 @@ html[data-bs-theme="dark"] .cs-stage-wrap {
   font-size: .74rem;
   color: var(--muted-color, #64748b);
 }
+
+.cs-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.cs-chip-btn {
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--text-color, #334155);
+  border-radius: 999px;
+  font-size: .73rem;
+  font-weight: 700;
+  padding: .24rem .68rem;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+
+.cs-chip-btn:hover {
+  border-color: #60a5fa;
+}
+
+.cs-chip-btn.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.cs-ratio-pills {
+  display: inline-flex;
+  background: var(--surface-muted, #f1f5f9);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.cs-ratio-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-color, #475569);
+  font-size: .71rem;
+  font-weight: 700;
+  padding: .2rem .52rem;
+  border-radius: 6px;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.cs-ratio-btn.active {
+  background: #2563eb;
+  color: #fff;
+}
+
+.cs-source-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.cs-source-tab {
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--text-color, #334155);
+  border-radius: 9px;
+  font-size: .78rem;
+  font-weight: 700;
+  padding: .36rem .75rem;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+
+.cs-source-tab.active {
+  background: rgba(37, 99, 235, .12);
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+html[data-bs-theme="dark"] .cs-source-tab.active {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, .2);
+}
+
+.cs-preset-grid.cs-grid-compact {
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.cs-cat-tag {
+  font-size: .64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  border-radius: 999px;
+  padding: 2px 7px;
+  flex-shrink: 0;
+}
+
+.cs-cat-travel {
+  background: rgba(220, 38, 38, .12);
+  color: #b91c1c;
+}
+
+.cs-cat-bus {
+  background: rgba(5, 150, 105, .13);
+  color: #047857;
+}
+
+.cs-cat-wisata {
+  background: rgba(2, 132, 199, .13);
+  color: #0369a1;
+}
+
+html[data-bs-theme="dark"] .cs-cat-travel {
+  background: rgba(248, 113, 113, .18);
+  color: #fca5a5;
+}
+
+html[data-bs-theme="dark"] .cs-cat-bus {
+  background: rgba(52, 211, 153, .18);
+  color: #6ee7b7;
+}
+
+html[data-bs-theme="dark"] .cs-cat-wisata {
+  background: rgba(56, 189, 248, .18);
+  color: #7dd3fc;
+}
