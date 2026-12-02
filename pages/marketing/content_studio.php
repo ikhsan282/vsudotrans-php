@@ -160,7 +160,7 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
 ?>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600;1,700&family=Great+Vibes&family=Montserrat:wght@700;800;900&family=Playfair+Display:ital,wght@0,700;0,800;0,900;1,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600;1,700&family=Fredoka:wght@600;700&family=Great+Vibes&family=Montserrat:wght@700;800;900&family=Pacifico&family=Playfair+Display:ital,wght@0,700;0,800;0,900;1,700&display=swap" rel="stylesheet">
 <link href="<?= e(APP_URL) ?>/assets/css/content_studio.css?v=<?= $cssVer ?>" rel="stylesheet">
 
 <main class="p-2 p-md-3 w-100 flex-grow-1 min-w-0">
@@ -704,6 +704,10 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                                 <button type="button" class="cs-swatch-btn" style="background:#1d4ed8;" data-brand-swatch="#1d4ed8" title="Royal Blue"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#b45309;" data-brand-swatch="#b45309" title="Amber Gold"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#1e293b;" data-brand-swatch="#1e293b" title="Midnight"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#0284c7;" data-brand-swatch="#0284c7" title="Ocean Cyan"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#059669;" data-brand-swatch="#059669" title="Tropical Emerald"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#db2777;" data-brand-swatch="#db2777" title="Vibrant Pink"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#ea580c;" data-brand-swatch="#ea580c" title="Sunset Coral"></button>
                             </div>
                         </div>
                     </div>
@@ -802,6 +806,16 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                             <button type="button" class="cs-chip-btn" data-sc-ops="loker_crew">Lowongan Driver &amp; Crew</button>
                         </div>
                     </div>
+                    <div class="mt-2 pt-2 border-top">
+                        <div class="cs-hint fw-semibold mb-1">Template Flyer Cerah Dual-Harga (1 Klik):</div>
+                        <div class="cs-filter-chips">
+                            <button type="button" class="cs-chip-btn" data-sc-vibrant="pulau_glass">Open Trip Glass 4:5</button>
+                            <button type="button" class="cs-chip-btn" data-sc-vibrant="pulau_split">Open Trip Split 4:5</button>
+                            <button type="button" class="cs-chip-btn" data-sc-vibrant="story_liburan">Flyer Story Liburan 9:16</button>
+                            <button type="button" class="cs-chip-btn" data-sc-vibrant="travel_dual">Travel Reguler vs Carter</button>
+                            <button type="button" class="cs-chip-btn" data-sc-vibrant="bus_dual">Medium vs Big Bus</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="cs-card">
@@ -829,6 +843,27 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                         <button type="button" class="cs-preset-btn" data-sc-theme="modern_grid">
                             <div class="cs-preset-title">Modern 2-Kolom Grid</div>
                             <div class="cs-preset-sub">Kartu 2 kolom rapi untuk banyak rute/bus</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-sc-theme="tropical_glass">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="cs-preset-title">Tropical Glass Dual-Price</div>
+                                <span class="cs-badge-new">Baru</span>
+                            </div>
+                            <div class="cs-preset-sub">Foto full-bleed cerah + 2 kartu harga kaca + WA/IG/TikTok</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-sc-theme="tropical_split">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="cs-preset-title">Tropical Split Dual-Card</div>
+                                <span class="cs-badge-new">Baru</span>
+                            </div>
+                            <div class="cs-preset-sub">2 kartu harga cerah berdampingan + footer gelombang laut</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-sc-theme="flyer_story">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="cs-preset-title">Flyer Lengkap Story 9:16</div>
+                                <span class="cs-badge-new">Baru</span>
+                            </div>
+                            <div class="cs-preset-sub">Header cerah + 2 harga + destinasi/jadwal + pita promo musiman</div>
                         </button>
                     </div>
                 </div>
@@ -891,8 +926,66 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                                 <button type="button" class="cs-chip-btn" data-stamp-target="sc" data-stamp-val="SISA 3 SEAT">Sisa 3 Seat</button>
                             </div>
                         </div>
+                        <div id="scVibrantFields" class="col-12 d-none">
+                            <div class="cs-vibrant-box">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="small fw-bold text-primary-emphasis"><i class="bi bi-stars me-1"></i>Konten Khusus Flyer Dual-Harga &amp; Promo Musiman</span>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-12 col-sm-4">
+                                        <label class="form-label small fw-semibold mb-1">Judul Kartu Harga 1</label>
+                                        <input type="text" id="scOpt1Title" class="form-control form-control-sm fw-bold" maxlength="28" placeholder="VIA ANGKE">
+                                    </div>
+                                    <div class="col-12 col-sm-4">
+                                        <label class="form-label small fw-semibold mb-1">Subjudul Kartu 1</label>
+                                        <input type="text" id="scOpt1Sub" class="form-control form-control-sm" maxlength="36" placeholder="Kapal Fery Tradisional">
+                                    </div>
+                                    <div class="col-12 col-sm-4">
+                                        <label class="form-label small fw-semibold mb-1">Nominal Harga 1</label>
+                                        <input type="text" id="scOpt1Price" class="form-control form-control-sm fw-bold" maxlength="28" placeholder="Rp 390.000">
+                                    </div>
+
+                                    <div class="col-12 col-sm-4">
+                                        <label class="form-label small fw-semibold mb-1">Judul Kartu Harga 2</label>
+                                        <input type="text" id="scOpt2Title" class="form-control form-control-sm fw-bold" maxlength="28" placeholder="VIA SPEEDBOAT">
+                                    </div>
+                                    <div class="col-12 col-sm-4">
+                                        <label class="form-label small fw-semibold mb-1">Subjudul Kartu 2</label>
+                                        <input type="text" id="scOpt2Sub" class="form-control form-control-sm" maxlength="36" placeholder="Pelabuhan Marina / Sunda">
+                                    </div>
+                                    <div class="col-12 col-sm-4">
+                                        <label class="form-label small fw-semibold mb-1">Nominal Harga 2</label>
+                                        <input type="text" id="scOpt2Price" class="form-control form-control-sm fw-bold" maxlength="28" placeholder="Rp 800.000">
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label class="form-label small fw-semibold mb-1">Pita Promo Musiman (Opsional)</label>
+                                        <div class="d-flex flex-wrap gap-1 cs-stamp-chips">
+                                            <input type="text" id="scSeasonalBanner" class="form-control form-control-sm flex-grow-1" style="min-width:170px;" maxlength="48" placeholder="Kosongkan jika tanpa pita musiman...">
+                                            <button type="button" class="cs-chip-btn" data-seasonal-val="">Kosong</button>
+                                            <button type="button" class="cs-chip-btn" data-seasonal-val="Liburan Natal &amp; Tahun Baru">Nataru</button>
+                                            <button type="button" class="cs-chip-btn" data-seasonal-val="Promo Long Weekend">Long Weekend</button>
+                                            <button type="button" class="cs-chip-btn" data-seasonal-val="Spesial Libur Lebaran">Libur Lebaran</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-6 col-sm-6">
+                                        <label class="form-label small fw-semibold mb-1">Handle Instagram</label>
+                                        <input type="text" id="scSocialIg" class="form-control form-control-sm" maxlength="40" placeholder="@mauratransmandiri">
+                                    </div>
+                                    <div class="col-6 col-sm-6">
+                                        <label class="form-label small fw-semibold mb-1">Handle TikTok</label>
+                                        <input type="text" id="scSocialTiktok" class="form-control form-control-sm" maxlength="40" placeholder="@mauratransmandiri">
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="cs-hint"><i class="bi bi-info-circle me-1"></i>Tip: Kolom <strong>Isi Info 1</strong> di bawah mendukung 2 titik berangkat/meeting point yang dipisah tanda <code>|</code> (contoh: <code>Start Pelabuhan Angke, JKT | Start Dermaga Sunda Kelapa</code>).</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="col-12">
-                            <label class="form-label small fw-semibold mb-1">Judul Bagian Tabel</label>
+                            <label class="form-label small fw-semibold mb-1">Judul Bagian Tabel / Destinasi</label>
                             <input type="text" id="scCardHeading" class="form-control form-control-sm" maxlength="50">
                         </div>
                         <div class="col-12">
@@ -933,6 +1026,10 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                                 <button type="button" class="cs-swatch-btn" style="background:#1d4ed8;" data-brand-swatch="#1d4ed8" title="Royal Blue"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#b45309;" data-brand-swatch="#b45309" title="Amber Gold"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#1e293b;" data-brand-swatch="#1e293b" title="Midnight"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#0284c7;" data-brand-swatch="#0284c7" title="Ocean Cyan"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#059669;" data-brand-swatch="#059669" title="Tropical Emerald"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#db2777;" data-brand-swatch="#db2777" title="Vibrant Pink"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#ea580c;" data-brand-swatch="#ea580c" title="Sunset Coral"></button>
                             </div>
                             <div class="form-check form-switch mt-2">
                                 <input class="form-check-input" type="checkbox" id="scSafeZone">

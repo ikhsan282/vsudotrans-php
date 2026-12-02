@@ -77,6 +77,32 @@ $fmtK = static function (float $amt): string {
     return 'Rp ' . number_format($amt, 0, ',', '.');
 };
 
+$fmtFull = static function (float $amt): string {
+    if ($amt <= 0) {
+        return 'Hubungi Admin';
+    }
+    return 'Rp ' . number_format($amt, 0, ',', '.');
+};
+
+// Cek ketersediaan kolom variant_options secara aman (kompatibel lintas versi migrasi)
+$hasVariantCol = false;
+$colRes = $db->query("SHOW COLUMNS FROM `tour_package_items` LIKE 'variant_options'");
+if ($colRes) {
+    $hasVariantCol = $colRes->num_rows > 0;
+    $colRes->close();
+}
+
+$itemCols = $hasVariantCol
+    ? 'name, category, sell_price, variant_options'
+    : 'name, category, sell_price, NULL AS variant_options';
+
+$stItems = $db->prepare(
+    "SELECT {$itemCols}
+       FROM tour_package_items
+      WHERE company_id = ? AND package_id = ?
+      ORDER BY sort_order ASC, id ASC"
+);
+
 $stSch = $db->prepare(
     "SELECT ts.id, ts.code, ts.start_date, ts.end_date, ts.quota_max, ts.price_per_pax_override, ts.status,
             COALESCE((
@@ -164,21 +190,138 @@ foreach ($pkgs as $p) {
     $durLabel  = $durNights > 0 ? "{$durDays} HARI {$durNights} MALAM" : "{$durDays} HARI";
     $headlinePrice = $baseP > 0 ? $baseP : (float) ($minTierPrice ?? 0);
 
+    // Tarik item paket wisata untuk highlight fasilitas/destinasi & kalkulasi dual-opsi kapal
+    $highlights      = [];
+    $variantDelta    = 0.0;
+    $hasBoatVariants = false;
+    $defaultVarLbl   = '';
+    $upgradeVarLbl   = '';
+
+    if ($stItems) {
+        $stItems->bind_param('ii', $cid, $pid);
+        $stItems->execute();
+        $itemRows = $stItems->get_result()->fetch_all(MYSQLI_ASSOC);
+        foreach ($itemRows as $ir) {
+            $iName = trim((string) ($ir['name'] ?? ''));
+            $iCat  = (string) ($ir['category'] ?? 'wajib');
+            if ($iName !== '' && $iCat === 'wajib' && count($highlights) < 5) {
+                $cleanName = preg_replace('/\s*\(.*?\)\s*/', ' ', $iName);
+                $cleanName = trim(preg_replace('/\s+/', ' ', (string) $cleanName));
+                if ($cleanName !== '' && !in_array($cleanName, $highlights, true)) {
+                    $highlights[] = $cleanName;
+                }
+            }
+            $rawVar = trim((string) ($ir['variant_options'] ?? ''));
+            if ($rawVar !== '' && str_starts_with($rawVar, '[')) {
+                $decoded = json_decode($rawVar, true);
+                if (is_array($decoded) && count($decoded) >= 2) {
+                    $defVar = $decoded[0];
+                    $maxVar = $decoded[0];
+                    foreach ($decoded as $vr) {
+                        if (!is_array($vr)) continue;
+                        if (!empty($vr['is_default'])) {
+                            $defVar = $vr;
+                        }
+                        if ((float) ($vr['sell_price'] ?? 0) > (float) ($maxVar['sell_price'] ?? 0)) {
+                            $maxVar = $vr;
+                        }
+                    }
+                    $defSell = (float) ($defVar['sell_price'] ?? 0);
+                    $maxSell = (float) ($maxVar['sell_price'] ?? 0);
+                    if ($maxSell > $defSell) {
+                        $hasBoatVariants = true;
+                        $variantDelta += ($maxSell - $defSell);
+                        if ($defaultVarLbl === '') {
+                            $defaultVarLbl = trim((string) ($defVar['label'] ?? 'Traditional'));
+                        }
+                        if ($upgradeVarLbl === '') {
+                            $upgradeVarLbl = trim((string) ($maxVar['label'] ?? 'SpeedBoat'));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    $mpRaw = trim((string) ($p['meeting_point'] ?? ''));
+    if ($hasBoatVariants && $variantDelta > 0 && $headlinePrice > 0) {
+        $opt2Price = $headlinePrice + $variantDelta;
+        $dualOptions = [
+            [
+                'title'       => 'VIA ANGKE',
+                'sub'         => ($defaultVarLbl ?: 'Traditional') . ' (Kapal Fery)',
+                'price'       => $headlinePrice,
+                'price_text'  => $fmtFull($headlinePrice),
+                'start_point' => 'Start ' . ($mpRaw !== '' ? $mpRaw : 'Pelabuhan Kali Adem, Angke'),
+            ],
+            [
+                'title'       => 'VIA SPEEDBOAT',
+                'sub'         => ($upgradeVarLbl ?: 'Premium SpeedBoat') . ' (Dermaga Marina)',
+                'price'       => $opt2Price,
+                'price_text'  => $fmtFull($opt2Price),
+                'start_point' => 'Start Dermaga Marina Ancol / Speedboat',
+            ],
+        ];
+    } elseif (count($tiers) >= 2) {
+        $t0 = $tiers[0];
+        $t1 = $tiers[1];
+        $p1 = $baseP > 0 ? $baseP : (float) $t0['price'];
+        $p2 = (float) $t1['price'];
+        $dualOptions = [
+            [
+                'title'       => $baseP > 0 ? 'OPEN TRIP' : strtoupper((string) $t0['label']),
+                'sub'         => $baseP > 0 ? 'Gabung Rombongan' : (string) $t0['note'],
+                'price'       => $p1,
+                'price_text'  => $fmtFull($p1),
+                'start_point' => 'Start ' . ($mpRaw !== '' ? $mpRaw : 'Meeting Point Utama'),
+            ],
+            [
+                'title'       => strtoupper((string) $t1['label']),
+                'sub'         => (string) ($t1['note'] ?: 'Private Group'),
+                'price'       => $p2,
+                'price_text'  => $fmtFull($p2),
+                'start_point' => 'Tanggal Bebas • Rombongan Sendiri',
+            ],
+        ];
+    } else {
+        $dualOptions = [
+            [
+                'title'       => $p['trip_mode'] === 'open_trip' ? 'OPEN TRIP' : 'PAKET HEMAT',
+                'sub'         => $durLabel,
+                'price'       => $headlinePrice,
+                'price_text'  => $headlinePrice > 0 ? $fmtFull($headlinePrice) : 'Hubungi Admin',
+                'start_point' => 'Start ' . ($mpRaw !== '' ? $mpRaw : 'Meeting Point Utama'),
+            ],
+            [
+                'title'       => 'PRIVATE TRIP',
+                'sub'         => 'Grup & Keluarga (Bebas Tanggal)',
+                'price'       => 0.0,
+                'price_text'  => 'Hubungi Admin',
+                'start_point' => 'Custom Jadwal & Rombongan',
+            ],
+        ];
+    }
+
     $out[] = [
         'id'              => $pid,
         'code'            => (string) $p['code'],
         'name'            => (string) $p['name'],
         'trip_mode'       => (string) $p['trip_mode'],
         'destination'     => (string) ($p['destination'] ?? ''),
-        'meeting_point'   => (string) ($p['meeting_point'] ?? ''),
+        'meeting_point'   => $mpRaw,
         'duration_label'  => $durLabel,
         'headline_price'  => $headlinePrice,
         'headline_text'   => $headlinePrice > 0 ? (($baseP > 0 ? 'CUMA ' : 'MULAI ') . str_replace('Rp ', '', $fmtK($headlinePrice))) : 'HUBUNGI ADMIN',
         'schedules'       => $schedules,
         'tiers'           => $tiers,
+        'dual_options'    => $dualOptions,
+        'highlights'      => $highlights,
     ];
 }
 
+if ($stItems) {
+    $stItems->close();
+}
 $stSch->close();
 $stSchFallback->close();
 $stTier->close();

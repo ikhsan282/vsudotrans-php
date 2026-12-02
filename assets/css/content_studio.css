@@ -401,3 +401,32 @@ html[data-bs-theme="dark"] .cs-cat-ops {
   border: 1px solid var(--border-color, #cbd5e1);
   box-shadow: 0 4px 14px rgba(15, 23, 42, .12);
 }
+
+.cs-vibrant-box {
+  background: rgba(2, 132, 199, .06);
+  border: 1px solid rgba(2, 132, 199, .24);
+  border-radius: 10px;
+  padding: .75rem;
+}
+
+html[data-bs-theme="dark"] .cs-vibrant-box {
+  background: rgba(56, 189, 248, .08);
+  border-color: rgba(56, 189, 248, .28);
+}
+
+.cs-badge-new {
+  font-size: .62rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: rgba(2, 132, 199, .14);
+  color: #0369a1;
+  flex-shrink: 0;
+}
+
+html[data-bs-theme="dark"] .cs-badge-new {
+  background: rgba(56, 189, 248, .22);
+  color: #7dd3fc;
+}

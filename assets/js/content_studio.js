@@ -364,6 +364,181 @@
     },
   };
 
+  const VIBRANT_THEMES = ['tropical_glass', 'tropical_split', 'flyer_story'];
+
+  const SCHEDULE_VIBRANT_PRESETS = {
+    pulau_glass: {
+      theme: 'tropical_glass',
+      ratio: '4:5',
+      brandColor: '#059669',
+      badge: 'OPENTRIP',
+      duration: '2D1N',
+      title: 'PULAU PARI',
+      scriptTop: 'Kepulauan Seribu',
+      opt1Title: 'VIA ANGKE',
+      opt1Sub: 'Kapal Fery Tradisional',
+      opt1Price: 'Rp 390.000',
+      opt2Title: 'VIA SPEEDBOAT',
+      opt2Sub: 'Pelabuhan Marina / Sunda',
+      opt2Price: 'Rp 800.000',
+      seasonalBanner: '',
+      promoStamp: '',
+      strikePrice: '',
+      priceLine: 'MULAI Rp 390.000 / ORANG',
+      cardHeading: 'DESTINASI & KEBERANGKATAN',
+      rowsText: [
+        'Pantai Pasir Perawan | Spot Favorit',
+        'Snorkeling 3 Spot | Foto Underwater',
+        'Bintang Rama & Lipi | Explore Pulau',
+        'Sunset Pantai Kresek | BBQ Malam',
+        'Homestay AC + Makan 3x | Full Include',
+      ].join('\n'),
+      metaLabel1: 'MEETING POINT',
+      meetingPoint: 'Start Pelabuhan Angke, JKT | Start Dermaga Marina Speedboat',
+      metaLabel2: 'INCLUDE',
+      facilities: 'Kapal PP • Homestay AC • Makan 3x • Snorkeling • Tour Guide',
+      footerCta: 'BOOK NOW',
+      socialIg: '@' + brandHandle,
+      socialTiktok: '@' + brandHandle,
+    },
+    pulau_split: {
+      theme: 'tropical_split',
+      ratio: '4:5',
+      brandColor: '#db2777',
+      badge: 'OPENTRIP',
+      duration: '2 HARI 1 MALAM | 2D1N',
+      title: 'PULAU TIDUNG',
+      scriptTop: 'Kepulauan Seribu',
+      opt1Title: 'VIA ANGKE',
+      opt1Sub: 'Kapal Fery Tradisional',
+      opt1Price: 'Rp 370.000',
+      opt2Title: 'VIA SPEEDBOAT',
+      opt2Sub: 'Pelabuhan Marina / Sunda',
+      opt2Price: 'Rp 800.000',
+      seasonalBanner: '',
+      promoStamp: '',
+      strikePrice: '',
+      priceLine: 'MULAI Rp 370.000 / ORANG',
+      cardHeading: 'DESTINASI FAVORIT',
+      rowsText: [
+        'Jembatan Cinta & Saung Cemara | Spot Foto',
+        'Snorkeling Perairan Tidung Kecil | Full Alat',
+        'Tidung Kecil & Banana Boat | Seru Bareng',
+        'Sepeda Keliling Pulau | Sunset Barat',
+        'Homestay AC + Makan 3x + BBQ | All In',
+      ].join('\n'),
+      metaLabel1: 'MEETING POINT',
+      meetingPoint: 'Start Pelabuhan Kali Adem, Angke | Start Dermaga Marina / Sunda',
+      metaLabel2: 'INCLUDE',
+      facilities: 'Kapal PP • Homestay AC • Makan 3x • Sepeda • Snorkeling • Dokumentasi',
+      footerCta: 'BOOK NOW',
+      socialIg: '@' + brandHandle,
+      socialTiktok: '@' + brandHandle,
+    },
+    story_liburan: {
+      theme: 'flyer_story',
+      ratio: '9:16',
+      brandColor: '#059669',
+      badge: 'OPEN TRIP',
+      duration: '2 HARI 1 MALAM',
+      title: 'Pulau Pari',
+      scriptTop: 'Kepulauan Seribu, Jakarta',
+      opt1Title: 'PELABUHAN ANGKE',
+      opt1Sub: 'Kapal Tradisional PP',
+      opt1Price: 'Rp 390.000/orang',
+      opt2Title: 'DERMAGA SPEEDBOAT',
+      opt2Sub: 'Marina Ancol / Sunda Kelapa',
+      opt2Price: 'Rp 800.000/orang',
+      seasonalBanner: 'Liburan Natal & Tahun Baru',
+      promoStamp: '',
+      strikePrice: '',
+      priceLine: 'MULAI Rp 390.000 / ORANG',
+      cardHeading: 'DESTINASI FAVORIT',
+      rowsText: [
+        'Pulau Dolphin / Bintang Rama',
+        'Pantai Pasir Perawan',
+        'Snorkeling Spot Terumbu Karang',
+        'Bukit Matahari & Pulau Tikus',
+        'Sunset & BBQ Pantai Malam',
+      ].join('\n'),
+      metaLabel1: 'JADWAL',
+      meetingPoint: 'Setiap Kamis – Jumat | Setiap Sabtu – Minggu',
+      metaLabel2: 'INCLUDE',
+      facilities: 'Kapal PP, Homestay AC, Makan 3x, Snorkeling, Guide',
+      footerCta: 'BOOK NOW',
+      socialIg: '@' + brandHandle,
+      socialTiktok: '@' + brandHandle,
+    },
+    travel_dual: {
+      theme: 'tropical_split',
+      ratio: '4:5',
+      brandColor: '#0284c7',
+      badge: 'TRAVEL EKSEKUTIF',
+      duration: 'BERANGKAT TIAP HARI',
+      title: 'JKT – BANDUNG',
+      scriptTop: 'Door to Door Via Tol',
+      opt1Title: 'TRAVEL REGULER',
+      opt1Sub: 'Harga Per Kursi (Hiace)',
+      opt1Price: 'Rp 250.000',
+      opt2Title: 'CARTER DROP',
+      opt2Sub: 'Private 1 Mobil (Max 6 Pax)',
+      opt2Price: 'Rp 1.250.000',
+      seasonalBanner: '',
+      promoStamp: '',
+      strikePrice: '',
+      priceLine: 'MULAI Rp 250.000 / SEAT',
+      cardHeading: 'LAYANAN & KEUNGGULAN TRAVEL',
+      rowsText: [
+        'Jemput Langsung Depan Rumah',
+        'Full Tol Cipularang • Cepat & Aman',
+        'Armada Hiace Premio & Innova Reborn',
+        '9x Jadwal Pagi – Siang – Malam',
+        'Gratis Bagasi Standar & Charger USB',
+      ].join('\n'),
+      metaLabel1: 'TITIK JEMPUT',
+      meetingPoint: 'Start Jabodetabek (Door to Door) | Tujuan Bandung Kota & Cimahi',
+      metaLabel2: 'FASILITAS',
+      facilities: 'Full AC • Reclining Seat • Audio/Charger • Driver Berpengalaman',
+      footerCta: 'BOOK NOW',
+      socialIg: '@' + brandHandle,
+      socialTiktok: '@' + brandHandle,
+    },
+    bus_dual: {
+      theme: 'tropical_glass',
+      ratio: '4:5',
+      brandColor: '#059669',
+      badge: 'SEWA BUS',
+      duration: 'JAWA & BALI',
+      title: 'PARIWISATA',
+      scriptTop: 'Jetbus 3+ Executive Class',
+      opt1Title: 'MEDIUM BUS',
+      opt1Sub: 'Kapasitas 31–33 Seat AC',
+      opt1Price: 'Rp 2.800.000',
+      opt2Title: 'BIG BUS SHD',
+      opt2Sub: 'Kapasitas 50–59 Seat Luxury',
+      opt2Price: 'Rp 4.200.000',
+      seasonalBanner: '',
+      promoStamp: '',
+      strikePrice: '',
+      priceLine: 'MULAI Rp 2,8 JT / HARI',
+      cardHeading: 'KEUNGGULAN ARMADA KAMI',
+      rowsText: [
+        'Jetbus 3+ SHD / MHD Terawat & Wangi',
+        'Full AC Dingin • Reclining Seat Nyaman',
+        'TV LED, Mic Karaoke & USB Charger',
+        'Bagasi Bawah Luas (Cocok Rombongan)',
+        'Crew Sabar, Rapi & Hafal Rute Wisata',
+      ].join('\n'),
+      metaLabel1: 'MELAYANI',
+      meetingPoint: 'Start Jabodetabek & Sekitarnya | Study Tour • Ziarah • Outing',
+      metaLabel2: 'FASILITAS',
+      facilities: 'Full AC • Reclining Seat • TV Karaoke • Charger • Asuransi',
+      footerCta: 'BOOK NOW',
+      socialIg: '@' + brandHandle,
+      socialTiktok: '@' + brandHandle,
+    },
+  };
+
   const CAROUSEL_PRESETS = {
     bus: {
       theme: 'executive_dark',
@@ -610,6 +785,15 @@
         priceLine: 'ARMADA TERAWAT • CREW PROFESIONAL',
         promoStamp: '',
         showSafeZone: false,
+        opt1Title: 'MEDIUM BUS',
+        opt1Sub: 'Kapasitas 31–33 Seat AC',
+        opt1Price: 'Rp 2.800.000',
+        opt2Title: 'BIG BUS SHD',
+        opt2Sub: 'Kapasitas 50–59 Seat Luxury',
+        opt2Price: 'Rp 4.200.000',
+        seasonalBanner: '',
+        socialIg: '@' + brandHandle,
+        socialTiktok: '@' + brandHandle,
         cardHeading: 'PILIHAN ARMADA BUS READY',
         rowsText: [
           'Big Bus Jetbus 3+ | 59 Seat | 21 Unit',
@@ -618,7 +802,7 @@
           'Medium Bus Jetbus 3+ | 31 Seat | 3 Unit',
         ].join('\n'),
         metaLabel1: 'LAYANAN',
-        meetingPoint: 'Study Tour • Ziarah • Gathering • Drop Bandara • Wisata Jawa–Bali',
+        meetingPoint: 'Start Jabodetabek & Sekitarnya | Study Tour • Ziarah • Gathering',
         metaLabel2: 'FASILITAS',
         facilities: 'Full AC • Reclining Seat • TV LED & Karaoke • USB Charger • Bagasi Luas',
         footerCta: 'Booking & Penawaran • WA ' + waNum,
@@ -639,6 +823,15 @@
         priceLine: 'MULAI 230K / SEAT',
         promoStamp: '',
         showSafeZone: false,
+        opt1Title: 'TRAVEL REGULER',
+        opt1Sub: 'Tarif Per Kursi (Hiace)',
+        opt1Price: 'Rp 250.000',
+        opt2Title: 'CARTER DROP',
+        opt2Sub: 'Private 1 Mobil Antar Alamat',
+        opt2Price: 'Rp 1.250.000',
+        seasonalBanner: '',
+        socialIg: '@' + brandHandle,
+        socialTiktok: '@' + brandHandle,
         cardHeading: 'DAFTAR RUTE & TARIF POPULER',
         rowsText: [
           'Jakarta - Bandung | Rp 250K | 9 Jadwal/Hari',
@@ -647,7 +840,7 @@
           'Bogor - Semarang | Rp 350K | 9 Jadwal/Hari',
         ].join('\n'),
         metaLabel1: 'AREA JEMPUT',
-        meetingPoint: 'Jakarta • Tangerang • Bekasi • Depok • Bogor (Door to Door)',
+        meetingPoint: 'Start Jabodetabek (Door to Door) | Jawa Barat • Jateng • Jatim',
         metaLabel2: 'FASILITAS',
         facilities: 'Full AC • Reclining Seat • Audio/Charger • Driver Berpengalaman',
         footerCta: 'Pesan Kursi Sekarang • WA ' + waNum,
@@ -668,6 +861,15 @@
         priceLine: 'MULAI 400K / ORANG',
         promoStamp: '',
         showSafeZone: false,
+        opt1Title: 'VIA ANGKE',
+        opt1Sub: 'Kapal Fery Tradisional',
+        opt1Price: 'Rp 390.000',
+        opt2Title: 'VIA SPEEDBOAT',
+        opt2Sub: 'Pelabuhan Marina / Sunda',
+        opt2Price: 'Rp 800.000',
+        seasonalBanner: '',
+        socialIg: '@' + brandHandle,
+        socialTiktok: '@' + brandHandle,
         cardHeading: 'KEBERANGKATAN & DAFTAR HARGA',
         rowsText: [
           'Pulau Pari 2H1M | Rp 400K | Open Trip',
@@ -676,7 +878,7 @@
           'Hiace Premio VIP | 11–14 Seat | Carter & Travel',
         ].join('\n'),
         metaLabel1: 'LAYANAN',
-        meetingPoint: 'Wisata Pulau & Darat • Travel Antar Kota • Sewa Bus & HiAce',
+        meetingPoint: 'Start Pelabuhan Angke, JKT | Start Dermaga Marina Speedboat',
         metaLabel2: 'INCLUDE',
         facilities: 'Transport Nyaman • Penginapan/Tour • Makan • Dokumentasi • Asuransi',
         footerCta: 'Booking Seat Sekarang • WA ' + waNum,
@@ -1066,6 +1268,221 @@
     ctx.textAlign = 'center';
     ctx.fillText('Area Caption / Tombol Bawah Reels & TikTok', W / 2, H - 150);
     ctx.restore();
+  }
+
+  // =========================================================================
+  // CANVAS 2D VECTOR HELPERS FOR VIBRANT DUAL-PRICE FLYERS
+  // =========================================================================
+  function drawBrushRibbon(c, cx, cy, w, h, fillColor, tiltRad = -0.04) {
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(tiltRad);
+    c.fillStyle = fillColor;
+    c.beginPath();
+    c.moveTo(-w * 0.48, -h * 0.36);
+    c.bezierCurveTo(-w * 0.16, -h * 0.56, w * 0.18, -h * 0.48, w * 0.49, -h * 0.28);
+    c.bezierCurveTo(w * 0.54, -h * 0.04, w * 0.51, h * 0.26, w * 0.46, h * 0.40);
+    c.bezierCurveTo(w * 0.14, h * 0.54, -w * 0.22, h * 0.48, -w * 0.49, h * 0.34);
+    c.bezierCurveTo(-w * 0.55, h * 0.08, -w * 0.52, -h * 0.16, -w * 0.48, -h * 0.36);
+    c.closePath();
+    c.fill();
+    // Accent bristle streaks on edges
+    c.globalAlpha = 0.42;
+    roundRectPath(c, -w * 0.44, -h * 0.48, w * 0.32, h * 0.14, 999);
+    c.fill();
+    roundRectPath(c, w * 0.14, h * 0.36, w * 0.30, h * 0.13, 999);
+    c.fill();
+    c.restore();
+  }
+
+  function drawOutlinedText(c, text, x, y, maxW, fillColor, strokeColor, strokeW, shadowColor = 'rgba(0,0,0,0.28)') {
+    c.save();
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.miterLimit = 2;
+    if (shadowColor && shadowColor !== 'transparent') {
+      c.shadowColor = shadowColor;
+      c.shadowBlur = 16;
+      c.shadowOffsetY = 6;
+    }
+    c.lineWidth = strokeW;
+    c.strokeStyle = strokeColor;
+    c.strokeText(text, x, y, maxW);
+    c.shadowColor = 'transparent';
+    c.fillStyle = fillColor;
+    c.fillText(text, x, y, maxW);
+    c.restore();
+  }
+
+  function drawSocialVectorIcon(c, kind, cx, cy, r, bgColor, fgColor = '#ffffff') {
+    c.save();
+    if (bgColor) {
+      c.fillStyle = bgColor;
+      c.beginPath();
+      c.arc(cx, cy, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.strokeStyle = fgColor;
+    c.fillStyle = fgColor;
+    c.lineWidth = Math.max(1.8, r * 0.14);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    if (kind === 'wa') {
+      c.beginPath();
+      c.arc(cx, cy - r * 0.04, r * 0.52, 0.35 * Math.PI, 2.15 * Math.PI);
+      c.lineTo(cx - r * 0.44, cy + r * 0.52);
+      c.closePath();
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy - r * 0.02, r * 0.22, Math.PI * 0.9, Math.PI * 1.9);
+      c.stroke();
+    } else if (kind === 'ig') {
+      const s = r * 0.95;
+      roundRectPath(c, cx - s / 2, cy - s / 2, s, s, s * 0.28);
+      c.stroke();
+      c.beginPath();
+      c.arc(cx, cy, s * 0.23, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.arc(cx + s * 0.25, cy - s * 0.25, s * 0.07, 0, Math.PI * 2);
+      c.fill();
+    } else if (kind === 'tiktok') {
+      c.beginPath();
+      c.moveTo(cx + r * 0.06, cy - r * 0.46);
+      c.lineTo(cx + r * 0.06, cy + r * 0.24);
+      c.arc(cx - r * 0.14, cy + r * 0.24, r * 0.20, 0, Math.PI * 1.5, false);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(cx + r * 0.06, cy - r * 0.46);
+      c.quadraticCurveTo(cx + r * 0.24, cy - r * 0.16, cx + r * 0.42, cy - r * 0.18);
+      c.stroke();
+    } else if (kind === 'pin') {
+      c.beginPath();
+      c.arc(cx, cy - r * 0.16, r * 0.38, Math.PI * 0.85, Math.PI * 2.15);
+      c.lineTo(cx, cy + r * 0.56);
+      c.closePath();
+      c.fill();
+      c.fillStyle = bgColor || '#ffffff';
+      c.beginPath();
+      c.arc(cx, cy - r * 0.16, r * 0.15, 0, Math.PI * 2);
+      c.fill();
+    } else if (kind === 'check') {
+      c.beginPath();
+      c.moveTo(cx - r * 0.42, cy + r * 0.02);
+      c.lineTo(cx - r * 0.12, cy + r * 0.34);
+      c.lineTo(cx + r * 0.44, cy - r * 0.32);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawWaveBand(c, W, H, waveTopY, colorPrimary, colorAccent) {
+    c.save();
+    if (colorAccent) {
+      c.fillStyle = colorAccent;
+      c.beginPath();
+      c.moveTo(0, waveTopY + 14);
+      c.bezierCurveTo(W * 0.26, waveTopY - 26, W * 0.62, waveTopY + 34, W, waveTopY - 8);
+      c.lineTo(W, H);
+      c.lineTo(0, H);
+      c.closePath();
+      c.fill();
+    }
+    c.fillStyle = colorPrimary;
+    c.beginPath();
+    c.moveTo(0, waveTopY + 6);
+    c.bezierCurveTo(W * 0.30, waveTopY + 38, W * 0.66, waveTopY - 24, W, waveTopY + 10);
+    c.lineTo(W, H);
+    c.lineTo(0, H);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  function drawSeasonalRibbon(c, W, cy, text, compact = false) {
+    const label = String(text || '').trim();
+    if (!label) return;
+    c.save();
+    const fSize = compact ? 22 : 25;
+    c.font = `800 ${fSize}px "Montserrat", "Plus Jakarta Sans", sans-serif`;
+    const bw = Math.min(W - 110, Math.max(380, c.measureText(label).width + 106));
+    const bh = compact ? 48 : 54;
+    const bx = (W - bw) / 2;
+    const by = cy - bh / 2;
+
+    c.shadowColor = 'rgba(0,0,0,0.34)';
+    c.shadowBlur = 16;
+    c.shadowOffsetY = 5;
+    const g = c.createLinearGradient(bx, by, bx + bw, by);
+    g.addColorStop(0, '#b91c1c');
+    g.addColorStop(0.5, '#ef4444');
+    g.addColorStop(1, '#ea580c');
+    c.fillStyle = g;
+    roundRectPath(c, bx, by, bw, bh, 999);
+    c.fill();
+    c.shadowColor = 'transparent';
+
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 3;
+    c.stroke();
+
+    // Inner gold hairline & star dots
+    c.strokeStyle = 'rgba(253,224,71,0.55)';
+    c.lineWidth = 1.2;
+    roundRectPath(c, bx + 5, by + 5, bw - 10, bh - 10, 999);
+    c.stroke();
+
+    c.fillStyle = '#fde047';
+    [bx + 26, bx + bw - 26].forEach((sx) => {
+      c.beginPath();
+      c.arc(sx, cy, 5, 0, Math.PI * 2);
+      c.fill();
+    });
+
+    c.fillStyle = '#ffffff';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(label, W / 2, cy + 1, bw - 74);
+    c.restore();
+  }
+
+  function drawTopBrandPillBadge(c, x, y) {
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.22)';
+    c.shadowBlur = 14;
+    c.shadowOffsetY = 4;
+    c.fillStyle = 'rgba(255,255,255,0.92)';
+    const bw = logoImg ? 186 : 168;
+    const bh = 58;
+    roundRectPath(c, x, y, bw, bh, 14);
+    c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = 'rgba(255,255,255,0.95)';
+    c.lineWidth = 1.5;
+    c.stroke();
+
+    let tx = x + 14;
+    if (logoImg) {
+      drawLogoContain(c, logoImg, x + 12, y + 9, 40, 40);
+      tx = x + 58;
+    }
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#0f172a';
+    c.font = '900 18px "Montserrat", "Plus Jakarta Sans", sans-serif';
+    c.fillText(shortBrand.toUpperCase(), tx, y + bh / 2 - 7, bw - (tx - x) - 10);
+    c.fillStyle = '#475569';
+    c.font = '700 11px "Plus Jakarta Sans", sans-serif';
+    c.fillText('OFFICIAL TRIP', tx, y + bh / 2 + 10, bw - (tx - x) - 10);
+    c.restore();
+  }
+
+  function splitMeetingPoints(rawStr) {
+    const parts = String(rawStr || '').split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 2) return parts.slice(0, 2);
+    if (parts.length === 1) return [parts[0], 'Booking Fleksibel via WhatsApp'];
+    return ['Start Pelabuhan / Pool Utama', 'Info Titik Kumpul via Admin'];
   }
 
   // =========================================================================
@@ -2052,12 +2469,898 @@
     return { W, H, ratio };
   }
 
+  function renderScheduleTropicalGlass(W, H, ratio, opts = {}) {
+    const sc = state.sc;
+    const isSq = ratio === '1:1';
+    const isStory = ratio === '9:16';
+    const brandHex = sc.brandColor || '#059669';
+
+    // 1. Bright full-bleed background
+    if (scBgImg) {
+      drawCoverImage(ctx, scBgImg, 0, 0, W, H, sc.focusY);
+    } else {
+      const sky = ctx.createLinearGradient(0, 0, W, H);
+      sky.addColorStop(0, '#0284c7');
+      sky.addColorStop(0.38, '#06b6d4');
+      sky.addColorStop(0.72, '#0d9488');
+      sky.addColorStop(1, '#064e3b');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+      // Warm sunlit glow top-right
+      const sun = ctx.createRadialGradient(W * 0.82, H * 0.14, 20, W * 0.82, H * 0.14, W * 0.55);
+      sun.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+      sun.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = sun;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Readability vignettes (airy bright mid-section, clear top & footer)
+    const topV = ctx.createLinearGradient(0, 0, 0, H * 0.34);
+    topV.addColorStop(0, 'rgba(6, 32, 52, 0.46)');
+    topV.addColorStop(1, 'rgba(6, 32, 52, 0)');
+    ctx.fillStyle = topV;
+    ctx.fillRect(0, 0, W, H * 0.34);
+
+    const botV = ctx.createLinearGradient(0, H * 0.64, 0, H);
+    botV.addColorStop(0, 'rgba(5, 24, 42, 0)');
+    botV.addColorStop(0.55, 'rgba(5, 24, 42, 0.52)');
+    botV.addColorStop(1, 'rgba(4, 18, 34, 0.84)');
+    ctx.fillStyle = botV;
+    ctx.fillRect(0, H * 0.64, W, H * 0.36);
+
+    // 2. Top Brand Pill + OPENTRIP Brush + Duration
+    const topPad = isSq ? 32 : (isStory ? 56 : 42);
+    drawTopBrandPillBadge(ctx, 42, topPad);
+
+    const badgeTxt = String(sc.badge || 'OPENTRIP').trim().toUpperCase();
+    const durTxt = String(sc.duration || '2D1N').trim().toUpperCase();
+    ctx.save();
+    const bCenterY = topPad + 30;
+    ctx.font = '900 22px "Montserrat", "Plus Jakarta Sans", sans-serif';
+    const bw = Math.min(270, Math.max(150, ctx.measureText(badgeTxt).width + 44));
+    drawBrushRibbon(ctx, 440, bCenterY, bw, 46, '#ef4444', -0.05);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeTxt, 440, bCenterY + 1, bw - 24);
+
+    if (durTxt) {
+      ctx.textAlign = 'left';
+      ctx.font = '900 40px "Fredoka", "Montserrat", sans-serif';
+      drawOutlinedText(ctx, durTxt, 440 + bw / 2 + 24, bCenterY + 2, W - (440 + bw / 2 + 64), '#ffffff', '#0f172a', 8);
+    }
+    ctx.restore();
+
+    // 3. Giant Outlined Headline + Brush Script Subtitle
+    const heroY = isSq ? 148 : (isStory ? 240 : 188);
+    const titleTxt = String(sc.title || 'PULAU PARI').trim().toUpperCase();
+    const titleSize = isSq ? 82 : (isStory ? 104 : 96);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = `700 ${titleSize}px "Fredoka", "Montserrat", sans-serif`;
+    drawOutlinedText(ctx, titleTxt, W / 2, heroY, W - 92, '#ffffff', '#0c3547', 16, 'rgba(0,0,0,0.34)');
+
+    const scriptTxt = String(sc.scriptTop || 'Kepulauan Seribu').trim();
+    const brushY = heroY + titleSize + 24;
+    if (scriptTxt) {
+      ctx.font = `${isSq ? 46 : 56}px "Pacifico", "Great Vibes", cursive`;
+      const sw = Math.min(W - 140, Math.max(400, ctx.measureText(scriptTxt).width + 130));
+      drawBrushRibbon(ctx, W / 2, brushY + 22, sw, isSq ? 66 : 78, brandHex, -0.025);
+      ctx.shadowColor = 'rgba(0,0,0,0.28)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(scriptTxt, W / 2, brushY + 18, sw - 54);
+    }
+    ctx.restore();
+
+    // Optional Seasonal Banner right below Hero
+    const hasSeasonal = String(sc.seasonalBanner || '').trim() !== '';
+    if (hasSeasonal) {
+      drawSeasonalRibbon(ctx, W, brushY + (isSq ? 88 : 106), sc.seasonalBanner, isSq);
+    }
+
+    // 4. Right-Side 2 Stacked Frosted Glassmorphism Price Cards
+    const footH = isSq ? 156 : (isStory ? 236 : 186);
+    const footTop = H - footH;
+    const cardsAreaTop = brushY + (hasSeasonal ? (isSq ? 132 : 158) : (isSq ? 82 : 108));
+    const cardsAreaBot = footTop - (isSq ? 24 : 36);
+    const availCardsH = Math.max(250, cardsAreaBot - cardsAreaTop);
+    const cardGap = isSq ? 16 : 22;
+    const gCardH = Math.min(isStory ? 210 : 182, Math.floor((availCardsH - cardGap) / 2));
+    const gCardW = isSq ? 470 : 495;
+    const gCardX = W - 44 - gCardW;
+    const firstCardY = cardsAreaTop + Math.max(0, Math.round((availCardsH - (gCardH * 2 + cardGap)) * 0.45));
+
+    const optsArr = [
+      { title: sc.opt1Title || 'VIA ANGKE', sub: sc.opt1Sub || 'Kapal Fery Tradisional', price: sc.opt1Price || 'Rp 390.000', strike: sc.strikePrice || '' },
+      { title: sc.opt2Title || 'VIA SPEEDBOAT', sub: sc.opt2Sub || 'Pelabuhan Marina / Sunda', price: sc.opt2Price || 'Rp 800.000', strike: '' },
+    ];
+
+    optsArr.forEach((opt, idx) => {
+      const cy = firstCardY + idx * (gCardH + cardGap);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.34)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = idx === 0 ? 'rgba(9, 44, 68, 0.58)' : 'rgba(6, 52, 66, 0.62)';
+      roundRectPath(ctx, gCardX, cy, gCardW, gCardH, 24);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Subtle inner highlight line top
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.2;
+      roundRectPath(ctx, gCardX + 6, cy + 6, gCardW - 12, gCardH - 12, 20);
+      ctx.stroke();
+
+      // Left accent bar
+      ctx.fillStyle = idx === 0 ? '#fde047' : '#38bdf8';
+      roundRectPath(ctx, gCardX + 18, cy + 24, 6, gCardH - 48, 3);
+      ctx.fill();
+
+      const tx = gCardX + 38;
+      const maxTw = gCardW - 58;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${isSq ? 26 : 30}px "Montserrat", "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(String(opt.title).toUpperCase(), tx, cy + Math.round(gCardH * 0.14), maxTw);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = `italic 600 ${isSq ? 16 : 18}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(String(opt.sub || ''), tx, cy + Math.round(gCardH * 0.36), maxTw);
+
+      if (opt.strike) {
+        ctx.font = '700 17px "Plus Jakarta Sans", sans-serif';
+        const sw = ctx.measureText(opt.strike).width;
+        const sy = cy + Math.round(gCardH * 0.52);
+        ctx.fillStyle = 'rgba(255,255,255,0.72)';
+        ctx.fillText(opt.strike, tx, sy);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(tx - 2, sy + 9);
+        ctx.lineTo(tx + sw + 2, sy + 9);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = idx === 0 ? '#fde047' : '#ffffff';
+      ctx.font = `700 ${isSq ? 38 : 44}px "Fredoka", "Montserrat", sans-serif`;
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(String(opt.price || ''), tx, cy + gCardH - Math.round(gCardH * 0.13), maxTw);
+      ctx.restore();
+    });
+
+    // Optional Floating Highlight Chip on Left Side (Story 9:16 or when rows exist)
+    const rawItems = String(sc.rowsText || '').split(/\r?\n/).map((s) => s.split('|')[0].trim()).filter(Boolean).slice(0, 4);
+    if (rawItems.length && (isStory || !scBgImg)) {
+      ctx.save();
+      const bx = 44;
+      const bw2 = W - gCardW - 116;
+      const bh2 = Math.min(gCardH * 2 + cardGap, 66 + rawItems.length * 46);
+      const by2 = firstCardY + Math.round((gCardH * 2 + cardGap - bh2) / 2);
+      ctx.fillStyle = 'rgba(7, 29, 48, 0.54)';
+      roundRectPath(ctx, bx, by2, bw2, bh2, 22);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.font = '800 17px "Montserrat", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(String(sc.cardHeading || 'INCLUDE PAKET').toUpperCase(), bx + 22, by2 + 20, bw2 - 44);
+      rawItems.forEach((it, i) => {
+        const iy = by2 + 56 + i * 44;
+        drawSocialVectorIcon(ctx, 'check', bx + 32, iy + 11, 11, brandHex, '#ffffff');
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(it, bx + 52, iy + 1, bw2 - 70);
+      });
+      ctx.restore();
+    }
+
+    // 5. Bottom Footer: Left BOOK NOW + WA/IG/TikTok | Right Checkmarked Meeting Points
+    const safeBotOffset = isStory ? 44 : 0;
+    const fBaseY = footTop - (isStory ? 18 : 0);
+    ctx.save();
+    const ctaTxt = String(sc.footerCta || 'BOOK NOW').trim().toUpperCase();
+    ctx.font = '900 20px "Montserrat", "Plus Jakarta Sans", sans-serif';
+    const ctaW = Math.min(260, Math.max(175, ctx.measureText(ctaTxt).width + 44));
+    ctx.fillStyle = '#f97316';
+    roundRectPath(ctx, 44, fBaseY, ctaW, 42, 999);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ctaTxt, 44 + ctaW / 2, fBaseY + 21, ctaW - 20);
+
+    const contacts = [
+      { kind: 'wa', text: waNum, col: '#22c55e' },
+      { kind: 'ig', text: sc.socialIg || ('@' + brandHandle), col: '#ec4899' },
+      { kind: 'tiktok', text: sc.socialTiktok || ('@' + brandHandle), col: '#0f172a' },
+    ];
+    contacts.forEach((ct, idx) => {
+      const ry = fBaseY + 58 + idx * 34;
+      drawSocialVectorIcon(ctx, ct.kind, 58, ry, 13, ct.col, '#ffffff');
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(ct.text, 82, ry + 1, 370);
+    });
+
+    const mPts = splitMeetingPoints(sc.meetingPoint);
+    mPts.forEach((pt, idx) => {
+      const py = fBaseY + 62 + idx * 46;
+      const px = 490;
+      drawSocialVectorIcon(ctx, 'check', px, py, 14, '#22c55e', '#ffffff');
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 19px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(pt, px + 26, py + 1, W - px - 68);
+    });
+    ctx.restore();
+
+    if (isStory) {
+      drawWaveBand(ctx, W, H, H - safeBotOffset, brandHex, '#38bdf8');
+    }
+
+    drawPromoStamp(W, sc.promoStamp, brandHex, '#fde68a', firstCardY - 40);
+    if (!opts.exporting && sc.showSafeZone && ratio === '9:16') {
+      drawSafeZoneOverlay(W, H);
+    }
+  }
+
+  function renderScheduleTropicalSplit(W, H, ratio, opts = {}) {
+    const sc = state.sc;
+    const isSq = ratio === '1:1';
+    const isStory = ratio === '9:16';
+    const brandHex = sc.brandColor || '#db2777';
+    const footerSplitY = isSq ? Math.round(H * 0.67) : (isStory ? Math.round(H * 0.66) : Math.round(H * 0.68));
+
+    // 1. Top Bright Photo + White Sand Footer Base
+    if (scBgImg) {
+      drawCoverImage(ctx, scBgImg, 0, 0, W, footerSplitY + 80, sc.focusY);
+    } else {
+      const sky = ctx.createLinearGradient(0, 0, W, footerSplitY + 80);
+      sky.addColorStop(0, '#0ea5e9');
+      sky.addColorStop(0.55, '#38bdf8');
+      sky.addColorStop(1, '#14b8a6');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, footerSplitY + 80);
+    }
+
+    // Subtle top scrim for pill/headline readability
+    const topV = ctx.createLinearGradient(0, 0, 0, footerSplitY * 0.55);
+    topV.addColorStop(0, 'rgba(6, 36, 62, 0.36)');
+    topV.addColorStop(1, 'rgba(6, 36, 62, 0)');
+    ctx.fillStyle = topV;
+    ctx.fillRect(0, 0, W, footerSplitY * 0.55);
+
+    // Smooth white beach blend into clean lower footer
+    const sandBlend = ctx.createLinearGradient(0, footerSplitY - 70, 0, footerSplitY + 35);
+    sandBlend.addColorStop(0, 'rgba(255,255,255,0)');
+    sandBlend.addColorStop(1, '#ffffff');
+    ctx.fillStyle = sandBlend;
+    ctx.fillRect(0, footerSplitY - 70, W, 106);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, footerSplitY + 34, W, H - (footerSplitY + 34));
+
+    // 2. Top Brand Pill + Top White Duration Pill
+    const topY = isSq ? 28 : (isStory ? 54 : 38);
+    drawTopBrandPillBadge(ctx, 40, topY);
+
+    const durTxt = String(sc.duration || '2 HARI 1 MALAM | 2D1N').trim().toUpperCase();
+    ctx.save();
+    ctx.font = '800 18px "Montserrat", "Plus Jakarta Sans", sans-serif';
+    const dw = Math.min(540, Math.max(240, ctx.measureText(durTxt).width + 48));
+    const dx = Math.max(245, Math.round((W - dw) / 2) + 60);
+    ctx.shadowColor = 'rgba(0,0,0,0.16)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ffffff';
+    roundRectPath(ctx, dx, topY + 8, dw, 42, 999);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(durTxt, dx + dw / 2, topY + 29, dw - 28);
+    ctx.restore();
+
+    // 3. Giant Outlined Headline + Cursive Script + Yellow Brush Banner
+    const headY = isSq ? 122 : (isStory ? 210 : 162);
+    const titleTxt = String(sc.title || 'PULAU TIDUNG').trim().toUpperCase();
+    const titleSize = isSq ? 78 : (isStory ? 96 : 88);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = `700 ${titleSize}px "Fredoka", "Montserrat", sans-serif`;
+    drawOutlinedText(ctx, titleTxt, W / 2, headY, W - 88, '#ffffff', '#0f2942', 14, 'rgba(0,0,0,0.28)');
+
+    const scriptTxt = String(sc.scriptTop || 'Kepulauan Seribu').trim();
+    let subBotY = headY + titleSize + 10;
+    if (scriptTxt) {
+      const sSize = isSq ? 40 : 48;
+      ctx.font = `${sSize}px "Pacifico", "Great Vibes", cursive`;
+      drawOutlinedText(ctx, scriptTxt, W / 2, subBotY, W - 120, '#ffffff', '#0f2942', 8, 'rgba(0,0,0,0.22)');
+      subBotY += sSize + 18;
+    }
+
+    const badgeTxt = String(sc.badge || 'OPENTRIP').trim().toUpperCase();
+    ctx.font = '900 28px "Montserrat", "Plus Jakarta Sans", sans-serif';
+    const bbw = Math.min(440, Math.max(250, ctx.measureText(badgeTxt).width + 76));
+    const brushCY = subBotY + 34;
+    drawBrushRibbon(ctx, W / 2, brushCY, bbw, 56, '#facc15', -0.02);
+    ctx.fillStyle = '#0f172a';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeTxt, W / 2, brushCY + 1, bbw - 40);
+    ctx.restore();
+
+    // Optional Seasonal Banner if set
+    if (String(sc.seasonalBanner || '').trim()) {
+      drawSeasonalRibbon(ctx, W, brushCY + 66, sc.seasonalBanner, true);
+    }
+
+    // 4. Dual Side-by-Side Vibrant Gradient Price Cards (with thick white border + drop shadow)
+    const pCardH = isSq ? 156 : (isStory ? 210 : 182);
+    const pCardY = footerSplitY - Math.round(pCardH * 0.44);
+    const cGap = 28;
+    const pCardW = Math.round((W - 88 - cGap) / 2);
+    const leftX = 44;
+
+    const cards = [
+      { title: sc.opt1Title || 'VIA ANGKE', sub: sc.opt1Sub || 'Kapal Fery Tradisional', price: sc.opt1Price || 'Rp 370.000', strike: sc.strikePrice || '' },
+      { title: sc.opt2Title || 'VIA SPEEDBOAT', sub: sc.opt2Sub || 'Pelabuhan Marina / Sunda', price: sc.opt2Price || 'Rp 800.000', strike: '' },
+    ];
+
+    cards.forEach((cd, i) => {
+      const cx = leftX + i * (pCardW + cGap);
+      ctx.save();
+      ctx.shadowColor = 'rgba(15,23,42,0.28)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      const g = ctx.createLinearGradient(cx, pCardY, cx + pCardW, pCardY + pCardH);
+      if (i === 0) {
+        g.addColorStop(0, shadeHex(brandHex, 8));
+        g.addColorStop(1, shadeHex(brandHex, -12));
+      } else {
+        g.addColorStop(0, shadeHex(brandHex, -8));
+        g.addColorStop(1, '#0284c7');
+      }
+      ctx.fillStyle = g;
+      roundRectPath(ctx, cx, pCardY, pCardW, pCardH, 22);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      const midX = cx + pCardW / 2;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${isSq ? 24 : 28}px "Montserrat", "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(String(cd.title).toUpperCase(), midX, pCardY + Math.round(pCardH * 0.12), pCardW - 34);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = `600 ${isSq ? 15 : 17}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(String(cd.sub || ''), midX, pCardY + Math.round(pCardH * 0.34), pCardW - 34);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillRect(cx + 36, pCardY + Math.round(pCardH * 0.52), pCardW - 72, 2);
+
+      if (cd.strike) {
+        ctx.font = '700 16px "Plus Jakarta Sans", sans-serif';
+        const sw = ctx.measureText(cd.strike).width;
+        const sy = pCardY + Math.round(pCardH * 0.54);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(cd.strike, midX, sy);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(midX - sw / 2 - 4, sy + 8);
+        ctx.lineTo(midX + sw / 2 + 4, sy + 8);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${isSq ? 38 : 44}px "Fredoka", "Montserrat", sans-serif`;
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(String(cd.price || ''), midX, pCardY + pCardH - Math.round(pCardH * 0.10), pCardW - 30);
+      ctx.restore();
+    });
+
+    // Optional Key Highlights Row in 9:16 Story above Footer
+    const footContentTop = pCardY + pCardH + (isSq ? 18 : 26);
+    if (isStory) {
+      const items = String(sc.rowsText || '').split(/\r?\n/).map((s) => s.split('|')[0].trim()).filter(Boolean).slice(0, 4);
+      if (items.length) {
+        ctx.save();
+        const boxY = footContentTop;
+        const boxH = 195;
+        ctx.fillStyle = '#f8fafc';
+        roundRectPath(ctx, 44, boxY, W - 88, boxH, 18);
+        ctx.fill();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = brandHex;
+        ctx.font = '800 18px "Montserrat", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(String(sc.cardHeading || 'FASILITAS & DESTINASI').toUpperCase(), 68, boxY + 18);
+        const colW = (W - 140) / 2;
+        items.forEach((it, idx) => {
+          const ix = 68 + (idx % 2) * colW;
+          const iy = boxY + 58 + Math.floor(idx / 2) * 56;
+          drawSocialVectorIcon(ctx, 'check', ix + 12, iy + 14, 12, brandHex, '#ffffff');
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText(it, ix + 34, iy + 3, colW - 44);
+        });
+        ctx.restore();
+      }
+    }
+
+    // 5. Clean White Footer Columns + Bottom Ocean Wave
+    const fRowY = isStory ? (H - 250) : footContentTop;
+    ctx.save();
+    const ctaTxt = String(sc.footerCta || 'BOOK NOW').trim().toUpperCase();
+    ctx.font = '900 20px "Montserrat", "Plus Jakarta Sans", sans-serif';
+    const ctaW = Math.min(250, Math.max(175, ctx.measureText(ctaTxt).width + 44));
+    ctx.fillStyle = brandHex;
+    roundRectPath(ctx, 48, fRowY, ctaW, 42, 999);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ctaTxt, 48 + ctaW / 2, fRowY + 21, ctaW - 20);
+
+    const contacts = [
+      { kind: 'wa', text: waNum, col: '#16a34a' },
+      { kind: 'ig', text: sc.socialIg || ('@' + brandHandle), col: '#db2777' },
+      { kind: 'tiktok', text: sc.socialTiktok || ('@' + brandHandle), col: '#0f172a' },
+    ];
+    contacts.forEach((ct, idx) => {
+      const ry = fRowY + 56 + idx * 32;
+      drawSocialVectorIcon(ctx, ct.kind, 60, ry, 12, ct.col, '#ffffff');
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(ct.text, 82, ry + 1, 360);
+    });
+
+    // Vertical divider
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(466, fRowY + 6, 2, 134);
+
+    // Right Departure Points
+    const mPts = splitMeetingPoints(sc.meetingPoint);
+    ctx.fillStyle = brandHex;
+    ctx.font = '800 15px "Montserrat", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(String(sc.metaLabel1 || 'TITIK BERANGKAT').toUpperCase(), 494, fRowY + 4);
+
+    mPts.forEach((pt, idx) => {
+      const py = fRowY + 48 + idx * 46;
+      drawSocialVectorIcon(ctx, 'check', 508, py, 13, '#16a34a', '#ffffff');
+      ctx.fillStyle = '#0f172a';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(pt, 532, py + 1, W - 564);
+    });
+    ctx.restore();
+
+    drawWaveBand(ctx, W, H, H - (isSq ? 34 : 48), '#0284c7', '#38bdf8');
+    drawPromoStamp(W, sc.promoStamp, brandHex, '#fde68a', pCardY - 38);
+    if (!opts.exporting && sc.showSafeZone && ratio === '9:16') {
+      drawSafeZoneOverlay(W, H);
+    }
+  }
+
+  function renderScheduleFlyerStory(W, H, ratio, opts = {}) {
+    const sc = state.sc;
+    const isSq = ratio === '1:1';
+    const isFeed = ratio === '4:5';
+    const brandHex = sc.brandColor || '#059669';
+    const rgb = hexToRgb(brandHex);
+
+    // Proportions adapt across 9:16 (primary), 4:5 & 1:1
+    const headerH = isSq ? 305 : (isFeed ? 400 : 565);
+    const photoH = isSq ? 210 : (isFeed ? 285 : 445);
+    const photoBot = headerH + photoH;
+    const footH = isSq ? 96 : (isFeed ? 112 : 148);
+    const footY = H - footH;
+
+    // 1. White Lower Canvas
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Band 1: Bright Sky Tropical Header
+    const hGrad = ctx.createLinearGradient(0, 0, 0, headerH);
+    hGrad.addColorStop(0, '#bae6fd');
+    hGrad.addColorStop(0.55, '#e0f2fe');
+    hGrad.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`);
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, 0, W, headerH + 30);
+
+    // Soft bright sun/clouds
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.beginPath();
+    ctx.arc(130, 80, 95, 0, Math.PI * 2);
+    ctx.arc(W - 95, 110, 120, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Circular Logo Badge Top-Center
+    const logoR = isSq ? 28 : (isFeed ? 34 : 44);
+    const logoCY = isSq ? 46 : (isFeed ? 54 : 74);
+    ctx.save();
+    ctx.shadowColor = 'rgba(15,23,42,0.16)';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(W / 2, logoCY, logoR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = brandHex;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (logoImg) {
+      drawLogoContain(ctx, logoImg, W / 2 - logoR * 0.72, logoCY - logoR * 0.72, logoR * 1.44, logoR * 1.44);
+    } else {
+      ctx.fillStyle = brandHex;
+      ctx.font = '900 18px "Montserrat", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(shortBrand.slice(0, 4).toUpperCase(), W / 2, logoCY);
+    }
+    ctx.restore();
+
+    // Yellow Top Pill: Badge + Duration
+    const badgeLine = [String(sc.badge || 'OPEN TRIP').trim(), String(sc.duration || '').trim()].filter(Boolean).join(' • ').toUpperCase();
+    const pillY = logoCY + logoR + (isSq ? 12 : 18);
+    ctx.save();
+    ctx.font = `900 ${isSq ? 18 : 22}px "Montserrat", "Plus Jakarta Sans", sans-serif`;
+    const pw = Math.min(W - 140, Math.max(240, ctx.measureText(badgeLine).width + 54));
+    ctx.fillStyle = '#facc15';
+    roundRectPath(ctx, (W - pw) / 2, pillY, pw, isSq ? 34 : 42, 999);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeLine, W / 2, pillY + (isSq ? 17 : 21), pw - 32);
+
+    // Giant Bold Outlined Script/Display Title (auto-scale cleanly if title is long)
+    const titleStr = String(sc.title || 'Pulau Pari').trim();
+    const isLongTitle = titleStr.length > 16;
+    const tY = pillY + (isSq ? 40 : (isFeed ? 52 : 62));
+    const tSize = isLongTitle
+      ? (isSq ? 50 : (isFeed ? 62 : 76))
+      : (isSq ? 66 : (isFeed ? 86 : 110));
+    ctx.font = isLongTitle
+      ? `700 ${tSize}px "Fredoka", "Montserrat", sans-serif`
+      : `${tSize}px "Pacifico", "Fredoka", cursive`;
+    ctx.textBaseline = 'top';
+    drawOutlinedText(ctx, titleStr, W / 2, isLongTitle ? tY + 12 : tY, W - 96, '#ffffff', brandHex, isSq ? 11 : 16, 'rgba(0,0,0,0.22)');
+
+    // Sparkle accents next to title
+    const drawSparkle = (sx, sy, sr) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sr);
+      ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
+      ctx.quadraticCurveTo(sx, sy, sx, sy + sr);
+      ctx.quadraticCurveTo(sx, sy, sx - sr, sy);
+      ctx.quadraticCurveTo(sx, sy, sx, sy - sr);
+      ctx.fill();
+    };
+    drawSparkle(118, tY + 24, 15);
+    drawSparkle(W - 118, tY + 38, 17);
+
+    // Location / Subtitle Pill with Vector Pin
+    const locTxt = String(sc.scriptTop || 'Kepulauan Seribu, Jakarta').trim();
+    if (locTxt) {
+      const locY = tY + tSize + (isSq ? 18 : (isFeed ? 28 : 42));
+      ctx.font = `700 ${isSq ? 18 : 22}px "Plus Jakarta Sans", sans-serif`;
+      const lw = Math.min(W - 140, Math.max(260, ctx.measureText(locTxt).width + 78));
+      const lh = isSq ? 36 : 44;
+      const lx = (W - lw) / 2;
+      ctx.fillStyle = '#ffffff';
+      roundRectPath(ctx, lx, locY, lw, lh, 999);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.28)`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      drawSocialVectorIcon(ctx, 'pin', lx + 26, locY + lh / 2, 12, '#ef4444', '#ef4444');
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(locTxt, W / 2 + 10, locY + lh / 2 + 1, lw - 62);
+    }
+    ctx.restore();
+
+    // 3. Band 2: Central Hero Photo Band with Curved Wave Cutout into White Info Zone
+    if (scBgImg) {
+      drawCoverImage(ctx, scBgImg, 0, headerH, W, photoH, sc.focusY);
+    } else {
+      const pGrad = ctx.createLinearGradient(0, headerH, W, photoBot);
+      pGrad.addColorStop(0, '#0284c7');
+      pGrad.addColorStop(0.5, '#06b6d4');
+      pGrad.addColorStop(1, brandHex);
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(0, headerH, W, photoH);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Upload Foto Wisata / Armada di Panel Kiri', W / 2, headerH + photoH / 2);
+    }
+
+    // Seasonal Promo Ribbon bridging Header & Photo
+    if (String(sc.seasonalBanner || '').trim()) {
+      drawSeasonalRibbon(ctx, W, headerH + 4, sc.seasonalBanner, isSq);
+    }
+
+    // Curved White Wave Divider at bottom of Hero Photo
+    drawWaveBand(ctx, W, photoBot + 4, photoBot - (isSq ? 24 : 36), '#ffffff', `rgba(${rgb.r},${rgb.g},${rgb.b},0.24)`);
+
+    // 4. Band 3: Lower Info Section (Dual Price Cards + Destinasi/Jadwal/Include)
+    const infoTop = photoBot + (isSq ? 8 : 14);
+    const padX = 44;
+    const innerW = W - padX * 2;
+
+    // 4A. Dual Price Cards Row
+    const pCardH = isSq ? 112 : (isFeed ? 132 : 176);
+    const pGap = 24;
+    const pW = (innerW - pGap) / 2;
+    const priceCards = [
+      { title: sc.opt1Title || 'PELABUHAN ANGKE', sub: sc.opt1Sub || 'Kapal Tradisional', price: sc.opt1Price || 'Rp 390.000/orang' },
+      { title: sc.opt2Title || 'DERMAGA SPEEDBOAT', sub: sc.opt2Sub || 'Marina / Sunda Kelapa', price: sc.opt2Price || 'Rp 800.000/orang' },
+    ];
+
+    priceCards.forEach((pc, idx) => {
+      const px = padX + idx * (pW + pGap);
+      const py = infoTop;
+      const headH = isSq ? 36 : (isFeed ? 40 : 48);
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(15,23,42,0.08)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 5;
+      ctx.fillStyle = '#f8fafc';
+      roundRectPath(ctx, px, py, pW, pCardH, 20);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = brandHex;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Clip top header bar cleanly
+      ctx.save();
+      roundRectPath(ctx, px, py, pW, pCardH, 20);
+      ctx.clip();
+      ctx.fillStyle = idx === 0 ? brandHex : shadeHex(brandHex, -12);
+      ctx.fillRect(px, py, pW, headH);
+      ctx.restore();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${isSq ? 16 : 19}px "Montserrat", "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(String(pc.title).toUpperCase(), px + pW / 2, py + headH / 2 + 1, pW - 24);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `800 ${isSq ? 27 : (isFeed ? 31 : 36)}px "Fredoka", "Montserrat", sans-serif`;
+      ctx.fillText(String(pc.price || ''), px + pW / 2, py + headH + Math.round((pCardH - headH) * 0.42), pW - 24);
+
+      if (pc.sub) {
+        ctx.fillStyle = '#475569';
+        ctx.font = `600 ${isSq ? 14 : 16}px "Plus Jakarta Sans", sans-serif`;
+        ctx.fillText(pc.sub, px + pW / 2, py + pCardH - (isSq ? 18 : 22), pW - 24);
+      }
+      ctx.restore();
+    });
+
+    // 4B. Destinasi Favorit (Left Box) + Jadwal & Include (Right Column)
+    const subTop = infoTop + pCardH + (isSq ? 14 : 22);
+    const subBot = footY - (isSq ? 14 : 24);
+    const subH = Math.max(150, subBot - subTop);
+    const leftW = Math.round(innerW * 0.54);
+    const rightX = padX + leftW + 22;
+    const rightW = padX + innerW - rightX;
+
+    // Left Destinasi Card
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    roundRectPath(ctx, padX, subTop, leftW, subH, 20);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.35)`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const destHeadTxt = String(sc.cardHeading || 'DESTINASI FAVORIT').toUpperCase();
+    ctx.fillStyle = brandHex;
+    roundRectPath(ctx, padX + 18, subTop + 16, Math.min(leftW - 36, 320), isSq ? 32 : 38, 999);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${isSq ? 15 : 17}px "Montserrat", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(destHeadTxt, padX + 18 + Math.min(leftW - 36, 320) / 2, subTop + 16 + (isSq ? 16 : 19), Math.min(leftW - 56, 300));
+
+    const maxItems = isSq ? 4 : 5;
+    const listItems = String(sc.rowsText || '').split(/\r?\n/).map((s) => s.split('|')[0].trim()).filter(Boolean).slice(0, maxItems);
+    const listStartY = subTop + (isSq ? 60 : 72);
+    const itemStep = Math.floor((subH - (listStartY - subTop) - 14) / Math.max(1, listItems.length));
+
+    listItems.forEach((it, idx) => {
+      const iy = listStartY + idx * itemStep;
+      const rowMid = iy + Math.round(itemStep * 0.44);
+      if (idx === 0) {
+        const hlH = Math.min(44, Math.max(32, itemStep - 8));
+        ctx.fillStyle = '#fef08a';
+        roundRectPath(ctx, padX + 18, rowMid - hlH / 2, leftW - 36, hlH, 10);
+        ctx.fill();
+      }
+      drawSocialVectorIcon(ctx, 'check', padX + 36, rowMid, 11, brandHex, '#ffffff');
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${isSq ? 17 : (isFeed ? 19 : 22)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(it, padX + 58, rowMid + 1, leftW - 78);
+    });
+    ctx.restore();
+
+    // Right Column: Jadwal + Include + Highlight Note + CTA Pill
+    ctx.save();
+    ctx.fillStyle = '#facc15';
+    roundRectPath(ctx, rightX, subTop, Math.min(rightW, 250), isSq ? 32 : 38, 999);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `800 ${isSq ? 15 : 17}px "Montserrat", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(sc.metaLabel1 || 'JADWAL').toUpperCase(), rightX + Math.min(rightW, 250) / 2, subTop + (isSq ? 16 : 19), Math.min(rightW - 20, 230));
+
+    const mPts = splitMeetingPoints(sc.meetingPoint);
+    mPts.forEach((pt, idx) => {
+      const py = subTop + (isSq ? 50 : 62) + idx * (isSq ? 32 : 42);
+      ctx.fillStyle = brandHex;
+      ctx.beginPath();
+      ctx.arc(rightX + 10, py, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${isSq ? 16 : (isFeed ? 17 : 19)}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(pt, rightX + 26, py + 1, rightW - 30);
+    });
+
+    const incY = subTop + (isSq ? 114 : (isFeed ? 142 : 168));
+    const ctaBtnH = isSq ? 40 : 48;
+    const incH = Math.max(54, subBot - ctaBtnH - 14 - incY);
+    if (incH >= 54) {
+      ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.08)`;
+      roundRectPath(ctx, rightX, incY, rightW, incH, 16);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.22)`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = brandHex;
+      ctx.font = '800 15px "Montserrat", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(String(sc.metaLabel2 || 'INCLUDE').toUpperCase(), rightX + 16, incY + 14);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.font = `600 ${isSq ? 14 : 18}px "Plus Jakarta Sans", sans-serif`;
+      const fLines = wrapTextLines(ctx, sc.facilities || '', rightW - 32, isSq ? 2 : 4);
+      let fy = incY + 40;
+      fLines.forEach((ln) => {
+        ctx.fillText(ln, rightX + 16, fy, rightW - 32);
+        fy += isSq ? 21 : 27;
+      });
+
+      if (incH >= 150) {
+        const badgeY = incY + incH - 42;
+        ctx.fillStyle = '#ffffff';
+        roundRectPath(ctx, rightX + 14, badgeY, rightW - 28, 30, 8);
+        ctx.fill();
+        ctx.fillStyle = brandHex;
+        ctx.font = '800 14px "Plus Jakarta Sans", sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('✓ Tanpa Minimal Orang • Siap Berangkat', rightX + 26, badgeY + 15, rightW - 52);
+      }
+    }
+
+    const ctaY = subBot - ctaBtnH;
+    const ctaGrad = ctx.createLinearGradient(rightX, ctaY, rightX + rightW, ctaY);
+    ctaGrad.addColorStop(0, '#f97316');
+    ctaGrad.addColorStop(1, '#ef4444');
+    ctx.fillStyle = ctaGrad;
+    roundRectPath(ctx, rightX, ctaY, rightW, ctaBtnH, 999);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${isSq ? 16 : 19}px "Montserrat", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(sc.footerCta || 'BOOK NOW').toUpperCase(), rightX + rightW / 2, ctaY + ctaBtnH / 2 + 1, rightW - 24);
+    ctx.restore();
+
+    // 5. Band 4: Solid Curved Bottom Contact Bar (WA | TikTok | IG)
+    drawWaveBand(ctx, W, H, footY - 12, brandHex, shadeHex(brandHex, 10));
+    const pills = [
+      { kind: 'wa', text: waNum },
+      { kind: 'tiktok', text: sc.socialTiktok || ('@' + brandHandle) },
+      { kind: 'ig', text: sc.socialIg || ('@' + brandHandle) },
+    ];
+    const pillGap = 18;
+    const cPillW = Math.floor((innerW - pillGap * 2) / 3);
+    const cPillH = isSq ? 46 : 54;
+    const cPillY = footY + Math.round((footH - cPillH) / 2);
+
+    pills.forEach((pl, idx) => {
+      const px = padX + idx * (cPillW + pillGap);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      roundRectPath(ctx, px, cPillY, cPillW, cPillH, 999);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      drawSocialVectorIcon(ctx, pl.kind, px + 26, cPillY + cPillH / 2, 13, '#ffffff', brandHex);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${isSq ? 15 : 17}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(pl.text, px + 48, cPillY + cPillH / 2 + 1, cPillW - 60);
+      ctx.restore();
+    });
+
+    drawPromoStamp(W, sc.promoStamp, brandHex, '#fde68a', headerH + 18);
+    if (!opts.exporting && sc.showSafeZone && ratio === '9:16') {
+      drawSafeZoneOverlay(W, H);
+    }
+  }
+
   function renderSchedulePoster(opts = {}) {
     const { W, H, ratio } = getScheduleDims();
     canvas.width = W;
     canvas.height = H;
     const sc = state.sc;
     const theme = sc.theme || 'clean_light';
+    if (theme === 'tropical_glass') {
+      renderScheduleTropicalGlass(W, H, ratio, opts);
+      return;
+    }
+    if (theme === 'tropical_split') {
+      renderScheduleTropicalSplit(W, H, ratio, opts);
+      return;
+    }
+    if (theme === 'flyer_story') {
+      renderScheduleFlyerStory(W, H, ratio, opts);
+      return;
+    }
     const isDark = theme === 'dark_gold';
     const isPromo = theme === 'promo_bold';
     const isGrid = theme === 'modern_grid';
@@ -2934,17 +4237,26 @@
 
     const sc = state.sc;
     const rows = String(sc.rowsText || '').split(/\r?\n/).filter(Boolean).slice(0, 8).map((r) => '• ' + r);
-    const emoji = vertical === 'bus' ? '🚌' : (vertical === 'travel' ? '🚐' : '📅');
+    const isVibrant = VIBRANT_THEMES.includes(sc.theme);
+    const emoji = vertical === 'bus' ? '🚌' : (vertical === 'travel' ? '🚐' : '🌴');
     const footerPrompt = vertical === 'bus'
       ? `Amankan unit tanggal pilihanmu 👉 WA ${waNum} | 🌐 ${brandWebsite}`
       : (vertical === 'travel'
         ? `Pesan kursi door to door sekarang 👉 WA ${waNum} | 🌐 ${brandWebsite}`
         : `Amankan seat sekarang 👉 WA ${waNum} | 🌐 ${brandWebsite}`);
+    const dualLines = isVibrant
+      ? [
+          sc.seasonalBanner ? `🔥 ${sc.seasonalBanner}` : '',
+          `💰 ${sc.opt1Title || 'Opsi 1'}${sc.opt1Sub ? ' (' + sc.opt1Sub + ')' : ''}: *${sc.opt1Price || '-'}*`,
+          `⚡ ${sc.opt2Title || 'Opsi 2'}${sc.opt2Sub ? ' (' + sc.opt2Sub + ')' : ''}: *${sc.opt2Price || '-'}*`,
+        ].filter(Boolean)
+      : [sc.priceLine ? `💰 ${sc.strikePrice ? sc.strikePrice + ' ➝ ' : ''}${sc.priceLine}` : ''].filter(Boolean);
+
     return [
       `${emoji} ${sc.badge || 'INFO LAYANAN'} — ${sc.title} (${sc.duration})`,
-      sc.priceLine ? `💰 ${sc.strikePrice ? sc.strikePrice + ' ➝ ' : ''}${sc.priceLine}` : '',
+      ...dualLines,
       ...rows,
-      `📍 ${sc.metaLabel1 || 'Info'}: ${sc.meetingPoint}`,
+      `📍 ${sc.metaLabel1 || 'Info'}: ${String(sc.meetingPoint || '').replace(/\s*\|\s*/g, ' • ')}`,
       `✅ ${sc.metaLabel2 || 'Fasilitas'}: ${sc.facilities}`,
       '',
       footerPrompt,
@@ -3108,6 +4420,15 @@
       ['scStrikePrice', state.sc, 'strikePrice'],
       ['scPriceLine', state.sc, 'priceLine'],
       ['scPromoStamp', state.sc, 'promoStamp'],
+      ['scOpt1Title', state.sc, 'opt1Title'],
+      ['scOpt1Sub', state.sc, 'opt1Sub'],
+      ['scOpt1Price', state.sc, 'opt1Price'],
+      ['scOpt2Title', state.sc, 'opt2Title'],
+      ['scOpt2Sub', state.sc, 'opt2Sub'],
+      ['scOpt2Price', state.sc, 'opt2Price'],
+      ['scSeasonalBanner', state.sc, 'seasonalBanner'],
+      ['scSocialIg', state.sc, 'socialIg'],
+      ['scSocialTiktok', state.sc, 'socialTiktok'],
       ['scCardHeading', state.sc, 'cardHeading'],
       ['scRows', state.sc, 'rowsText'],
       ['scMetaLabel1', state.sc, 'metaLabel1'],
@@ -3206,6 +4527,7 @@
     document.getElementById('rkOpsiBOnlyFields')?.classList.toggle('d-none', !['opsi_b', 'opsi_d'].includes(lay));
     document.getElementById('rkSpecWrap')?.classList.toggle('d-none', lay !== 'opsi_c');
     document.getElementById('rkQuoteWrap')?.classList.toggle('d-none', lay !== 'opsi_e');
+    document.getElementById('scVibrantFields')?.classList.toggle('d-none', !VIBRANT_THEMES.includes(state.sc.theme));
   }
 
   function wireControls() {
@@ -3266,13 +4588,34 @@
       });
     });
 
-    // Schedule operational quick-fill presets
+    // Schedule operational & vibrant quick-fill presets
     document.querySelectorAll('[data-sc-ops]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-sc-ops');
         const p = SCHEDULE_OPS_PRESETS[key];
         if (!p) return;
         Object.assign(state.sc, p);
+        captionDirty = false;
+        syncFormInputs();
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-sc-vibrant]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-sc-vibrant');
+        const p = SCHEDULE_VIBRANT_PRESETS[key];
+        if (!p) return;
+        Object.assign(state.sc, p);
+        captionDirty = false;
+        syncFormInputs();
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-seasonal-val]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.sc.seasonalBanner = btn.getAttribute('data-seasonal-val') || '';
         captionDirty = false;
         syncFormInputs();
         render();
@@ -3321,7 +4664,11 @@
     document.querySelectorAll('[data-sc-theme]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const th = btn.getAttribute('data-sc-theme');
-        state.sc.theme = ['clean_light', 'dark_gold', 'promo_bold', 'modern_grid'].includes(th) ? th : 'clean_light';
+        const validThemes = ['clean_light', 'dark_gold', 'promo_bold', 'modern_grid', ...VIBRANT_THEMES];
+        state.sc.theme = validThemes.includes(th) ? th : 'clean_light';
+        if (state.sc.theme === 'flyer_story') {
+          state.sc.ratio = '9:16';
+        }
         syncFormInputs();
         render();
       });
@@ -3398,6 +4745,15 @@
     bindVal('scStrikePrice', state.sc, 'strikePrice');
     bindVal('scPriceLine', state.sc, 'priceLine');
     bindVal('scPromoStamp', state.sc, 'promoStamp');
+    bindVal('scOpt1Title', state.sc, 'opt1Title');
+    bindVal('scOpt1Sub', state.sc, 'opt1Sub');
+    bindVal('scOpt1Price', state.sc, 'opt1Price');
+    bindVal('scOpt2Title', state.sc, 'opt2Title');
+    bindVal('scOpt2Sub', state.sc, 'opt2Sub');
+    bindVal('scOpt2Price', state.sc, 'opt2Price');
+    bindVal('scSeasonalBanner', state.sc, 'seasonalBanner');
+    bindVal('scSocialIg', state.sc, 'socialIg');
+    bindVal('scSocialTiktok', state.sc, 'socialTiktok');
     bindVal('scCardHeading', state.sc, 'cardHeading');
     bindVal('scRows', state.sc, 'rowsText');
     bindVal('scMetaLabel1', state.sc, 'metaLabel1');
@@ -3898,7 +5254,10 @@
     }
     return [
       `${state.sc.badge} - ${state.sc.title} (${state.sc.duration})`,
-      state.sc.strikePrice ? `Harga dari ${state.sc.strikePrice} menjadi ${state.sc.priceLine}` : state.sc.priceLine,
+      VIBRANT_THEMES.includes(state.sc.theme)
+        ? `${state.sc.opt1Title}: ${state.sc.opt1Price} | ${state.sc.opt2Title}: ${state.sc.opt2Price}`
+        : (state.sc.strikePrice ? `Harga dari ${state.sc.strikePrice} menjadi ${state.sc.priceLine}` : state.sc.priceLine),
+      state.sc.seasonalBanner || '',
       state.sc.rowsText,
       `${state.sc.metaLabel1}: ${state.sc.meetingPoint}`,
       `${state.sc.metaLabel2}: ${state.sc.facilities}`,
@@ -4304,6 +5663,24 @@
       return `${cat} | ${t.price_text} | ${cap}`;
     }).join('\n');
 
+    // Isi Kartu Dual-Harga otomatis dari tarif Reguler vs Carter rute ini
+    const t0 = tariffs[0];
+    const tAlt = tariffs.find((t) => /carter|drop|private/i.test(t.category)) || tariffs[1] || t0;
+    if (t0) {
+      state.sc.opt1Title = String(t0.category).replace(/^Travel\s+/i, '').toUpperCase().slice(0, 26) || 'TRAVEL REGULER';
+      state.sc.opt1Sub = t0.seat_capacity > 0 ? `${t0.seat_capacity} Seat • Per Kursi` : 'Harga Per Kursi';
+      state.sc.opt1Price = t0.price_text;
+    }
+    if (tAlt && tAlt !== t0) {
+      state.sc.opt2Title = String(tAlt.category).replace(/^Carter Drop\s*/i, 'CARTER ').toUpperCase().slice(0, 26);
+      state.sc.opt2Sub = tAlt.seat_capacity > 0 ? `Private ${tAlt.seat_capacity} Seat` : 'Private 1 Mobil';
+      state.sc.opt2Price = tAlt.price_text;
+    } else {
+      state.sc.opt2Title = 'CARTER DROP';
+      state.sc.opt2Sub = 'Private 1 Mobil Antar Alamat';
+      state.sc.opt2Price = 'Hubungi Admin';
+    }
+
     captionDirty = false;
     syncFormInputs();
     render();
@@ -4333,6 +5710,20 @@
       state.sc.rowsText = groups.slice(0, 8).map((g) => (
         `${g.short_label} | ${g.seat_label} | ${g.unit_count} Unit Ready`
       )).join('\n');
+
+      // Isi Kartu Dual-Harga untuk perbandingan kategori armada (mis. Medium vs Big Bus)
+      const med = groups.find((x) => /medium/i.test(x.cat_name) || (x.max_seat >= 25 && x.max_seat <= 38)) || groups[groups.length - 1];
+      const big = groups.find((x) => /big/i.test(x.cat_name) || x.max_seat >= 45) || groups[0];
+      if (med) {
+        state.sc.opt1Title = String(med.cat_name || med.short_label).toUpperCase().slice(0, 26);
+        state.sc.opt1Sub = `${med.seat_label} • ${med.unit_count} Unit`;
+        state.sc.opt1Price = med.unit_count + ' Unit Ready';
+      }
+      if (big && big !== med) {
+        state.sc.opt2Title = String(big.cat_name || big.short_label).toUpperCase().slice(0, 26);
+        state.sc.opt2Sub = `${big.seat_label} • ${big.unit_count} Unit`;
+        state.sc.opt2Price = big.unit_count + ' Unit Ready';
+      }
 
       captionDirty = false;
       syncFormInputs();
@@ -4425,18 +5816,42 @@
     if (!pkg) return;
 
     const isOpen = pkg.trip_mode === 'open_trip';
-    state.sc.badge = isOpen ? 'JADWAL OPEN TRIP' : 'PAKET PRIVATE TRIP';
-    state.sc.scriptTop = isOpen ? 'Open Trip Spesial' : 'Private Trip & Gathering';
-    state.sc.title = String(pkg.destination || pkg.name || 'WISATA').split(',')[0].toUpperCase();
+    const isVib = VIBRANT_THEMES.includes(state.sc.theme);
+    state.sc.badge = isOpen ? (isVib ? 'OPENTRIP' : 'JADWAL OPEN TRIP') : (isVib ? 'PRIVATE TRIP' : 'PAKET PRIVATE TRIP');
+    state.sc.scriptTop = String(pkg.destination || (isOpen ? 'Open Trip Spesial' : 'Private Trip & Gathering')).trim();
+    const cleanedTitle = String(pkg.destination || pkg.name || 'WISATA')
+      .split(',')[0]
+      .replace(/^(open\s+trip|private\s+trip|paket\s+wisata)\s+/i, '')
+      .replace(/\s+\d+[hd]\d+[mn]$/i, '')
+      .trim();
+    const titleFormatted = state.sc.theme === 'flyer_story' ? cleanedTitle : cleanedTitle.toUpperCase();
+    state.sc.title = titleFormatted || 'WISATA';
     state.sc.duration = pkg.duration_label || '2 HARI 1 MALAM';
     state.sc.priceLine = (pkg.headline_text || 'HUBUNGI ADMIN') + ' / ORANG';
-    state.sc.cardHeading = 'KEBERANGKATAN & DAFTAR HARGA';
+    state.sc.cardHeading = (Array.isArray(pkg.highlights) && pkg.highlights.length && VIBRANT_THEMES.includes(state.sc.theme))
+      ? 'DESTINASI & INCLUDE PAKET'
+      : 'KEBERANGKATAN & DAFTAR HARGA';
     state.sc.metaLabel1 = 'MEETING POINT';
-    state.sc.meetingPoint = pkg.meeting_point || 'Meeting Point Terkonfirmasi';
     state.sc.metaLabel2 = 'INCLUDE';
 
+    if (Array.isArray(pkg.dual_options) && pkg.dual_options.length >= 2) {
+      const o1 = pkg.dual_options[0];
+      const o2 = pkg.dual_options[1];
+      state.sc.opt1Title = o1.title || 'OPEN TRIP';
+      state.sc.opt1Sub = o1.sub || '';
+      state.sc.opt1Price = o1.price_text || 'Hubungi Admin';
+      state.sc.opt2Title = o2.title || 'PRIVATE TRIP';
+      state.sc.opt2Sub = o2.sub || '';
+      state.sc.opt2Price = o2.price_text || 'Hubungi Admin';
+      state.sc.meetingPoint = [o1.start_point, o2.start_point].filter(Boolean).join(' | ') || (pkg.meeting_point || 'Meeting Point Terkonfirmasi');
+    } else {
+      state.sc.meetingPoint = pkg.meeting_point || 'Meeting Point Terkonfirmasi';
+    }
+
     let rows = [];
-    if (isOpen && Array.isArray(pkg.schedules) && pkg.schedules.length) {
+    if (VIBRANT_THEMES.includes(state.sc.theme) && Array.isArray(pkg.highlights) && pkg.highlights.length) {
+      rows = pkg.highlights;
+    } else if (isOpen && Array.isArray(pkg.schedules) && pkg.schedules.length) {
       rows = pkg.schedules.map((s) => `${s.date_label} | ${s.price_text} | ${s.note}`);
     } else if (Array.isArray(pkg.tiers) && pkg.tiers.length) {
       rows = pkg.tiers.map((t) => `${t.label} | ${t.price_text} | ${t.note}`);
