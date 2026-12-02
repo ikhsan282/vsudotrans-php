@@ -1255,12 +1255,38 @@ salary_adj_ensure_schema();
 // Hapus entri agregat sementara legacy_salary_adj agar digantikan oleh source_type='salary_adjustment' tanpa duplikasi kas
 $db->query("DELETE FROM cash_transactions WHERE company_id = {$dstCid} AND source_type = 'legacy_salary_adj'");
 
+$compIdByOldId   = [];
 $compNameByOldId = [];
+$chkPcStmt = $db->prepare('SELECT id, name FROM payroll_components WHERE company_id = ? AND (code = ? OR LOWER(TRIM(name)) = LOWER(TRIM(?))) LIMIT 1');
+$insPcStmt = $db->prepare('INSERT INTO payroll_components (company_id, code, name, is_active, note, created_user, created_date) VALUES (?, ?, ?, 1, ?, ?, ?)');
 foreach ($data['HumanPayroll.PayrollComponent'] as $pc) {
-    if ((int) ($pc['CompanyId'] ?? $srcCid) === $srcCid) {
-        $compNameByOldId[(int) ($pc['Id'] ?? 0)] = mig_str_or_null($pc['Name'] ?? null, 100) ?: 'Upah Dasar Harian';
+    if ((int) ($pc['CompanyId'] ?? $srcCid) !== $srcCid) {
+        continue;
     }
+    $oldPcId   = (int) ($pc['Id'] ?? 0);
+    $pcName    = mig_str_or_null($pc['Name'] ?? null, 100) ?: 'Upah Dasar Harian';
+    $pcCodeRaw = strtoupper(trim((string) ($pc['Code'] ?? '')));
+    $pcCode    = mb_substr($pcCodeRaw !== '' ? $pcCodeRaw : ('PC' . $oldPcId), 0, 15, 'UTF-8');
+    $pcNote    = mig_str_or_null($pc['Note'] ?? null, 2000);
+    $pcCu      = mig_str_or_null($pc['CreatedUser'] ?? null, 255) ?? 'SYS';
+    $pcCd      = mig_dt($pc['CreatedDate'] ?? null) ?? date('Y-m-d H:i:s');
+
+    $chkPcStmt->bind_param('iss', $dstCid, $pcCode, $pcName);
+    $chkPcStmt->execute();
+    $exPc = $chkPcStmt->get_result()->fetch_assoc();
+    if ($exPc) {
+        $newPcId = (int) $exPc['id'];
+        $pcName  = (string) $exPc['name'];
+    } else {
+        $insPcStmt->bind_param('isssss', $dstCid, $pcCode, $pcName, $pcNote, $pcCu, $pcCd);
+        $insPcStmt->execute();
+        $newPcId = (int) $db->insert_id;
+    }
+    $compIdByOldId[$oldPcId]   = $newPcId;
+    $compNameByOldId[$oldPcId] = $pcName;
 }
+$chkPcStmt->close();
+$insPcStmt->close();
 
 $saeBySaId = [];
 $missingSalEmps = 0;
@@ -1294,8 +1320,13 @@ $db->begin_transaction();
 try {
     $insAdj = $db->prepare(
         "INSERT INTO salary_adjustments
-            (company_id, document_number, date, component_name, total_amount, employee_count, note, created_user, created_date, modified_user, modified_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            (company_id, document_number, date, payroll_component_id, component_name, total_amount, employee_count, note, created_user, created_date, modified_user, modified_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    );
+    $updAdjComp = $db->prepare(
+        "UPDATE salary_adjustments
+            SET payroll_component_id = ?, component_name = ?
+          WHERE id = ? AND company_id = ? AND (payroll_component_id IS NULL OR payroll_component_id != ?)"
     );
     $insAdjLine = $db->prepare(
         "INSERT INTO salary_adjustment_employees
@@ -1326,7 +1357,9 @@ try {
         if ($docNo === '') {
             $docNo = 'GAJI-LEG-' . $oldId;
         }
-        $compName = $compNameByOldId[(int) ($sa['PayrollComponentId'] ?? 0)] ?? 'Upah Dasar Harian';
+        $oldPcId  = (int) ($sa['PayrollComponentId'] ?? 0);
+        $compName = $compNameByOldId[$oldPcId] ?? 'Upah Dasar Harian';
+        $pcId     = $compIdByOldId[$oldPcId] ?? salary_adj_resolve_component($dstCid, 0, $compName)['id'];
         $notePart = mig_str_or_null($sa['Note'] ?? null, 2000);
         $cu = mig_str_or_null($sa['CreatedUser'] ?? null, 255) ?? 'SYS';
         $cd = mig_dt($sa['CreatedDate'] ?? null) ?? ($dt . ' 00:00:00');
@@ -1335,8 +1368,12 @@ try {
 
         if (isset($exAdjByDoc[$docNo])) {
             $newAdjId = $exAdjByDoc[$docNo];
+            if ($pcId !== null) {
+                $updAdjComp->bind_param('isiii', $pcId, $compName, $newAdjId, $dstCid, $pcId);
+                $updAdjComp->execute();
+            }
         } else {
-            $insAdj->bind_param('isssdisssss', $dstCid, $docNo, $dt, $compName, $totAmt, $empCnt, $notePart, $cu, $cd, $mu, $md);
+            $insAdj->bind_param('issisdisssss', $dstCid, $docNo, $dt, $pcId, $compName, $totAmt, $empCnt, $notePart, $cu, $cd, $mu, $md);
             $insAdj->execute();
             $newAdjId = (int) $db->insert_id;
             $exAdjByDoc[$docNo] = $newAdjId;
@@ -1365,6 +1402,7 @@ try {
     }
 
     $insAdj->close();
+    $updAdjComp->close();
     $insAdjLine->close();
     $insCash->close();
     $db->commit();
@@ -1405,6 +1443,7 @@ echo "  Vehicles       : " . $db->query("SELECT COUNT(*) FROM vehicles WHERE com
 echo "  Employees      : " . $db->query("SELECT COUNT(*) FROM employees WHERE company_id = {$dstCid}")->fetch_row()[0] . "\n";
 echo "  Passengers     : " . $db->query("SELECT COUNT(*) FROM passengers WHERE company_id = {$dstCid}")->fetch_row()[0] . "\n";
 echo "  Regulations    : " . $db->query("SELECT COUNT(*) FROM rental_car_regulation_employees WHERE company_id = {$dstCid}")->fetch_row()[0] . "\n";
+echo "  PayrollComps   : " . $db->query("SELECT COUNT(*) FROM payroll_components WHERE company_id = {$dstCid}")->fetch_row()[0] . " (company) + " . $db->query("SELECT COUNT(*) FROM payroll_components WHERE company_id IS NULL")->fetch_row()[0] . " (global)\n";
 echo "  RentalBookings : " . json_encode($rec) . "\n";
 echo "  Invoices       : " . json_encode($recInv) . "\n";
 echo "  CostLines Crew : " . json_encode($recCrew) . "\n";

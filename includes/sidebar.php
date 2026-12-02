@@ -97,6 +97,7 @@ $menu = [
         ['label' => 'Jabatan',             'href' => 'pages/hr/job_titles/index.php',              'perms' => 'hr.view'],
         ['label' => 'Posisi',              'href' => 'pages/hr/job_positions/index.php',           'perms' => 'hr.view'],
         ['label' => 'Struktur Organisasi', 'href' => 'pages/hr/organization_structures/index.php', 'perms' => 'hr.view'],
+        ['label' => 'Komponen Gaji',       'href' => 'pages/hr/payroll_components/index.php',      'perms' => 'hr.view'],
     ]],
 
     // ── LAPORAN ─────────────────────────────────────────────────────────────

@@ -50,11 +50,31 @@ function salary_adj_ensure_schema(): void
     $db = db();
 
     $db->query(
+        "CREATE TABLE IF NOT EXISTS `payroll_components` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `company_id` INT(11) DEFAULT NULL,
+            `code` VARCHAR(15) NOT NULL,
+            `name` VARCHAR(100) NOT NULL,
+            `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+            `note` VARCHAR(2000) DEFAULT NULL,
+            `created_user` VARCHAR(255) DEFAULT NULL,
+            `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `modified_user` VARCHAR(255) DEFAULT NULL,
+            `modified_date` DATETIME DEFAULT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_payroll_comp_code` (`company_id`, `code`),
+            KEY `ix_payroll_comp_company` (`company_id`),
+            CONSTRAINT `fk_payroll_comp_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+
+    $db->query(
         "CREATE TABLE IF NOT EXISTS `salary_adjustments` (
             `id` INT(11) NOT NULL AUTO_INCREMENT,
             `company_id` INT(11) NOT NULL,
             `document_number` VARCHAR(40) NOT NULL,
             `date` DATE NOT NULL,
+            `payroll_component_id` INT(11) DEFAULT NULL,
             `component_name` VARCHAR(100) NOT NULL DEFAULT 'Upah Dasar Harian',
             `total_amount` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
             `employee_count` INT(11) NOT NULL DEFAULT 0,
@@ -67,7 +87,9 @@ function salary_adj_ensure_schema(): void
             PRIMARY KEY (`id`),
             UNIQUE KEY `uq_sal_adj_doc` (`company_id`, `document_number`),
             KEY `ix_sal_adj_comp_date` (`company_id`, `date`),
-            CONSTRAINT `fk_sal_adj_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
+            KEY `ix_sal_adj_payroll_comp` (`payroll_component_id`),
+            CONSTRAINT `fk_sal_adj_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE,
+            CONSTRAINT `fk_sal_adj_payroll_comp` FOREIGN KEY (`payroll_component_id`) REFERENCES `payroll_components` (`id`) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
 
@@ -90,6 +112,139 @@ function salary_adj_ensure_schema(): void
             CONSTRAINT `fk_sae_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`id`) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     );
+
+    $hasPcCol = $db->query("SHOW COLUMNS FROM `salary_adjustments` LIKE 'payroll_component_id'")->num_rows > 0;
+    if (!$hasPcCol) {
+        $db->query(
+            "ALTER TABLE `salary_adjustments`
+                ADD COLUMN `payroll_component_id` INT(11) DEFAULT NULL AFTER `date`,
+                ADD KEY `ix_sal_adj_payroll_comp` (`payroll_component_id`),
+                ADD CONSTRAINT `fk_sal_adj_payroll_comp` FOREIGN KEY (`payroll_component_id`) REFERENCES `payroll_components` (`id`) ON DELETE SET NULL"
+        );
+    }
+
+    $defaults = [
+        ['UPH', 'Upah Dasar Harian'],
+        ['LMB', 'Lembur'],
+        ['BNS', 'Bonus / Insentif'],
+        ['TNJ', 'Tunjangan'],
+    ];
+    $chkSeed = $db->prepare('SELECT id FROM payroll_components WHERE company_id IS NULL AND code = ? LIMIT 1');
+    $insSeed = $db->prepare("INSERT INTO payroll_components (company_id, code, name, is_active, created_user) VALUES (NULL, ?, ?, 1, 'system')");
+    foreach ($defaults as [$code, $name]) {
+        $chkSeed->bind_param('s', $code);
+        $chkSeed->execute();
+        $exists = $chkSeed->get_result()->num_rows > 0;
+        if (!$exists) {
+            $insSeed->bind_param('ss', $code, $name);
+            $insSeed->execute();
+        }
+    }
+    $chkSeed->close();
+    $insSeed->close();
+
+    // Backfill relasi payroll_component_id bila masih NULL (prioritaskan master milik perusahaan lalu global)
+    $db->query(
+        "UPDATE salary_adjustments sa
+           JOIN payroll_components pc
+             ON pc.company_id = sa.company_id
+            AND LOWER(TRIM(pc.name)) = LOWER(TRIM(sa.component_name))
+            SET sa.payroll_component_id = pc.id
+          WHERE sa.payroll_component_id IS NULL"
+    );
+    $db->query(
+        "UPDATE salary_adjustments sa
+           JOIN payroll_components pc
+             ON pc.company_id IS NULL
+            AND LOWER(TRIM(pc.name)) = LOWER(TRIM(sa.component_name))
+            SET sa.payroll_component_id = pc.id
+          WHERE sa.payroll_component_id IS NULL"
+    );
+}
+
+/**
+ * Daftar Komponen Gaji untuk dropdown form (milik perusahaan + global), terdeduplikasi berdasarkan nama.
+ *
+ * @return array<int, array{id:int, company_id:?int, code:string, name:string, is_active:int}>
+ */
+function salary_adj_component_options(int $companyId, int $includeId = 0): array
+{
+    salary_adj_ensure_schema();
+    $st = db()->prepare(
+        "SELECT id, company_id, code, name, is_active
+           FROM payroll_components
+          WHERE (company_id = ? OR company_id IS NULL)
+            AND (is_active = 1 OR id = ?)
+          ORDER BY (company_id IS NULL) ASC, code ASC, name ASC"
+    );
+    $st->bind_param('ii', $companyId, $includeId);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+
+    $byName = [];
+    foreach ($rows as $r) {
+        $key = mb_strtolower(trim((string) $r['name']), 'UTF-8');
+        if (!isset($byName[$key]) || (int) $r['id'] === $includeId) {
+            $byName[$key] = [
+                'id'         => (int) $r['id'],
+                'company_id' => $r['company_id'] !== null ? (int) $r['company_id'] : null,
+                'code'       => (string) $r['code'],
+                'name'       => (string) $r['name'],
+                'is_active'  => (int) $r['is_active'],
+            ];
+        }
+    }
+    return array_values($byName);
+}
+
+/**
+ * Validasi & resolve komponen gaji dari ID master atau fallback nama komponen.
+ *
+ * @return array{id:?int, name:string}
+ */
+function salary_adj_resolve_component(int $companyId, int $componentId, string $fallbackName = ''): array
+{
+    salary_adj_ensure_schema();
+    $db = db();
+
+    if ($componentId > 0) {
+        $st = $db->prepare('SELECT id, name FROM payroll_components WHERE id = ? AND (company_id = ? OR company_id IS NULL) LIMIT 1');
+        $st->bind_param('ii', $componentId, $companyId);
+        $st->execute();
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        if (!$row) {
+            throw new InvalidArgumentException('Komponen gaji tidak valid untuk perusahaan ini.');
+        }
+        return ['id' => (int) $row['id'], 'name' => (string) $row['name']];
+    }
+
+    $cleanName = trim($fallbackName);
+    if ($cleanName !== '') {
+        $st = $db->prepare(
+            "SELECT id, name
+               FROM payroll_components
+              WHERE (company_id = ? OR company_id IS NULL)
+                AND LOWER(TRIM(name)) = LOWER(TRIM(?))
+              ORDER BY (company_id IS NULL) ASC, id ASC
+              LIMIT 1"
+        );
+        $st->bind_param('is', $companyId, $cleanName);
+        $st->execute();
+        $row = $st->get_result()->fetch_assoc();
+        $st->close();
+        if ($row) {
+            return ['id' => (int) $row['id'], 'name' => (string) $row['name']];
+        }
+        return ['id' => null, 'name' => mb_substr($cleanName, 0, 100, 'UTF-8')];
+    }
+
+    $opts = salary_adj_component_options($companyId);
+    if ($opts) {
+        return ['id' => (int) $opts[0]['id'], 'name' => (string) $opts[0]['name']];
+    }
+    return ['id' => null, 'name' => 'Upah Dasar Harian'];
 }
 
 function salary_adj_next_doc_number(int $companyId, string $dateYmd): string
@@ -299,7 +454,13 @@ function salary_adj_save(int $companyId, ?int $adjId, array $header, array $line
         }
     }
 
-    $component = mb_substr(trim((string) ($header['component_name'] ?? 'Upah Dasar Harian')) ?: 'Upah Dasar Harian', 0, 100, 'UTF-8');
+    $compInfo      = salary_adj_resolve_component(
+        $companyId,
+        (int) ($header['payroll_component_id'] ?? 0),
+        trim((string) ($header['component_name'] ?? ''))
+    );
+    $payrollCompId = $compInfo['id'];
+    $component     = mb_substr($compInfo['name'], 0, 100, 'UTF-8');
     $note      = trim((string) ($header['note'] ?? ''));
     $noteOrNull = $note === '' ? null : mb_substr($note, 0, 2000, 'UTF-8');
 
@@ -375,10 +536,10 @@ function salary_adj_save(int $companyId, ?int $adjId, array $header, array $line
             $id = (int) $existing['id'];
             $stUp = $db->prepare(
                 'UPDATE salary_adjustments
-                    SET document_number = ?, date = ?, component_name = ?, total_amount = ?, employee_count = ?, note = ?, modified_user = ?, modified_date = NOW()
+                    SET document_number = ?, date = ?, payroll_component_id = ?, component_name = ?, total_amount = ?, employee_count = ?, note = ?, modified_user = ?, modified_date = NOW()
                   WHERE id = ? AND company_id = ?'
             );
-            $stUp->bind_param('sssdisssi', $docNo, $date, $component, $totalAmount, $empCount, $noteOrNull, $user, $id, $companyId);
+            $stUp->bind_param('ssisdisssi', $docNo, $date, $payrollCompId, $component, $totalAmount, $empCount, $noteOrNull, $user, $id, $companyId);
             $stUp->execute();
             $stUp->close();
 
@@ -388,10 +549,10 @@ function salary_adj_save(int $companyId, ?int $adjId, array $header, array $line
             $stDel->close();
         } else {
             $stIn = $db->prepare(
-                'INSERT INTO salary_adjustments (company_id, document_number, date, component_name, total_amount, employee_count, note, created_user)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO salary_adjustments (company_id, document_number, date, payroll_component_id, component_name, total_amount, employee_count, note, created_user)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
-            $stIn->bind_param('isssdiss', $companyId, $docNo, $date, $component, $totalAmount, $empCount, $noteOrNull, $user);
+            $stIn->bind_param('issisdiss', $companyId, $docNo, $date, $payrollCompId, $component, $totalAmount, $empCount, $noteOrNull, $user);
             $stIn->execute();
             $id = (int) $db->insert_id;
             $stIn->close();

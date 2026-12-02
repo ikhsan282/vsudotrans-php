@@ -1557,11 +1557,29 @@ SELECT 2, `id` FROM `permissions` WHERE `module` = 'wa';
 INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`)
 SELECT 4, `id` FROM `permissions` WHERE `name` IN ('wa.view', 'wa.reply');
 
+CREATE TABLE IF NOT EXISTS `payroll_components` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `company_id` INT(11) DEFAULT NULL,
+  `code` VARCHAR(15) NOT NULL,
+  `name` VARCHAR(100) NOT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `note` VARCHAR(2000) DEFAULT NULL,
+  `created_user` VARCHAR(255) DEFAULT NULL,
+  `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `modified_user` VARCHAR(255) DEFAULT NULL,
+  `modified_date` DATETIME DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_payroll_comp_code` (`company_id`, `code`),
+  KEY `ix_payroll_comp_company` (`company_id`),
+  CONSTRAINT `fk_payroll_comp_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `salary_adjustments` (
   `id` INT(11) NOT NULL AUTO_INCREMENT,
   `company_id` INT(11) NOT NULL,
   `document_number` VARCHAR(40) NOT NULL,
   `date` DATE NOT NULL,
+  `payroll_component_id` INT(11) DEFAULT NULL,
   `component_name` VARCHAR(100) NOT NULL DEFAULT 'Upah Dasar Harian',
   `total_amount` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
   `employee_count` INT(11) NOT NULL DEFAULT 0,
@@ -1574,7 +1592,9 @@ CREATE TABLE IF NOT EXISTS `salary_adjustments` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_sal_adj_doc` (`company_id`, `document_number`),
   KEY `ix_sal_adj_comp_date` (`company_id`, `date`),
-  CONSTRAINT `fk_sal_adj_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE
+  KEY `ix_sal_adj_payroll_comp` (`payroll_component_id`),
+  CONSTRAINT `fk_sal_adj_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_sal_adj_payroll_comp` FOREIGN KEY (`payroll_component_id`) REFERENCES `payroll_components` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `salary_adjustment_employees` (

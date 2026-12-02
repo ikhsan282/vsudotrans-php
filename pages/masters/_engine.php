@@ -231,6 +231,19 @@ function master_tables(): array
                 ['table' => 'employees', 'col' => 'organization_structure', 'match' => 'name', 'label' => 'karyawan'],
             ],
         ]),
+        'payroll_components' => $hr([
+            'table' => 'payroll_components', 'title' => 'Komponen Gaji',
+            'unique' => 'company_or_null',
+            'fields' => [
+                mf_code(),
+                ['col' => 'name', 'label' => 'Nama Komponen', 'type' => 'text', 'max' => 100, 'required' => true],
+                mf_active(),
+                mf_note(),
+            ],
+            'blockers' => [
+                ['table' => 'salary_adjustments', 'col' => 'payroll_component_id', 'label' => 'dokumen upah harian'],
+            ],
+        ]),
 
         // ---------------- METODE PEMBAYARAN (company_id, NULL = semua perusahaan) ----------------
         'payment_methods' => [
@@ -1803,6 +1816,12 @@ function master_save(array $spec, int $id, array $in, ?int $cid): int
             $st_sync->execute();
             $st_sync->close();
         }
+    }
+    if ($id > 0 && $table === 'payroll_components' && isset($in['name']) && column_exists('salary_adjustments', 'payroll_component_id')) {
+        $st_pc = db()->prepare('UPDATE salary_adjustments SET component_name = ? WHERE payroll_component_id = ?');
+        $st_pc->bind_param('si', $in['name'], $id);
+        $st_pc->execute();
+        $st_pc->close();
     }
 
     return $new_id;

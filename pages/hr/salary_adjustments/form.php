@@ -37,10 +37,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('pages/hr/salary_adjustments/index.php');
     }
     verify_csrf();
-    $datePost = trim((string) ($_POST['date'] ?? date('Y-m-d')));
-    $compPost = trim((string) ($_POST['component_name'] ?? 'Upah Dasar Harian'));
-    $docPost  = trim((string) ($_POST['document_number'] ?? ''));
-    $notePost = trim((string) ($_POST['note'] ?? ''));
+    $datePost   = trim((string) ($_POST['date'] ?? date('Y-m-d')));
+    $compIdPost = max(0, (int) ($_POST['payroll_component_id'] ?? 0));
+    $docPost    = trim((string) ($_POST['document_number'] ?? ''));
+    $notePost   = trim((string) ($_POST['note'] ?? ''));
 
     $empIdsIn  = is_array($_POST['emp_id'] ?? null) ? $_POST['emp_id'] : [];
     $amtsIn    = is_array($_POST['line_amount'] ?? null) ? $_POST['line_amount'] : [];
@@ -59,10 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $usr = (string) (current_user()['name'] ?? current_user()['username'] ?? 'admin');
         $savedId = salary_adj_save($cid, $isEdit ? $id : null, [
-            'date'            => $datePost,
-            'component_name'  => $compPost,
-            'document_number' => $docPost,
-            'note'            => $notePost,
+            'date'                 => $datePost,
+            'payroll_component_id' => $compIdPost,
+            'document_number'      => $docPost,
+            'note'                 => $notePost,
         ], $linesIn, $usr);
         flash('success', ($isEdit ? 'Perubahan' : 'Catatan') . ' upah harian berhasil disimpan & disinkronkan ke Buku Kas.');
         redirect('pages/hr/salary_adjustments/form.php?id=' . $savedId);
@@ -72,15 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $formDate = (string) ($_POST['date'] ?? date('Y-m-d'));
-    $formComp = (string) ($_POST['component_name'] ?? 'Upah Dasar Harian');
-    $formDoc  = (string) ($_POST['document_number'] ?? '');
-    $formNote = (string) ($_POST['note'] ?? '');
-    $rows     = [];
-    $empIdsIn = is_array($_POST['emp_id'] ?? null) ? $_POST['emp_id'] : [];
-    $amtsIn   = is_array($_POST['line_amount'] ?? null) ? $_POST['line_amount'] : [];
-    $notesIn  = is_array($_POST['line_note'] ?? null) ? $_POST['line_note'] : [];
-    $maxLen   = max(count($empIdsIn), count($amtsIn), count($notesIn));
+    $formDate   = (string) ($_POST['date'] ?? date('Y-m-d'));
+    $formCompId = max(0, (int) ($_POST['payroll_component_id'] ?? 0));
+    $formDoc    = (string) ($_POST['document_number'] ?? '');
+    $formNote   = (string) ($_POST['note'] ?? '');
+    $rows       = [];
+    $empIdsIn   = is_array($_POST['emp_id'] ?? null) ? $_POST['emp_id'] : [];
+    $amtsIn     = is_array($_POST['line_amount'] ?? null) ? $_POST['line_amount'] : [];
+    $notesIn    = is_array($_POST['line_note'] ?? null) ? $_POST['line_note'] : [];
+    $maxLen     = max(count($empIdsIn), count($amtsIn), count($notesIn));
     for ($i = 0; $i < $maxLen; $i++) {
         $rows[] = [
             'employee_id' => (int) ($empIdsIn[$i] ?? 0),
@@ -89,17 +89,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
     }
 } elseif ($isEdit) {
-    $formDate = (string) $doc['date'];
-    $formComp = (string) ($doc['component_name'] ?? 'Upah Dasar Harian');
-    $formDoc  = (string) $doc['document_number'];
-    $formNote = (string) ($doc['note'] ?? '');
-    $rows     = salary_adj_lines($id, $cid);
+    $formDate   = (string) $doc['date'];
+    $formCompId = (int) ($doc['payroll_component_id'] ?? 0);
+    $formDoc    = (string) $doc['document_number'];
+    $formNote   = (string) ($doc['note'] ?? '');
+    $rows       = salary_adj_lines($id, $cid);
 } else {
-    $formDate = date('Y-m-d');
-    $formComp = 'Upah Dasar Harian';
-    $formDoc  = '';
-    $formNote = '';
-    $rows     = [['employee_id' => 0, 'amount' => 0, 'note' => '']];
+    $formDate   = date('Y-m-d');
+    $formCompId = 0;
+    $formDoc    = '';
+    $formNote   = '';
+    $rows       = [['employee_id' => 0, 'amount' => 0, 'note' => '']];
+}
+
+$componentOpts = salary_adj_component_options($cid, $formCompId);
+if ($formCompId === 0 && !empty($componentOpts)) {
+    if ($isEdit && !empty($doc['component_name'])) {
+        $docCompLower = mb_strtolower(trim((string) $doc['component_name']), 'UTF-8');
+        foreach ($componentOpts as $co) {
+            if (mb_strtolower(trim($co['name']), 'UTF-8') === $docCompLower) {
+                $formCompId = (int) $co['id'];
+                break;
+            }
+        }
+    } else {
+        $formCompId = (int) $componentOpts[0]['id'];
+    }
 }
 
 $includeEmpIds = array_values(array_unique(array_filter(array_map(static fn (array $r): int => (int) ($r['employee_id'] ?? 0), $rows))));
@@ -178,15 +193,23 @@ require __DIR__ . '/../../../includes/header.php';
                         <input type="text" class="form-control form-control-sm bg-white flatpickr-date" name="date" value="<?= e($formDate) ?>" placeholder="dd-MMM-yyyy" required <?= $canManage ? '' : 'disabled' ?>>
                     </div>
                     <div class="col-12 col-md-4">
-                        <label class="form-label small fw-semibold mb-1">Komponen Upah <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control form-control-sm" name="component_name" list="saComponentList" value="<?= e($formComp) ?>" maxlength="100" required <?= $canManage ? '' : 'readonly' ?>>
-                        <datalist id="saComponentList">
-                            <option value="Upah Dasar Harian">
-                            <option value="Lembur">
-                            <option value="Bonus / Insentif">
-                            <option value="Tunjangan">
-                            <option value="Lainnya">
-                        </datalist>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold mb-0">Komponen Upah <span class="text-danger">*</span></label>
+                            <?php if (can('hr.view')): ?>
+                                <a href="../payroll_components/index.php" class="small text-decoration-none" title="Kelola Master Komponen Gaji">Kelola Master</a>
+                            <?php endif; ?>
+                        </div>
+                        <select class="form-select form-select-sm" name="payroll_component_id" required <?= $canManage ? '' : 'disabled' ?>>
+                            <?php if (!$componentOpts): ?>
+                                <option value="0" selected>Upah Dasar Harian</option>
+                            <?php endif; ?>
+                            <?php foreach ($componentOpts as $co):
+                                $optId = (int) $co['id'];
+                                $lbl   = ($co['code'] !== '' ? ($co['code'] . ' - ') : '') . $co['name'] . ((int) $co['is_active'] === 0 ? ' (Nonaktif)' : '');
+                            ?>
+                                <option value="<?= $optId ?>" <?= $optId === $formCompId ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="col-12 col-md-4">
                         <label class="form-label small fw-semibold mb-1">No. Dokumen</label>

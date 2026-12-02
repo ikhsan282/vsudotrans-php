@@ -68,16 +68,40 @@ $testDate  = '2099-12-15';
 $testDoc   = 'TEST-GAJI-' . getmypid();
 
 try {
-    echo "1. Verifikasi schema & penomoran dokumen...\n";
+    echo "1. Verifikasi schema, master Komponen Gaji & penomoran dokumen...\n";
     $nextDoc = salary_adj_next_doc_number($cid, $testDate);
     sa_ok(str_starts_with($nextDoc, 'GAJI-20991215-'), "salary_adj_next_doc_number menghasilkan prefix GAJI-YYYYMMDD-: {$nextDoc}");
 
-    echo "2. Verifikasi create + rincian karyawan + auto-sync Buku Kas...\n";
+    $compOpts = salary_adj_component_options($cid);
+    $optNames = array_map(static fn (array $o): string => strtolower(trim($o['name'])), $compOpts);
+    sa_ok(
+        count($compOpts) >= 4
+        && count($optNames) === count(array_unique($optNames))
+        && in_array('upah dasar harian', $optNames, true)
+        && in_array('lembur', $optNames, true),
+        'Master Komponen Gaji menyediakan minimal 4 komponen aktif terdeduplikasi'
+    );
+
+    $firstCompId   = (int) $compOpts[0]['id'];
+    $firstCompName = (string) $compOpts[0]['name'];
+    $secondCompId  = (int) $compOpts[1]['id'];
+    $secondCompName = (string) $compOpts[1]['name'];
+
+    // Tolak ID komponen yang tidak ada / lintas tenant
+    $rejectedComp = false;
+    try {
+        salary_adj_resolve_component($cid, 999999999);
+    } catch (InvalidArgumentException $e) {
+        $rejectedComp = str_contains(strtolower($e->getMessage()), 'komponen gaji');
+    }
+    sa_ok($rejectedComp, 'salary_adj_resolve_component menolak ID komponen tidak valid');
+
+    echo "2. Verifikasi create + payroll_component_id + rincian karyawan + auto-sync Buku Kas...\n";
     $createdId = salary_adj_save($cid, null, [
-        'date'            => $testDate,
-        'component_name'  => 'Upah Dasar Harian',
-        'document_number' => $testDoc,
-        'note'            => 'Uji CLI create',
+        'date'                 => $testDate,
+        'payroll_component_id' => $firstCompId,
+        'document_number'      => $testDoc,
+        'note'                 => 'Uji CLI create',
     ], [
         ['employee_id' => $emp1, 'amount' => 150000, 'note' => 'Shift A'],
         ['employee_id' => $emp2, 'amount' => 225000, 'note' => 'Shift B'],
@@ -89,10 +113,12 @@ try {
     sa_ok(
         $found !== null
         && $found['document_number'] === $testDoc
+        && (int) ($found['payroll_component_id'] ?? 0) === $firstCompId
+        && (string) $found['component_name'] === $firstCompName
         && (int) $found['employee_count'] === 2
         && abs((float) $found['total_amount'] - 375000.0) < 0.01
         && count($lines) === 2,
-        'Header (Rp 375.000, 2 karyawan) dan 2 baris rincian tersimpan akurat'
+        "Header (payroll_component_id=#{$firstCompId} '{$firstCompName}', Rp 375.000, 2 karyawan) & 2 rincian tersimpan akurat"
     );
 
     $cashRows = $db->query(
@@ -109,12 +135,12 @@ try {
         'Auto-sync Buku Kas membuat tepat 1 baris out Biaya Gaji Karyawan Rp 375.000'
     );
 
-    echo "3. Verifikasi edit dokumen + update idempoten Buku Kas...\n";
+    echo "3. Verifikasi edit dokumen (ganti master komponen) + update idempoten Buku Kas...\n";
     $editedId = salary_adj_save($cid, $createdId, [
-        'date'            => $testDate,
-        'component_name'  => 'Lembur Harian',
-        'document_number' => $testDoc,
-        'note'            => 'Uji CLI update',
+        'date'                 => $testDate,
+        'payroll_component_id' => $secondCompId,
+        'document_number'      => $testDoc,
+        'note'                 => 'Uji CLI update',
     ], [
         ['employee_id' => $emp1, 'amount' => 180000, 'note' => 'Revisi A'],
         ['employee_id' => $emp2, 'amount' => 270000, 'note' => 'Revisi B'],
@@ -129,13 +155,14 @@ try {
     )->fetch_all(MYSQLI_ASSOC);
     sa_ok(
         $found2 !== null
-        && $found2['component_name'] === 'Lembur Harian'
+        && (int) ($found2['payroll_component_id'] ?? 0) === $secondCompId
+        && $found2['component_name'] === $secondCompName
         && abs((float) $found2['total_amount'] - 450000.0) < 0.01
         && count($lines2) === 2
         && count($cashRows2) === 1
         && (int) $cashRows2[0]['id'] === (int) $cashRows[0]['id']
         && abs((float) $cashRows2[0]['amount'] - 450000.0) < 0.01,
-        'Edit meng-update total Rp 450.000 & baris cash yang sama tanpa duplikasi'
+        "Edit meng-update komponen ke '{$secondCompName}', total Rp 450.000 & baris cash yang sama tanpa duplikasi"
     );
 
     echo "4. Verifikasi proteksi Tutup Buku...\n";
