@@ -9,4 +9,9 @@ wa-gateway/node_modules/
 wa-gateway/auth/
 wa-gateway/.env
 storage/wa_media/
+/*.sql
+*.sql.gz
+*.bak
+!database/*.sql
+
 

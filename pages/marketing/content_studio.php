@@ -105,6 +105,9 @@ $studioConfig = [
     'brand_color'   => $brandColor,
     'logo_data_uri' => $logoDataUri,
     'stats_url'     => APP_URL . '/pages/marketing/content_studio_stats.php',
+    'tours_url'     => APP_URL . '/pages/marketing/content_studio_tours.php',
+    'presets_url'   => APP_URL . '/pages/marketing/content_studio_presets.php',
+    'csrf_token'    => csrf_token(),
 ];
 
 $active = 'content_studio';
@@ -129,6 +132,9 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                 <button type="button" class="cs-mode-btn" data-cs-mode="rekap">
                     <i class="bi bi-grid-1x2-fill"></i><span>Rekap Rombongan IG (4:5)</span>
                 </button>
+                <button type="button" class="cs-mode-btn" data-cs-mode="schedule">
+                    <i class="bi bi-calendar2-week"></i><span>Poster Jadwal / Promo (4:5)</span>
+                </button>
             </div>
         </div>
 
@@ -151,6 +157,23 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
     <div class="cs-shell">
         <!-- KOLOM KIRI: KONTROL -->
         <div class="d-flex flex-column gap-3 min-w-0">
+            <!-- BAR PRESET TERSIMPAN DI DATABASE -->
+            <div class="cs-card py-2 px-3" id="csDbPresetBar">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-bold text-nowrap"><i class="bi bi-bookmark-star me-1 text-primary"></i>Preset Tersimpan:</span>
+                    <select id="csPresetSelect" class="form-select form-select-sm flex-grow-1" style="min-width:150px;max-width:240px;">
+                        <option value="">-- Pilih Preset DB --</option>
+                    </select>
+                    <button type="button" id="btnLoadDbPreset" class="btn btn-outline-primary btn-sm">Muat</button>
+                    <button type="button" id="btnDelDbPreset" class="btn btn-outline-danger btn-sm" title="Hapus Preset Terpilih"><i class="bi bi-trash"></i></button>
+                    <div class="input-group input-group-sm flex-grow-1" style="min-width:190px;max-width:280px;">
+                        <input type="text" id="csPresetName" class="form-control" maxlength="100" placeholder="Nama preset baru...">
+                        <button type="button" id="btnSaveDbPreset" class="btn btn-primary">Simpan</button>
+                    </div>
+                </div>
+                <div id="csPresetMsg" class="cs-hint mt-1 d-none"></div>
+            </div>
+
             <!-- PANEL KONTROL TWIBBON -->
             <div id="csTwibbonControls" class="d-flex flex-column gap-3">
                 <div class="cs-card">
@@ -459,6 +482,107 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                     </div>
                 </div>
             </div>
+
+            <!-- PANEL KONTROL POSTER JADWAL & PROMO PAKET (4:5) -->
+            <div id="csScheduleControls" class="d-flex flex-column gap-3 d-none">
+                <div class="cs-card">
+                    <div class="cs-section-title">
+                        <span>1. Tarik dari Katalog &amp; Jadwal Paket Wisata</span>
+                    </div>
+                    <div class="cs-stats-box">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-sm-8">
+                                <label class="form-label small fw-semibold mb-1">Pilih Paket Wisata</label>
+                                <select id="scPkgSelect" class="form-select form-select-sm">
+                                    <option value="">Memuat paket wisata...</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-4">
+                                <button type="button" id="btnFetchTours" class="btn btn-primary btn-sm w-100">
+                                    <i class="bi bi-calendar2-check me-1"></i>Tarik Jadwal / Harga
+                                </button>
+                            </div>
+                        </div>
+                        <div id="scToursInfo" class="small text-primary-emphasis mt-2 d-none"></div>
+                    </div>
+                </div>
+
+                <div class="cs-card">
+                    <div class="cs-section-title">
+                        <span>2. Foto Hero Background (Opsional)</span>
+                        <button type="button" id="scBgClearBtn" class="btn btn-link btn-sm p-0 text-danger text-decoration-none d-none">Hapus Foto</button>
+                    </div>
+                    <div class="row g-2 align-items-center">
+                        <div class="col-12 col-sm-7">
+                            <input type="file" id="scBgFile" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp">
+                        </div>
+                        <div class="col-12 col-sm-5">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="cs-hint flex-shrink-0">Fokus Y</span>
+                                <input type="range" id="scFocusY" class="form-range" min="0" max="100" value="55">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="cs-card">
+                    <div class="cs-section-title">
+                        <span>3. Edit Isi Poster Jadwal / Daftar Harga</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6 col-sm-4">
+                            <label class="form-label small fw-semibold mb-1">Badge Atas</label>
+                            <input type="text" id="scBadge" class="form-control form-control-sm" maxlength="32">
+                        </div>
+                        <div class="col-6 col-sm-4">
+                            <label class="form-label small fw-semibold mb-1">Script Emas</label>
+                            <input type="text" id="scScriptTop" class="form-control form-control-sm" maxlength="40">
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <label class="form-label small fw-semibold mb-1">Durasi / Subjudul</label>
+                            <input type="text" id="scDuration" class="form-control form-control-sm" maxlength="40">
+                        </div>
+                        <div class="col-12 col-sm-7">
+                            <label class="form-label small fw-semibold mb-1">Judul Destinasi / Paket</label>
+                            <input type="text" id="scTitle" class="form-control form-control-sm fw-bold" maxlength="60">
+                        </div>
+                        <div class="col-12 col-sm-5">
+                            <label class="form-label small fw-semibold mb-1">Harga Headline</label>
+                            <input type="text" id="scPriceLine" class="form-control form-control-sm fw-bold" maxlength="35">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Daftar Baris Jadwal / Tier Harga <span class="cs-hint fw-normal">(Format: <code>Tanggal/Pax | Harga | Keterangan</code>, maks 6 baris)</span></label>
+                            <textarea id="scRows" class="form-control form-control-sm font-monospace" rows="5" placeholder="05–06 Des 2026 | Rp 420K | Sisa 48 seat"></textarea>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Meeting Point / Lokasi</label>
+                            <input type="text" id="scMeetingPoint" class="form-control form-control-sm" maxlength="80">
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Include / Fasilitas Singkat</label>
+                            <input type="text" id="scFacilities" class="form-control form-control-sm" maxlength="90">
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Ajakan Booking (Footer)</label>
+                            <input type="text" id="scFooterCta" class="form-control form-control-sm" maxlength="60">
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">WA / IG / Website</label>
+                            <input type="text" id="scFooterSocial" class="form-control form-control-sm" maxlength="70">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Warna Brand Poster</label>
+                            <div class="cs-swatch-row">
+                                <input type="color" id="scBrandColor" class="form-control form-control-sm form-control-color" style="width:46px;height:32px;">
+                                <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Maura Red"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#065f46;" data-brand-swatch="#065f46" title="Emerald Hijau"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#0f4c81;" data-brand-swatch="#0f4c81" title="Ocean Blue"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#1e293b;" data-brand-swatch="#1e293b" title="Midnight"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- KOLOM KANAN: LIVE PREVIEW + TOMBOL EXPORT -->
@@ -491,6 +615,32 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                     <button type="button" id="btnDlRekapPng" class="btn btn-outline-secondary btn-sm fw-semibold">
                         <i class="bi bi-file-earmark-image me-1"></i>Download PNG HD (Tanpa Kompresi)
                     </button>
+                </div>
+
+                <!-- Export Buttons: Poster Jadwal -->
+                <div id="csExportScheduleWrap" class="d-grid gap-2 d-none">
+                    <button type="button" id="btnDlScheduleJpg" class="btn btn-primary fw-semibold">
+                        <i class="bi bi-download me-1"></i>Download JPG Poster Jadwal (1080×1350)
+                    </button>
+                    <button type="button" id="btnDlSchedulePng" class="btn btn-outline-secondary btn-sm fw-semibold">
+                        <i class="bi bi-file-earmark-image me-1"></i>Download PNG HD (Tanpa Kompresi)
+                    </button>
+                </div>
+
+                <!-- Auto Caption & Hashtag 1-Klik -->
+                <div class="mt-3 pt-3 border-top">
+                    <div class="cs-section-title mb-2">
+                        <span><i class="bi bi-chat-square-quote me-1"></i>Auto-Caption &amp; Hashtag (Siap Paste)</span>
+                        <div class="d-flex gap-1">
+                            <button type="button" id="btnRefreshCaption" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Buat ulang caption otomatis dari teks poster">
+                                <i class="bi bi-arrow-repeat"></i>
+                            </button>
+                            <button type="button" id="btnCopyCaption" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold">
+                                <i class="bi bi-clipboard me-1"></i>Salin Caption
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="csCaptionBox" class="form-control form-control-sm" rows="5"></textarea>
                 </div>
             </div>
         </div>

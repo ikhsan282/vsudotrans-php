@@ -152,6 +152,25 @@
         brandColor: cfg.brand_color || '#9E3F3B',
         focusY: [55, 50, 50, 50, 50],
       },
+      sc: {
+        badge: 'JADWAL OPEN TRIP',
+        scriptTop: 'Open Trip & Private',
+        title: 'PULAU PARI',
+        duration: '2 HARI 1 MALAM',
+        priceLine: 'MULAI 400K / ORANG',
+        rowsText: [
+          '05–06 Des 2026 | Rp 420K | Sisa 48 seat',
+          '12–13 Des 2026 | Rp 420K | Sisa 50 seat',
+          '19–20 Des 2026 | Rp 420K | Sisa 50 seat',
+          '26–27 Des 2026 | Rp 420K | Sisa 50 seat',
+        ].join('\n'),
+        meetingPoint: 'Pelabuhan Kali Adem, Muara Angke',
+        facilities: 'Kapal PP • Homestay AC • Snorkeling • Makan 3x • GoPro',
+        footerCta: 'Booking Seat Sekarang • WA ' + (cfg.brand_wa || '0822-2322-6007'),
+        footerSocial: '@' + handle + (website ? ' • ' + website : ''),
+        brandColor: cfg.brand_color || '#9E3F3B',
+        focusY: 55,
+      },
     };
   }
 
@@ -161,13 +180,15 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return def;
       const saved = JSON.parse(raw);
+      const validMode = ['twibbon', 'rekap', 'schedule'].includes(saved.mode) ? saved.mode : 'twibbon';
       return {
-        mode: saved.mode === 'rekap' ? 'rekap' : 'twibbon',
+        mode: validMode,
         twPreset: saved.twPreset || def.twPreset,
         tw: Object.assign({}, def.tw, saved.tw || {}),
         rk: Object.assign({}, def.rk, saved.rk || {}, {
           focusY: Array.isArray(saved.rk?.focusY) && saved.rk.focusY.length === 5 ? saved.rk.focusY : def.rk.focusY,
         }),
+        sc: Object.assign({}, def.sc, saved.sc || {}),
       };
     } catch (e) {
       return def;
@@ -185,7 +206,11 @@
   let logoImg = null;
   let logoWhiteCanvas = null;
   let twBgImg = null;
+  let scBgImg = null;
   const rkImgs = [null, null, null, null, null]; // [hero, g1, g2, g3, g4]
+  let toursCache = [];
+  let dbPresetsCache = [];
+  let captionDirty = false;
 
   const canvas = document.getElementById('csCanvas');
   if (!canvas) return;
@@ -914,31 +939,341 @@
     ctx.restore();
   }
 
+  // =========================================================================
+  // RENDERER 3: POSTER JADWAL OPEN TRIP & DAFTAR HARGA (1080 x 1350)
+  // =========================================================================
+  function renderSchedulePoster() {
+    const W = 1080, H = 1350;
+    canvas.width = W;
+    canvas.height = H;
+    const sc = state.sc;
+    const brandHex = sc.brandColor || '#9E3F3B';
+    const rgb = hexToRgb(brandHex);
+
+    // Cream surface base
+    ctx.fillStyle = '#FAF7F2';
+    ctx.fillRect(0, 0, W, H);
+
+    // 1. Hero Top (0..520)
+    const heroH = 520;
+    if (scBgImg) {
+      drawCoverImage(ctx, scBgImg, 0, 0, W, heroH, sc.focusY);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, W, heroH);
+      grad.addColorStop(0, '#072a3d');
+      grad.addColorStop(0.55, '#0b5375');
+      grad.addColorStop(1, '#0f766e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, heroH);
+    }
+    const scrim = ctx.createLinearGradient(0, 0, 0, heroH);
+    scrim.addColorStop(0, 'rgba(6,24,34,0.85)');
+    scrim.addColorStop(0.6, 'rgba(6,24,34,0.58)');
+    scrim.addColorStop(1, 'rgba(6,24,34,0.82)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, W, heroH);
+
+    // Top bar: Logo + Handle | Yellow Badge
+    const padX = 52;
+    ctx.save();
+    if (logoWhiteCanvas) {
+      drawLogoContain(ctx, logoWhiteCanvas, padX, 40, 28, 28);
+    }
+    const wmHandle = (cfg.brand_handle || 'mauratransmandiri').toLowerCase();
+    ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    let lx = padX + (logoWhiteCanvas ? 38 : 0);
+    for (const ch of [...wmHandle]) {
+      ctx.fillText(ch, lx, 54);
+      lx += ctx.measureText(ch).width + 3;
+    }
+
+    const badgeTxt = String(sc.badge || 'JADWAL OPEN TRIP').trim().toUpperCase();
+    if (badgeTxt) {
+      ctx.font = '900 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      const bw = measureSpacedText(ctx, badgeTxt, 1.8) + 42;
+      const bh = 42;
+      const bx = W - padX - bw;
+      ctx.fillStyle = '#fde68a';
+      roundRectPath(ctx, bx, 33, bw, bh, 999);
+      ctx.fill();
+      ctx.fillStyle = '#681e1b';
+      drawSpacedText(ctx, badgeTxt, bx + bw / 2, 54, 1.8);
+    }
+
+    // Center Hero Headlines
+    let cy = 104;
+    const scScript = String(sc.scriptTop || '').trim();
+    if (scScript) {
+      ctx.font = '60px "Great Vibes", "Cormorant Garamond", cursive';
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 16;
+      ctx.fillText(scScript, W / 2, cy);
+      cy += 64;
+    }
+    const scTitle = String(sc.title || 'PULAU PARI').trim().toUpperCase();
+    ctx.font = '800 84px "Playfair Display", Georgia, serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 22;
+    ctx.fillText(scTitle, W / 2, cy, W - 110);
+    cy += 92;
+
+    const scDur = String(sc.duration || '').trim().toUpperCase();
+    if (scDur) {
+      ctx.font = '700 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.shadowBlur = 10;
+      ctx.textBaseline = 'middle';
+      drawSpacedText(ctx, scDur, W / 2, cy + 12, 3);
+      cy += 38;
+    }
+    const scPrice = String(sc.priceLine || '').trim();
+    if (scPrice) {
+      ctx.font = '700 46px "Cormorant Garamond", Georgia, serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(scPrice, W / 2, cy);
+    }
+    ctx.restore();
+
+    // 2. White Overlapping Schedule Card (y=440..1210, h=770)
+    const cardX = 48;
+    const cardY = 440;
+    const cardW = W - cardX * 2;
+    const cardH = 770;
+    ctx.save();
+    ctx.shadowColor = 'rgba(15,23,42,0.14)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = '#ffffff';
+    roundRectPath(ctx, cardX, cardY, cardW, cardH, 24);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Card section header
+    ctx.fillStyle = shadeHex(brandHex, -6);
+    ctx.font = '800 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KEBERANGKATAN & DAFTAR HARGA', cardX + 36, cardY + 38);
+    ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.14)`;
+    ctx.fillRect(cardX + 36, cardY + 64, cardW - 72, 2);
+
+    // Parse up to 6 rows (`Label | Price | Keterangan`)
+    const rawRows = String(sc.rowsText || '').split(/\r?\n/).map((r) => r.trim()).filter(Boolean).slice(0, 6);
+    const listTop = cardY + 80;
+    const listAvailH = 540;
+    const rowCount = Math.max(1, rawRows.length);
+    const rowH = Math.min(92, Math.floor(listAvailH / rowCount));
+
+    if (!rawRows.length) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Klik "Tarik Jadwal / Harga" atau ketik daftar jadwal di panel kiri', W / 2, listTop + 160);
+    } else {
+      rawRows.forEach((line, idx) => {
+        const parts = line.split('|').map((s) => s.trim());
+        const colLeft = parts[0] || '';
+        const colMid = parts[1] || '';
+        const colRight = parts[2] || '';
+        const ry = listTop + idx * rowH;
+
+        if (idx % 2 === 0) {
+          ctx.fillStyle = 'rgba(248,250,252,0.9)';
+          roundRectPath(ctx, cardX + 28, ry + 4, cardW - 56, rowH - 10, 14);
+          ctx.fill();
+        }
+
+        // Left date / tier badge
+        ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.10)`;
+        const pillW = Math.min(340, Math.max(210, ctx.measureText(colLeft).width + 48));
+        roundRectPath(ctx, cardX + 42, ry + (rowH - 48) / 2 - 1, pillW, 48, 12);
+        ctx.fill();
+
+        ctx.fillStyle = shadeHex(brandHex, -10);
+        ctx.font = '800 23px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(colLeft, cardX + 60, ry + rowH / 2 - 1, pillW - 36);
+
+        // Right availability status pill (if present)
+        let rightBound = cardX + cardW - 44;
+        if (colRight) {
+          const isFull = /penuh|full|habis/i.test(colRight);
+          ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+          const stW = ctx.measureText(colRight).width + 32;
+          const stX = rightBound - stW;
+          const stY = ry + (rowH - 38) / 2 - 1;
+          ctx.fillStyle = isFull ? '#fee2e2' : '#dcfce7';
+          roundRectPath(ctx, stX, stY, stW, 38, 999);
+          ctx.fill();
+          ctx.fillStyle = isFull ? '#b91c1c' : '#15803d';
+          ctx.textAlign = 'center';
+          ctx.fillText(colRight, stX + stW / 2, ry + rowH / 2 - 1);
+          rightBound = stX - 20;
+        }
+
+        // Middle/Right bold price
+        if (colMid) {
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '800 28px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(colMid, rightBound, ry + rowH / 2 - 1, 240);
+        }
+      });
+    }
+
+    // Bottom Card Box: Meeting Point + Facilities
+    const metaBoxY = cardY + cardH - 126;
+    ctx.fillStyle = '#FAF7F2';
+    roundRectPath(ctx, cardX + 28, metaBoxY, cardW - 56, 102, 16);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = brandHex;
+    ctx.font = '800 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText('MEETING POINT:  ' + String(sc.meetingPoint || '-'), cardX + 50, metaBoxY + 34, cardW - 100);
+    ctx.fillStyle = '#475569';
+    ctx.font = '600 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText('INCLUDE:  ' + String(sc.facilities || '-'), cardX + 50, metaBoxY + 70, cardW - 100);
+    ctx.restore();
+
+    // 3. Bottom Footer Bar (1240..1350)
+    const footY = 1240;
+    const footH = 110;
+    const fGrad = ctx.createLinearGradient(0, footY, W, footY);
+    fGrad.addColorStop(0, shadeHex(brandHex, -6));
+    fGrad.addColorStop(0.55, brandHex);
+    fGrad.addColorStop(1, shadeHex(brandHex, 6));
+    ctx.fillStyle = fGrad;
+    ctx.fillRect(0, footY, W, footH);
+
+    ctx.save();
+    let fx = 44;
+    if (logoWhiteCanvas) {
+      drawLogoContain(ctx, logoWhiteCanvas, fx, footY + (footH - 48) / 2, 48, 48);
+      fx += 66;
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 22px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(cfg.brand_name || 'MAURA TRANS MANDIRI'), fx, footY + 28);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(sc.footerCta || ''), fx, footY + 58);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(String(sc.footerSocial || ''), W - 44, footY + 46);
+    ctx.restore();
+  }
+
+  function buildAutoCaption() {
+    const wa = cfg.brand_wa || '0822-2322-6007';
+    const web = cfg.brand_website || 'mauratransmandiri.com';
+    const handle = '@' + (cfg.brand_handle || 'mauratransmandiri');
+    const brand = cfg.brand_name || 'Maura Trans Mandiri';
+
+    if (state.mode === 'twibbon') {
+      const tw = state.tw;
+      const head = String(tw.headline || '').replace(/\s+/g, ' ').trim();
+      const lines = [
+        `✨ ${tw.scriptTop || 'Trip Spesial'} — ${head}`,
+        tw.metaText ? `📅 ${tw.metaText}` : '',
+        tw.priceText ? `💰 ${tw.priceText} ${tw.priceUnit || ''}`.trim() : '',
+        tw.subCaption ? `📍 ${tw.subCaption}` : '',
+        '',
+        `Booking & tanya jadwal langsung WhatsApp: ${wa}`,
+        `🌐 ${web} | ${handle}`,
+        '',
+        '#pulaupari #kepulauanseribu #opentrippulaupari #privatetrip #travelindonesia #liburanseru',
+      ];
+      return lines.filter((l, i, arr) => l !== '' || (arr[i - 1] !== '' && i < arr.length - 1)).join('\n');
+    }
+
+    if (state.mode === 'rekap') {
+      const rk = state.rk;
+      return [
+        `🎉 Terima kasih ${rk.bigNum} ${rk.unitWord} yang sudah mempercayakan perjalanan bersama ${brand}!`,
+        `📸 ${rk.tripSub} (${rk.weekBadge}) — ${rk.locationTag}`,
+        '',
+        `${rk.footerCta || 'Ada kamu di sini? Yuk absen di komentar!'}`,
+        `Info trip & sewa armada berikutnya 👉 WA ${wa} | 🌐 ${web}`,
+        '',
+        `#rekapmingguan #pulaupari #wisatapulau #opentrip #privatetrip #${cfg.brand_handle || 'travel'}`,
+      ].join('\n');
+    }
+
+    const sc = state.sc;
+    const rows = String(sc.rowsText || '').split(/\r?\n/).filter(Boolean).slice(0, 6).map((r) => '• ' + r);
+    return [
+      `📅 ${sc.badge || 'JADWAL OPEN TRIP'} — ${sc.title} (${sc.duration})`,
+      `💰 ${sc.priceLine}`,
+      ...rows,
+      `📍 Meeting Point: ${sc.meetingPoint}`,
+      `✅ Include: ${sc.facilities}`,
+      '',
+      `Amankan seat sekarang 👉 WA ${wa} | 🌐 ${web}`,
+      '',
+      `#jadwalopentrip #pulaupari #kepulauanseribu #pakettrip #${cfg.brand_handle || 'travel'}`,
+    ].join('\n');
+  }
+
+  function updateAutoCaption(force = false) {
+    const box = document.getElementById('csCaptionBox');
+    if (!box || (captionDirty && !force)) return;
+    box.value = buildAutoCaption();
+  }
+
   function render() {
     saveState();
     const resBadge = document.getElementById('csResolutionBadge');
+    const toggle = (id, show) => document.getElementById(id)?.classList.toggle('d-none', !show);
+
     if (state.mode === 'twibbon') {
       renderTwibbon({ transparentOnly: false, previewBgFill: false });
       if (resBadge) resBadge.textContent = '1080 × 1920 px (9:16 Reels / TikTok)';
-      document.getElementById('csTwibbonControls')?.classList.remove('d-none');
-      document.getElementById('csRekapControls')?.classList.add('d-none');
-      document.getElementById('csExportTwibbonWrap')?.classList.remove('d-none');
-      document.getElementById('csExportRekapWrap')?.classList.add('d-none');
-    } else {
+    } else if (state.mode === 'rekap') {
       if (state.rk.layout === 'opsi_b') renderRekapOpsiB();
       else renderRekapOpsiA();
       if (resBadge) resBadge.textContent = '1080 × 1350 px (4:5 Feed IG)';
-      document.getElementById('csTwibbonControls')?.classList.add('d-none');
-      document.getElementById('csRekapControls')?.classList.remove('d-none');
-      document.getElementById('csExportTwibbonWrap')?.classList.add('d-none');
-      document.getElementById('csExportRekapWrap')?.classList.remove('d-none');
+    } else {
+      renderSchedulePoster();
+      if (resBadge) resBadge.textContent = '1080 × 1350 px (4:5 Poster Jadwal)';
     }
+
+    toggle('csTwibbonControls', state.mode === 'twibbon');
+    toggle('csRekapControls', state.mode === 'rekap');
+    toggle('csScheduleControls', state.mode === 'schedule');
+    toggle('csExportTwibbonWrap', state.mode === 'twibbon');
+    toggle('csExportRekapWrap', state.mode === 'rekap');
+    toggle('csExportScheduleWrap', state.mode === 'schedule');
 
     // Toggle Foto 4 slot visibility when switching Opsi A (4 grid) vs Opsi B (3 grid)
     const slot4 = document.getElementById('csSlotCard4');
     if (slot4) {
       slot4.classList.toggle('opacity-50', state.mode === 'rekap' && state.rk.layout === 'opsi_b');
     }
+    updateAutoCaption(false);
   }
 
   // =========================================================================
@@ -982,6 +1317,18 @@
       ['rkFooterCta', state.rk, 'footerCta'],
       ['rkFooterSocial', state.rk, 'footerSocial'],
       ['rkBrandColor', state.rk, 'brandColor'],
+      ['scBadge', state.sc, 'badge'],
+      ['scScriptTop', state.sc, 'scriptTop'],
+      ['scDuration', state.sc, 'duration'],
+      ['scTitle', state.sc, 'title'],
+      ['scPriceLine', state.sc, 'priceLine'],
+      ['scRows', state.sc, 'rowsText'],
+      ['scMeetingPoint', state.sc, 'meetingPoint'],
+      ['scFacilities', state.sc, 'facilities'],
+      ['scFooterCta', state.sc, 'footerCta'],
+      ['scFooterSocial', state.sc, 'footerSocial'],
+      ['scBrandColor', state.sc, 'brandColor'],
+      ['scFocusY', state.sc, 'focusY'],
     ];
     map.forEach(([id, obj, key]) => {
       const el = document.getElementById(id);
@@ -1023,9 +1370,15 @@
     // Mode switch
     document.querySelectorAll('[data-cs-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.mode = btn.getAttribute('data-cs-mode') === 'rekap' ? 'rekap' : 'twibbon';
+        const m = btn.getAttribute('data-cs-mode');
+        state.mode = ['twibbon', 'rekap', 'schedule'].includes(m) ? m : 'twibbon';
+        captionDirty = false;
         syncFormInputs();
         render();
+        loadDbPresets();
+        if (state.mode === 'schedule' && !toursCache.length) {
+          loadTours(false);
+        }
       });
     });
 
@@ -1106,11 +1459,25 @@
     bindVal('rkFooterSocial', state.rk, 'footerSocial');
     bindVal('rkBrandColor', state.rk, 'brandColor');
 
+    bindVal('scBadge', state.sc, 'badge');
+    bindVal('scScriptTop', state.sc, 'scriptTop');
+    bindVal('scDuration', state.sc, 'duration');
+    bindVal('scTitle', state.sc, 'title');
+    bindVal('scPriceLine', state.sc, 'priceLine');
+    bindVal('scRows', state.sc, 'rowsText');
+    bindVal('scMeetingPoint', state.sc, 'meetingPoint');
+    bindVal('scFacilities', state.sc, 'facilities');
+    bindVal('scFooterCta', state.sc, 'footerCta');
+    bindVal('scFooterSocial', state.sc, 'footerSocial');
+    bindVal('scBrandColor', state.sc, 'brandColor');
+    bindVal('scFocusY', state.sc, 'focusY');
+
     // Swatches for brand color
     document.querySelectorAll('[data-brand-swatch]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const col = btn.getAttribute('data-brand-swatch');
         state.rk.brandColor = col;
+        state.sc.brandColor = col;
         state.tw.pillColor = col;
         syncFormInputs();
         render();
@@ -1329,6 +1696,81 @@
       triggerDownload(url, `rekap-${compSlug}-${state.rk.layout}-${new Date().toISOString().slice(0, 10)}.png`);
     });
 
+    document.getElementById('btnDlScheduleJpg')?.addEventListener('click', async () => {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      render();
+      const url = canvas.toDataURL('image/jpeg', 0.94);
+      triggerDownload(url, `jadwal-${compSlug}-${slug(state.sc.title)}-${new Date().toISOString().slice(0, 10)}.jpg`);
+    });
+
+    document.getElementById('btnDlSchedulePng')?.addEventListener('click', async () => {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      render();
+      const url = canvas.toDataURL('image/png');
+      triggerDownload(url, `jadwal-${compSlug}-${slug(state.sc.title)}-${new Date().toISOString().slice(0, 10)}.png`);
+    });
+
+    // Schedule mode photo upload
+    const scFile = document.getElementById('scBgFile');
+    if (scFile) {
+      scFile.addEventListener('change', async () => {
+        const file = scFile.files && scFile.files[0];
+        if (!file) return;
+        try {
+          const { img } = await readImageFile(file);
+          scBgImg = img;
+          document.getElementById('scBgClearBtn')?.classList.remove('d-none');
+          render();
+        } catch (err) {
+          alert(err.message || 'Gagal membaca gambar.');
+        }
+      });
+    }
+    document.getElementById('scBgClearBtn')?.addEventListener('click', () => {
+      scBgImg = null;
+      if (scFile) scFile.value = '';
+      document.getElementById('scBgClearBtn')?.classList.add('d-none');
+      render();
+    });
+
+    // Fetch tour catalog & schedules
+    document.getElementById('btnFetchTours')?.addEventListener('click', () => loadTours(true));
+    document.getElementById('scPkgSelect')?.addEventListener('change', () => applyTourSelection());
+
+    // Auto-caption controls
+    const capBox = document.getElementById('csCaptionBox');
+    if (capBox) {
+      capBox.addEventListener('input', () => { captionDirty = true; });
+    }
+    document.getElementById('btnRefreshCaption')?.addEventListener('click', () => {
+      captionDirty = false;
+      updateAutoCaption(true);
+    });
+    const copyBtn = document.getElementById('btnCopyCaption');
+    if (copyBtn && capBox) {
+      copyBtn.addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(capBox.value);
+          } else {
+            capBox.select();
+            document.execCommand('copy');
+          }
+          const orig = copyBtn.innerHTML;
+          copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Tersalin!';
+          setTimeout(() => { copyBtn.innerHTML = orig; }, 1600);
+        } catch (e) {
+          capBox.select();
+          document.execCommand('copy');
+        }
+      });
+    }
+
+    // Database presets controls
+    document.getElementById('btnLoadDbPreset')?.addEventListener('click', () => applySelectedDbPreset());
+    document.getElementById('btnSaveDbPreset')?.addEventListener('click', () => saveDbPreset());
+    document.getElementById('btnDelDbPreset')?.addEventListener('click', () => deleteDbPreset());
+
     // Reset button
     document.getElementById('btnResetStudio')?.addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEY);
@@ -1336,15 +1778,205 @@
       state.twPreset = fresh.twPreset;
       state.tw = fresh.tw;
       state.rk = fresh.rk;
+      state.sc = fresh.sc;
+      captionDirty = false;
       syncFormInputs();
       render();
     });
+  }
+
+  function showPresetMsg(text, isErr = false) {
+    const el = document.getElementById('csPresetMsg');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'cs-hint mt-1 ' + (isErr ? 'text-danger fw-semibold' : 'text-success fw-semibold');
+    el.classList.remove('d-none');
+    setTimeout(() => el.classList.add('d-none'), 3500);
+  }
+
+  function renderPresetOptions() {
+    const sel = document.getElementById('csPresetSelect');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">-- Pilih Preset DB --</option>';
+    dbPresetsCache.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = String(p.id);
+      opt.textContent = p.name;
+      sel.appendChild(opt);
+    });
+    if (prev && dbPresetsCache.some((p) => String(p.id) === prev)) {
+      sel.value = prev;
+    }
+  }
+
+  async function loadDbPresets() {
+    if (!cfg.presets_url) return;
+    try {
+      const u = new URL(cfg.presets_url, location.origin);
+      u.searchParams.set('company_id', cid);
+      u.searchParams.set('mode', state.mode);
+      const res = await fetch(u.toString(), { headers: { Accept: 'application/json' } });
+      if (!res.ok) return;
+      const j = await res.json();
+      if (j.ok && Array.isArray(j.presets)) {
+        dbPresetsCache = j.presets;
+        renderPresetOptions();
+      }
+    } catch (e) {}
+  }
+
+  function getActiveModePayload() {
+    if (state.mode === 'twibbon') return state.tw;
+    if (state.mode === 'rekap') return state.rk;
+    return state.sc;
+  }
+
+  function applySelectedDbPreset() {
+    const sel = document.getElementById('csPresetSelect');
+    if (!sel || !sel.value) {
+      showPresetMsg('Pilih preset dari daftar terlebih dahulu.', true);
+      return;
+    }
+    const found = dbPresetsCache.find((p) => String(p.id) === sel.value);
+    if (!found || !found.payload) return;
+    Object.assign(getActiveModePayload(), found.payload);
+    captionDirty = false;
+    syncFormInputs();
+    render();
+    showPresetMsg(`Preset "${found.name}" dimuat.`);
+  }
+
+  async function saveDbPreset() {
+    const nameInp = document.getElementById('csPresetName');
+    const name = (nameInp?.value || '').trim();
+    if (!name) {
+      showPresetMsg('Isi nama preset baru sebelum menyimpan.', true);
+      nameInp?.focus();
+      return;
+    }
+    try {
+      const fd = new FormData();
+      fd.set('csrf_token', cfg.csrf_token || '');
+      fd.set('company_id', cid);
+      fd.set('mode', state.mode);
+      fd.set('action', 'save');
+      fd.set('name', name);
+      fd.set('payload_json', JSON.stringify(getActiveModePayload()));
+      const res = await fetch(cfg.presets_url, { method: 'POST', body: fd });
+      const j = await res.json();
+      if (!res.ok || !j.ok) throw new Error(j.error || 'Gagal menyimpan preset.');
+      dbPresetsCache = j.presets || [];
+      renderPresetOptions();
+      const sel = document.getElementById('csPresetSelect');
+      if (sel && j.id) sel.value = String(j.id);
+      if (nameInp) nameInp.value = '';
+      showPresetMsg(`Preset "${name}" tersimpan di database.`);
+    } catch (err) {
+      showPresetMsg(err.message || 'Gagal menyimpan preset.', true);
+    }
+  }
+
+  async function deleteDbPreset() {
+    const sel = document.getElementById('csPresetSelect');
+    const delId = sel?.value || '';
+    if (!delId) {
+      showPresetMsg('Pilih preset yang ingin dihapus.', true);
+      return;
+    }
+    try {
+      const fd = new FormData();
+      fd.set('csrf_token', cfg.csrf_token || '');
+      fd.set('company_id', cid);
+      fd.set('mode', state.mode);
+      fd.set('action', 'delete');
+      fd.set('id', delId);
+      const res = await fetch(cfg.presets_url, { method: 'POST', body: fd });
+      const j = await res.json();
+      if (!res.ok || !j.ok) throw new Error(j.error || 'Gagal menghapus preset.');
+      dbPresetsCache = j.presets || [];
+      renderPresetOptions();
+      showPresetMsg('Preset dihapus.');
+    } catch (err) {
+      showPresetMsg(err.message || 'Gagal menghapus preset.', true);
+    }
+  }
+
+  function applyTourSelection() {
+    const sel = document.getElementById('scPkgSelect');
+    if (!sel || !sel.value) return;
+    const pkg = toursCache.find((p) => String(p.id) === sel.value);
+    if (!pkg) return;
+
+    const isOpen = pkg.trip_mode === 'open_trip';
+    state.sc.badge = isOpen ? 'JADWAL OPEN TRIP' : 'PAKET PRIVATE TRIP';
+    state.sc.scriptTop = isOpen ? 'Open Trip Spesial' : 'Private Trip & Gathering';
+    state.sc.title = String(pkg.destination || pkg.name || 'WISATA').split(',')[0].toUpperCase();
+    state.sc.duration = pkg.duration_label || '2 HARI 1 MALAM';
+    state.sc.priceLine = (pkg.headline_text || 'HUBUNGI ADMIN') + ' / ORANG';
+    state.sc.meetingPoint = pkg.meeting_point || 'Pelabuhan Kali Adem, Muara Angke';
+
+    let rows = [];
+    if (isOpen && Array.isArray(pkg.schedules) && pkg.schedules.length) {
+      rows = pkg.schedules.map((s) => `${s.date_label} | ${s.price_text} | ${s.note}`);
+    } else if (Array.isArray(pkg.tiers) && pkg.tiers.length) {
+      rows = pkg.tiers.map((t) => `${t.label} | ${t.price_text} | ${t.note}`);
+    } else if (Array.isArray(pkg.schedules) && pkg.schedules.length) {
+      rows = pkg.schedules.map((s) => `${s.date_label} | ${s.price_text} | ${s.note}`);
+    }
+    if (rows.length) {
+      state.sc.rowsText = rows.slice(0, 6).join('\n');
+    }
+
+    const infoEl = document.getElementById('scToursInfo');
+    if (infoEl) {
+      infoEl.classList.remove('d-none');
+      infoEl.textContent = `Terisi otomatis dari paket "${pkg.name}" (${rows.length} baris jadwal/tier harga).`;
+    }
+    captionDirty = false;
+    syncFormInputs();
+    render();
+  }
+
+  async function loadTours(applyNow = false) {
+    if (!cfg.tours_url) return;
+    const sel = document.getElementById('scPkgSelect');
+    const infoEl = document.getElementById('scToursInfo');
+    try {
+      const u = new URL(cfg.tours_url, location.origin);
+      u.searchParams.set('company_id', cid);
+      const res = await fetch(u.toString(), { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      toursCache = Array.isArray(j.packages) ? j.packages : [];
+      if (sel) {
+        sel.innerHTML = '';
+        if (!toursCache.length) {
+          sel.innerHTML = '<option value="">Belum ada paket wisata aktif — silakan isi manual</option>';
+        } else {
+          toursCache.forEach((p) => {
+            const opt = document.createElement('option');
+            opt.value = String(p.id);
+            opt.textContent = `${p.name} (${p.schedules?.length || 0} jadwal, ${p.tiers?.length || 0} tier)`;
+            sel.appendChild(opt);
+          });
+          if (applyNow) applyTourSelection();
+        }
+      }
+    } catch (err) {
+      if (infoEl) {
+        infoEl.classList.remove('d-none');
+        infoEl.textContent = 'Gagal memuat katalog paket: ' + (err.message || 'error');
+      }
+    }
   }
 
   async function init() {
     syncFormInputs();
     wireControls();
     await loadLogoDataUri();
+    loadDbPresets();
+    loadTours(false);
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => render()).catch(() => {});
     }
