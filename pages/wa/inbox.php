@@ -110,9 +110,12 @@ html[data-bs-theme="dark"] .wa-dev-opt.active { background: rgba(13,110,253,.18)
 [data-bs-theme="dark"] .wa-bubble.out  { background: #005c4b; color: #e9edef; }
 .wa-bubble.note { background: #fff3cd; color: #664d03; border: 1px dashed #ffc107; }
 [data-bs-theme="dark"] .wa-bubble.note { background: #332701; color: #ffda6a; border-color: #997404; }
-.wa-btn-quote { opacity: .45; color: inherit; transition: opacity .15s; }
-.wa-bubble-row:hover .wa-btn-quote, .wa-btn-quote:focus { opacity: 1; }
-@media (hover: none) { .wa-btn-quote { opacity: .82; } }
+.wa-btn-quote, .wa-btn-copy { opacity: .45; color: inherit; transition: opacity .15s, color .15s; }
+.wa-bubble-row:hover .wa-btn-quote, .wa-btn-quote:focus,
+.wa-bubble-row:hover .wa-btn-copy, .wa-btn-copy:focus, .wa-btn-copy.is-copied { opacity: 1; }
+.wa-btn-copy.is-copied { color: var(--bs-success) !important; }
+[data-bs-theme="dark"] .wa-btn-copy.is-copied { color: #75b798 !important; }
+@media (hover: none) { .wa-btn-quote, .wa-btn-copy { opacity: .82; } }
 .wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .28rem .55rem; margin-bottom: .35rem; font-size: .75rem; background: rgba(0,0,0,.06); border-radius: 5px; }
 .wa-quote-box.wa-quote-jump { cursor: pointer; transition: background-color .15s, transform .1s; user-select: none; }
 .wa-quote-box.wa-quote-jump:hover, .wa-quote-box.wa-quote-jump:focus-visible { background: rgba(0,0,0,.11); outline: none; }
@@ -415,7 +418,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     ws: null,
     wsConnected: false,
     deviceMenuOpen: false,
-    lastSessionsSig: ''
+    lastSessionsSig: '',
+    msgBodyMap: {}
   };
 
   var elGrid = document.getElementById('waOmniGrid');
@@ -939,6 +943,80 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return '<span class="text-muted me-1">' + esc(m.sender_name || 'CS') + '</span>';
   }
 
+  function buildCopyBtnHtml(msgId, bodyText) {
+    if (!msgId || !String(bodyText || '').trim()) return '';
+    return '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-decoration-none wa-btn-copy" data-mid="' + esc(String(msgId)) + '" title="Salin pesan" aria-label="Salin pesan"><i class="bi bi-copy"></i></button>';
+  }
+
+  function copyTextToClipboard(text) {
+    var val = String(text || '');
+    if (!val) return Promise.resolve(false);
+    var fallbackCopy = function () {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = val;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, val.length);
+        var copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (e) {
+          copied = false;
+        }
+        document.body.removeChild(ta);
+        return copied;
+      } catch (e) {
+        return false;
+      }
+    };
+    if (window.isSecureContext && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(val).then(function () {
+        return true;
+      }).catch(function () {
+        return fallbackCopy();
+      });
+    }
+    return Promise.resolve(fallbackCopy());
+  }
+
+  function handleCopyMessageBtn(btn) {
+    if (!btn) return;
+    var mid = btn.getAttribute('data-mid') || '';
+    var text = (mid && state.msgBodyMap && Object.prototype.hasOwnProperty.call(state.msgBodyMap, String(mid)))
+      ? state.msgBodyMap[String(mid)]
+      : '';
+    if (!text) {
+      var row = btn.closest ? btn.closest('.wa-bubble-row') : null;
+      var bodyEl = row ? row.querySelector('.wa-msg-body') : null;
+      text = bodyEl ? (bodyEl.innerText || bodyEl.textContent || '') : '';
+    }
+    if (!String(text || '').trim()) return;
+
+    copyTextToClipboard(text).then(function (ok) {
+      if (!ok) {
+        showJumpToast('Gagal menyalin pesan', 2200);
+        return;
+      }
+      clearTimeout(btn._copyTimer);
+      btn.classList.add('is-copied');
+      btn.innerHTML = '<i class="bi bi-check2"></i>';
+      btn.setAttribute('title', 'Tersalin!');
+      showJumpToast('Pesan disalin', 1800);
+      btn._copyTimer = setTimeout(function () {
+        btn.classList.remove('is-copied');
+        btn.innerHTML = '<i class="bi bi-copy"></i>';
+        btn.setAttribute('title', 'Salin pesan');
+      }, 1600);
+    });
+  }
+
   function buildReplyBtnHtml(wamid, qtxt, qauthor) {
     if (!wamid) return '';
     return '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-decoration-none wa-btn-quote" data-wamid="' + esc(wamid) + '" data-qtxt="' + esc(qtxt || 'Pesan') + '" data-qauthor="' + esc(qauthor || '') + '" title="Balas pesan ini"><i class="bi bi-reply"></i></button>';
@@ -964,9 +1042,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var placeholder = '<div class="small text-muted fst-italic wa-revoked-body"><i class="bi bi-slash-circle me-1"></i>Pesan ini telah dihapus</div>';
     if (footer) {
       footer.insertAdjacentHTML('beforebegin', placeholder);
+      var cSlot = footer.querySelector('.wa-copy-slot');
+      if (cSlot) cSlot.innerHTML = '';
       var rSlot = footer.querySelector('.wa-reply-slot');
       if (rSlot) rSlot.innerHTML = '';
     }
+    if (state.msgBodyMap) delete state.msgBodyMap[String(msgId)];
     var errSlot = bubble.querySelector('.wa-err-slot');
     if (errSlot) errSlot.innerHTML = '';
   }
@@ -1028,6 +1109,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var qAuthor = m.direction === 'out'
       ? 'Anda'
       : (m.participant_name || (state.activeConv && (state.activeConv.contact_name || state.activeConv.phone)) || 'Pelanggan');
+    var hasCopyText = !isDeleted && m.body && String(m.body).trim() !== '';
+    if (hasCopyText) {
+      state.msgBodyMap[String(m.id)] = String(m.body);
+    } else if (state.msgBodyMap) {
+      delete state.msgBodyMap[String(m.id)];
+    }
+    var copySlotHtml = hasCopyText
+      ? ('<span class="wa-copy-slot">' + buildCopyBtnHtml(m.id, m.body) + '</span>')
+      : '';
     var replySlotHtml = (!isDeleted && m.msg_type !== 'note')
       ? ('<span class="wa-reply-slot">' + buildReplyBtnHtml(m.wa_message_id || '', qPreviewTxt, qAuthor) + '</span>')
       : '';
@@ -1063,6 +1153,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       + senderBadge(m)
       + '<span>' + esc(fmtTime(m.wa_timestamp)) + '</span>'
       + '<span class="wa-ack-slot">' + (!isDeleted && m.direction === 'out' && m.msg_type !== 'note' ? ackIcon(m.ack_status) : '') + '</span>'
+      + copySlotHtml
       + replySlotHtml
       + delBtnHtml
       + '</div>'
@@ -1164,6 +1255,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   }
 
   elMsgContainer.addEventListener('click', function (ev) {
+    var copyBtn = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-copy') : null;
+    if (copyBtn) {
+      handleCopyMessageBtn(copyBtn);
+      return;
+    }
     var b = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-quote') : null;
     if (b) {
       activateReplyFromBtn(b);
@@ -1184,6 +1280,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   window.__vstWaDebug = Object.assign(window.__vstWaDebug || {}, {
     renderBubbleHtml: renderBubbleHtml,
     hydrateBubbleWamid: hydrateBubbleWamid,
+    markBubbleRevoked: markBubbleRevoked,
     jumpToWaMessage: jumpToWaMessage,
     getState: function () { return state; }
   });
@@ -1449,6 +1546,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     state.firstMsgId = 0;
     state.hasOlder = false;
     state.quotedWamid = '';
+    state.msgBodyMap = {};
     elQuoteBar.classList.add('d-none');
     elQuoteBar.removeAttribute('data-jump-wamid');
     showJumpToast('');
@@ -2168,6 +2266,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
             if (dWs && dWs.event === 'history_sync' && state.convId > 0) {
               state.lastMsgId = 0;
               state.firstMsgId = 0;
+              state.msgBodyMap = {};
               elMsgContainer.innerHTML = '';
             }
           } catch (e) {}
