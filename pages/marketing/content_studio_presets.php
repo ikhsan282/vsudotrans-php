@@ -94,7 +94,7 @@ if ($cid <= 0) {
 assert_company_access($cid);
 
 $modeRaw = trim((string) ($_REQUEST['mode'] ?? ''));
-$mode    = in_array($modeRaw, ['twibbon', 'rekap', 'schedule'], true) ? $modeRaw : '';
+$mode    = in_array($modeRaw, ['twibbon', 'rekap', 'schedule', 'carousel'], true) ? $modeRaw : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();

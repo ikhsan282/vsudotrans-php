@@ -368,3 +368,36 @@ html[data-bs-theme="dark"] .cs-cat-wisata {
   background: rgba(56, 189, 248, .18);
   color: #7dd3fc;
 }
+
+.cs-cat-ops {
+  background: rgba(217, 119, 6, .14);
+  color: #b45309;
+}
+
+html[data-bs-theme="dark"] .cs-cat-ops {
+  background: rgba(251, 191, 36, .18);
+  color: #fcd34d;
+}
+
+.cs-stamp-chips {
+  align-items: center;
+}
+
+.cs-carousel-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  background: var(--surface-subtle, #f8fafc);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 10px;
+  padding: .35rem .6rem;
+}
+
+#waModalThumb {
+  max-height: 220px;
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .12);
+}

@@ -147,6 +147,8 @@ $studioConfig = [
     'tours_url'        => APP_URL . '/pages/marketing/content_studio_tours.php',
     'sources_url'      => APP_URL . '/pages/marketing/content_studio_sources.php',
     'presets_url'      => APP_URL . '/pages/marketing/content_studio_presets.php',
+    'ai_caption_url'   => APP_URL . '/pages/marketing/content_studio_ai_caption.php',
+    'wa_send_url'      => APP_URL . '/pages/marketing/content_studio_wa_send.php',
     'csrf_token'       => csrf_token(),
 ];
 
@@ -174,6 +176,9 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                 </button>
                 <button type="button" class="cs-mode-btn" data-cs-mode="schedule">
                     <i class="bi bi-calendar2-week"></i><span>Poster Tarif / Jadwal / Armada</span>
+                </button>
+                <button type="button" class="cs-mode-btn" data-cs-mode="carousel">
+                    <i class="bi bi-layers-fill"></i><span>Carousel Multi-Slide (4 Slide)</span>
                 </button>
             </div>
         </div>
@@ -221,10 +226,11 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                         <span>1. Pilih Preset Twibbon (9:16 Reels / TikTok)</span>
                     </div>
                     <div class="cs-filter-chips mb-2" role="group" aria-label="Filter Vertikal Twibbon">
-                        <button type="button" class="cs-chip-btn active" data-tw-cat="all">Semua (10)</button>
+                        <button type="button" class="cs-chip-btn active" data-tw-cat="all">Semua (14)</button>
                         <button type="button" class="cs-chip-btn" data-tw-cat="travel">Travel Door to Door</button>
                         <button type="button" class="cs-chip-btn" data-tw-cat="bus">PO Bus &amp; Armada</button>
                         <button type="button" class="cs-chip-btn" data-tw-cat="wisata">Wisata &amp; Open Trip</button>
+                        <button type="button" class="cs-chip-btn" data-tw-cat="ops">Operasional &amp; Promo</button>
                     </div>
                     <div class="cs-preset-grid cs-grid-compact">
                         <button type="button" class="cs-preset-btn" data-tw-preset="travel_d2d" data-cat="travel">
@@ -296,6 +302,34 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                                 <span class="cs-cat-tag cs-cat-wisata">Wisata</span>
                             </div>
                             <div class="cs-preset-sub">Tour &amp; Transport Copy • English Edition</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-tw-preset="ops_empty_leg" data-cat="ops">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="cs-preset-title">Empty Leg / Bus Pulang</div>
+                                <span class="cs-cat-tag cs-cat-ops">Operasional</span>
+                            </div>
+                            <div class="cs-preset-sub">Harga miring jalur searah • Stempel Empty Leg</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-tw-preset="ops_sisa_seat" data-cat="ops">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="cs-preset-title">Flash Sisa Kursi Travel</div>
+                                <span class="cs-cat-tag cs-cat-ops">Operasional</span>
+                            </div>
+                            <div class="cs-preset-sub">Berangkat malam ini / besok • Harga Coret</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-tw-preset="ops_hari_besar" data-cat="ops">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="cs-preset-title">Ucapan Hari Besar / Libur</div>
+                                <span class="cs-cat-tag cs-cat-ops">Operasional</span>
+                            </div>
+                            <div class="cs-preset-sub">Idul Fitri / Tahun Baru / Libur Panjang • Gold Frame</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-tw-preset="ops_loker_crew" data-cat="ops">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div class="cs-preset-title">Lowongan Driver &amp; Crew</div>
+                                <span class="cs-cat-tag cs-cat-ops">Operasional</span>
+                            </div>
+                            <div class="cs-preset-sub">Hiring Driver Bus / Travel • SIM B1/B2 Umum</div>
                         </button>
                     </div>
                 </div>
@@ -409,14 +443,30 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
 
                         <div id="twPriceFields" class="col-12">
                             <div class="row g-2">
-                                <div class="col-7">
+                                <div class="col-4 col-sm-4">
+                                    <label class="form-label small fw-semibold mb-1">Harga Coret (Opsional)</label>
+                                    <input type="text" id="twStrikePrice" class="form-control form-control-sm" maxlength="25" placeholder="Rp 300K">
+                                </div>
+                                <div class="col-5 col-sm-5">
                                     <label class="form-label small fw-semibold mb-1">Teks Harga / Highlight</label>
                                     <input type="text" id="twPriceText" class="form-control form-control-sm" maxlength="30">
                                 </div>
-                                <div class="col-5">
+                                <div class="col-3 col-sm-3">
                                     <label class="form-label small fw-semibold mb-1">Satuan</label>
                                     <input type="text" id="twPriceUnit" class="form-control form-control-sm" maxlength="20">
                                 </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Stempel Sudut Promo (Opsional)</label>
+                            <div class="d-flex flex-wrap gap-1 mb-1 cs-stamp-chips">
+                                <input type="text" id="twPromoStamp" class="form-control form-control-sm flex-grow-1" style="min-width:140px;" maxlength="24" placeholder="Contoh: PROMO SPESIAL / EMPTY LEG">
+                                <button type="button" class="cs-chip-btn" data-stamp-target="tw" data-stamp-val="">Kosong</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="tw" data-stamp-val="PROMO SPESIAL">Promo</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="tw" data-stamp-val="SISA 2 SEAT">Sisa 2 Seat</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="tw" data-stamp-val="EMPTY LEG">Empty Leg</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="tw" data-stamp-val="READY BESOK">Ready Besok</button>
                             </div>
                         </div>
 
@@ -433,10 +483,14 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                             <label class="form-label small fw-semibold mb-1">Warna Pill / Aksen Brand</label>
                             <input type="color" id="twPillColor" class="form-control form-control-sm form-control-color w-100">
                         </div>
-                        <div class="col-12">
-                            <div class="form-check form-switch mt-1">
+                        <div class="col-12 d-flex flex-wrap gap-3 mt-1">
+                            <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" id="twHasBotScrim">
-                                <label class="form-check-label small" for="twHasBotScrim">Aktifkan gradasi gelap di area bawah</label>
+                                <label class="form-check-label small" for="twHasBotScrim">Gradasi gelap bawah</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="twSafeZone">
+                                <label class="form-check-label small text-warning-emphasis fw-semibold" for="twSafeZone">Garis Bantu Safe-Zone Reels/TikTok (Hanya Preview)</label>
                             </div>
                         </div>
                     </div>
@@ -738,6 +792,16 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
 
                         <div id="scToursInfo" class="small text-primary-emphasis mt-2 d-none"></div>
                     </div>
+
+                    <div class="mt-2 pt-2 border-top">
+                        <div class="cs-hint fw-semibold mb-1">Template Operasional Cepat (1 Klik):</div>
+                        <div class="cs-filter-chips">
+                            <button type="button" class="cs-chip-btn" data-sc-ops="sisa_seat">Flash Sisa Kursi Travel</button>
+                            <button type="button" class="cs-chip-btn" data-sc-ops="empty_leg">Empty Leg Bus Pulang</button>
+                            <button type="button" class="cs-chip-btn" data-sc-ops="hari_besar">Ucapan Hari Besar / Libur</button>
+                            <button type="button" class="cs-chip-btn" data-sc-ops="loker_crew">Lowongan Driver &amp; Crew</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="cs-card">
@@ -808,9 +872,24 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                             <label class="form-label small fw-semibold mb-1">Judul Utama Poster</label>
                             <input type="text" id="scTitle" class="form-control form-control-sm fw-bold" maxlength="60">
                         </div>
-                        <div class="col-12 col-sm-5">
+                        <div class="col-6 col-sm-2">
+                            <label class="form-label small fw-semibold mb-1">Harga Coret</label>
+                            <input type="text" id="scStrikePrice" class="form-control form-control-sm" maxlength="25" placeholder="Rp 300K">
+                        </div>
+                        <div class="col-6 col-sm-3">
                             <label class="form-label small fw-semibold mb-1">Harga / Tagline Sorot</label>
                             <input type="text" id="scPriceLine" class="form-control form-control-sm fw-bold" maxlength="42">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Stempel Sudut Promo (Opsional)</label>
+                            <div class="d-flex flex-wrap gap-1 cs-stamp-chips">
+                                <input type="text" id="scPromoStamp" class="form-control form-control-sm flex-grow-1" style="min-width:140px;" maxlength="24" placeholder="Contoh: PROMO SPESIAL / EMPTY LEG">
+                                <button type="button" class="cs-chip-btn" data-stamp-target="sc" data-stamp-val="">Kosong</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="sc" data-stamp-val="PROMO SPESIAL">Promo</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="sc" data-stamp-val="DISKON 15%">Diskon 15%</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="sc" data-stamp-val="EMPTY LEG">Empty Leg</button>
+                                <button type="button" class="cs-chip-btn" data-stamp-target="sc" data-stamp-val="SISA 3 SEAT">Sisa 3 Seat</button>
+                            </div>
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-semibold mb-1">Judul Bagian Tabel</label>
@@ -855,6 +934,168 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                                 <button type="button" class="cs-swatch-btn" style="background:#b45309;" data-brand-swatch="#b45309" title="Amber Gold"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#1e293b;" data-brand-swatch="#1e293b" title="Midnight"></button>
                             </div>
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" id="scSafeZone">
+                                <label class="form-check-label small text-warning-emphasis fw-semibold" for="scSafeZone">Garis Bantu Safe-Zone Story/WA (Hanya Preview saat ukuran 9:16)</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL KONTROL MODE 4: CAROUSEL MULTI-SLIDE (4 SLIDE) -->
+            <div id="csCarouselControls" class="d-flex flex-column gap-3 d-none">
+                <div class="cs-card">
+                    <div class="cs-section-title">
+                        <span>1. Tema, Rasio &amp; Isi Cepat 4 Slide Carousel</span>
+                        <div class="cs-ratio-pills" role="group" aria-label="Rasio Carousel">
+                            <button type="button" class="cs-ratio-btn active" data-cr-ratio="4:5">4:5 IG Feed</button>
+                            <button type="button" class="cs-ratio-btn" data-cr-ratio="1:1">1:1 Square</button>
+                        </div>
+                    </div>
+                    <div class="cs-preset-grid cs-grid-compact mb-2">
+                        <button type="button" class="cs-preset-btn active" data-cr-theme="editorial_light">
+                            <div class="cs-preset-title">Editorial Cream</div>
+                            <div class="cs-preset-sub">Kertas cream elegan • Bersih &amp; premium</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-cr-theme="executive_dark">
+                            <div class="cs-preset-title">Executive Dark Gold</div>
+                            <div class="cs-preset-sub">Navy gelap + aksen emas • Mewah PO Bus</div>
+                        </button>
+                        <button type="button" class="cs-preset-btn" data-cr-theme="bold_brand">
+                            <div class="cs-preset-title">Bold Brand Split</div>
+                            <div class="cs-preset-sub">Kontras warna brand kuat • Menarik klik</div>
+                        </button>
+                    </div>
+                    <div class="cs-hint fw-semibold mb-1">Isi Cepat 4 Slide / Tarik dari Database:</div>
+                    <div class="cs-filter-chips">
+                        <button type="button" class="cs-chip-btn" data-cr-preset="bus">Preset PO Bus</button>
+                        <button type="button" class="cs-chip-btn" data-cr-preset="travel">Preset Travel</button>
+                        <button type="button" class="cs-chip-btn" data-cr-preset="wisata">Preset Wisata</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" id="btnCrPullTravel">
+                            <i class="bi bi-cloud-download me-1"></i>Tarik Rute Travel
+                        </button>
+                        <button type="button" class="btn btn-outline-success btn-sm py-0 px-2" id="btnCrPullFleet">
+                            <i class="bi bi-bus-front me-1"></i>Tarik Armada Bus
+                        </button>
+                    </div>
+                    <div id="crPullInfo" class="small text-primary-emphasis mt-2 d-none"></div>
+                </div>
+
+                <div class="cs-card">
+                    <div class="cs-section-title">
+                        <span>2. Edit Konten Slide (Klik Tab untuk Ganti Slide)</span>
+                    </div>
+                    <div class="cs-source-tabs mb-3" role="tablist">
+                        <button type="button" class="cs-source-tab active" data-cr-slide="0">1. Cover Hook</button>
+                        <button type="button" class="cs-source-tab" data-cr-slide="1">2. Rute / Armada</button>
+                        <button type="button" class="cs-source-tab" data-cr-slide="2">3. Fasilitas</button>
+                        <button type="button" class="cs-source-tab" data-cr-slide="3">4. Testimoni &amp; CTA</button>
+                    </div>
+
+                    <!-- Slide 1 Editor -->
+                    <div id="crPane0" class="row g-2">
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label small fw-semibold mb-0">Foto Cover Slide 1 (Opsional)</label>
+                                <button type="button" id="crCoverClearBtn" class="btn btn-link btn-sm p-0 text-danger text-decoration-none d-none">Hapus Foto</button>
+                            </div>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-12 col-sm-7">
+                                    <input type="file" id="crCoverFile" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp">
+                                </div>
+                                <div class="col-12 col-sm-5">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="cs-hint flex-shrink-0">Fokus Y</span>
+                                        <input type="range" id="crFocusY" class="form-range" min="0" max="100" value="50">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Badge Atas Cover</label>
+                            <input type="text" id="crBadge" class="form-control form-control-sm" maxlength="36">
+                        </div>
+                        <div class="col-6 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Ajakan Geser Bawah</label>
+                            <input type="text" id="crSwipeText" class="form-control form-control-sm" maxlength="36">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Judul Hook Cover (Bisa Enter 2–3 Baris)</label>
+                            <textarea id="crHookTitle" class="form-control form-control-sm fw-bold" rows="2" maxlength="90"></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Subjudul / Pancingan Cover</label>
+                            <input type="text" id="crHookSub" class="form-control form-control-sm" maxlength="100">
+                        </div>
+                    </div>
+
+                    <!-- Slide 2 Editor -->
+                    <div id="crPane1" class="row g-2 d-none">
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Judul Slide 2</label>
+                            <input type="text" id="crS2Title" class="form-control form-control-sm fw-bold" maxlength="55">
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Subjudul Slide 2</label>
+                            <input type="text" id="crS2Sub" class="form-control form-control-sm" maxlength="70">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Daftar Rute / Armada <span class="cs-hint fw-normal">(Format: <code>Item | Harga/Seat | Ket</code>, maks 6 baris)</span></label>
+                            <textarea id="crS2Rows" class="form-control form-control-sm font-monospace" rows="6"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Slide 3 Editor -->
+                    <div id="crPane2" class="row g-2 d-none">
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Judul Slide 3</label>
+                            <input type="text" id="crS3Title" class="form-control form-control-sm fw-bold" maxlength="55">
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Subjudul Slide 3</label>
+                            <input type="text" id="crS3Sub" class="form-control form-control-sm" maxlength="70">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">4 Keunggulan / Fasilitas <span class="cs-hint fw-normal">(Format: <code>Judul Fitur | Penjelasan Singkat</code>, maks 4 baris)</span></label>
+                            <textarea id="crS3Items" class="form-control form-control-sm" rows="5"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Slide 4 Editor -->
+                    <div id="crPane3" class="row g-2 d-none">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Judul Slide 4</label>
+                            <input type="text" id="crS4Title" class="form-control form-control-sm fw-bold" maxlength="60">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Kutipan Testimoni</label>
+                            <textarea id="crS4Quote" class="form-control form-control-sm" rows="2" maxlength="200"></textarea>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Nama / Instansi</label>
+                            <input type="text" id="crS4Author" class="form-control form-control-sm" maxlength="65">
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1">Ajakan Booking (CTA Besar)</label>
+                            <input type="text" id="crS4Cta" class="form-control form-control-sm" maxlength="60">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Catatan Bawah CTA</label>
+                            <input type="text" id="crS4Note" class="form-control form-control-sm" maxlength="80">
+                        </div>
+                    </div>
+
+                    <div class="mt-3 pt-2 border-top">
+                        <label class="form-label small fw-semibold mb-1">Warna Brand Carousel</label>
+                        <div class="cs-swatch-row">
+                            <input type="color" id="crBrandColor" class="form-control form-control-sm form-control-color" style="width:46px;height:32px;">
+                            <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Maura Red"></button>
+                            <button type="button" class="cs-swatch-btn" style="background:#065f46;" data-brand-swatch="#065f46" title="Emerald Hijau"></button>
+                            <button type="button" class="cs-swatch-btn" style="background:#0f4c81;" data-brand-swatch="#0f4c81" title="Ocean Blue"></button>
+                            <button type="button" class="cs-swatch-btn" style="background:#1d4ed8;" data-brand-swatch="#1d4ed8" title="Royal Blue"></button>
+                            <button type="button" class="cs-swatch-btn" style="background:#b45309;" data-brand-swatch="#b45309" title="Amber Gold"></button>
+                            <button type="button" class="cs-swatch-btn" style="background:#1e293b;" data-brand-swatch="#1e293b" title="Midnight"></button>
                         </div>
                     </div>
                 </div>
@@ -869,8 +1110,20 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                     <span id="csResolutionBadge" class="badge text-bg-light border">1080 × 1920 px</span>
                 </div>
 
-                <div class="cs-stage-wrap mb-3">
+                <div class="cs-stage-wrap mb-2">
                     <canvas id="csCanvas" class="cs-canvas" width="1080" height="1920"></canvas>
+                </div>
+
+                <!-- Navigator Slide Carousel -->
+                <div id="csCarouselNav" class="cs-carousel-nav mb-3 d-none">
+                    <button type="button" id="btnCrPrev" class="btn btn-outline-secondary btn-sm py-0 px-2"><i class="bi bi-chevron-left"></i></button>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="cs-chip-btn active" data-cr-nav="0">1</button>
+                        <button type="button" class="cs-chip-btn" data-cr-nav="1">2</button>
+                        <button type="button" class="cs-chip-btn" data-cr-nav="2">3</button>
+                        <button type="button" class="cs-chip-btn" data-cr-nav="3">4</button>
+                    </div>
+                    <button type="button" id="btnCrNext" class="btn btn-outline-secondary btn-sm py-0 px-2"><i class="bi bi-chevron-right"></i></button>
                 </div>
 
                 <!-- Export Buttons: Twibbon -->
@@ -903,10 +1156,27 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                     </button>
                 </div>
 
-                <!-- Auto Caption & Hashtag 1-Klik -->
+                <!-- Export Buttons: Carousel 4 Slide -->
+                <div id="csExportCarouselWrap" class="d-grid gap-2 d-none">
+                    <button type="button" id="btnDlCarouselAll" class="btn btn-primary fw-semibold">
+                        <i class="bi bi-images me-1"></i>Download Semua 4 Slide (<span id="crDlSizeLabel">1080×1350</span>)
+                    </button>
+                    <button type="button" id="btnDlCarouselOne" class="btn btn-outline-secondary btn-sm fw-semibold">
+                        <i class="bi bi-download me-1"></i>Download Slide Aktif Saja (JPG)
+                    </button>
+                </div>
+
+                <!-- Jembatan Langsung ke WhatsApp -->
+                <div class="d-grid mt-2">
+                    <button type="button" id="btnOpenWaModal" class="btn btn-success btn-sm fw-semibold">
+                        <i class="bi bi-whatsapp me-1"></i>Kirim Gambar + Caption ke WhatsApp
+                    </button>
+                </div>
+
+                <!-- Auto Caption & Variasi AI -->
                 <div class="mt-3 pt-3 border-top">
                     <div class="cs-section-title mb-2 flex-wrap">
-                        <span><i class="bi bi-chat-square-quote me-1"></i>Auto-Caption &amp; Hashtag</span>
+                        <span><i class="bi bi-chat-square-quote me-1"></i>Auto-Caption &amp; AI</span>
                         <div class="d-flex align-items-center gap-1 flex-wrap">
                             <select id="csCaptionVertical" class="form-select form-select-sm py-0" style="width:auto;font-size:.74rem;" aria-label="Kategori Hashtag Caption">
                                 <option value="auto">Otomatis</option>
@@ -914,7 +1184,7 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                                 <option value="bus">PO Bus</option>
                                 <option value="wisata">Wisata</option>
                             </select>
-                            <button type="button" id="btnRefreshCaption" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Buat ulang caption otomatis dari teks poster">
+                            <button type="button" id="btnRefreshCaption" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Buat ulang caption otomatis dari teks desain">
                                 <i class="bi bi-arrow-repeat"></i>
                             </button>
                             <button type="button" id="btnCopyCaption" class="btn btn-outline-primary btn-sm py-0 px-2 fw-semibold">
@@ -922,12 +1192,91 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                             </button>
                         </div>
                     </div>
+                    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+                        <select id="csAiTone" class="form-select form-select-sm flex-grow-1" style="min-width:140px;" aria-label="Gaya Bahasa Caption AI">
+                            <option value="santai">Gaya Santai / IG &amp; TikTok</option>
+                            <option value="formal">Gaya Formal (Korporat / Sekolah)</option>
+                            <option value="wa_broadcast">Format Singkat WA Broadcast</option>
+                            <option value="hard_sell">Promo Urgensi / Hard Sell</option>
+                        </select>
+                        <button type="button" id="btnAiCaption" class="btn btn-outline-primary btn-sm fw-semibold text-nowrap">
+                            <i class="bi bi-stars me-1"></i>Variasi AI
+                        </button>
+                        <span id="csAiCaptionBadge" class="badge text-bg-light border d-none">AI</span>
+                    </div>
                     <textarea id="csCaptionBox" class="form-control form-control-sm" rows="6"></textarea>
                 </div>
             </div>
         </div>
     </div>
 </main>
+
+<!-- Modal Kirim ke WhatsApp Omnichannel -->
+<div class="modal fade" id="csWaSendModal" tabindex="-1" aria-labelledby="csWaSendModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold" id="csWaSendModalLabel">
+                    <i class="bi bi-whatsapp text-success me-1"></i>Kirim Konten ke WhatsApp
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-center mb-3">
+                    <img id="waModalThumb" src="" alt="Preview Konten">
+                    <div id="waModalInfo" class="cs-hint mt-1"></div>
+                </div>
+
+                <div class="mb-2">
+                    <div class="btn-group btn-group-sm w-100" role="group">
+                        <input type="radio" class="btn-check" name="waTargetMode" id="waModeConv" value="conversation" checked>
+                        <label class="btn btn-outline-success" for="waModeConv">Pilih Chat / Grup WA Terbaru</label>
+                        <input type="radio" class="btn-check" name="waTargetMode" id="waModePhone" value="phone">
+                        <label class="btn btn-outline-success" for="waModePhone">Kirim ke Nomor HP Baru</label>
+                    </div>
+                </div>
+
+                <div id="waTargetConvWrap" class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Percakapan / Grup Tujuan</label>
+                    <select id="waConvSelect" class="form-select form-select-sm">
+                        <option value="">Memuat daftar chat WA...</option>
+                    </select>
+                </div>
+
+                <div id="waTargetPhoneWrap" class="row g-2 mb-2 d-none">
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-semibold mb-1">Perangkat WA Pengirim</label>
+                        <select id="waSessionSelect" class="form-select form-select-sm">
+                            <option value="">Memuat perangkat...</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-semibold mb-1">Nomor WA Tujuan</label>
+                        <input type="text" id="waPhoneInput" class="form-control form-control-sm" placeholder="0812xxxx / 62812xxxx">
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Caption Pesan</label>
+                    <textarea id="waCaptionInput" class="form-control form-control-sm" rows="4"></textarea>
+                </div>
+
+                <div id="waSendAlert" class="alert py-2 px-3 small mb-0 d-none"></div>
+            </div>
+            <div class="modal-footer py-2 justify-content-between flex-wrap gap-2">
+                <a id="waWebFallbackBtn" href="https://wa.me/" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>Buka WA Web (Teks)
+                </a>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Tutup</button>
+                    <button type="button" id="btnConfirmWaSend" class="btn btn-success btn-sm fw-semibold">
+                        <i class="bi bi-send me-1"></i>Kirim via WA Omnichannel
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script>
 window.VST_CONTENT_STUDIO = <?= json_encode($studioConfig, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;

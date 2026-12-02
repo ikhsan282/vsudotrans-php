@@ -82,5 +82,11 @@ $lizVehicles = (int) $db->query('SELECT COUNT(*) FROM vehicles WHERE company_id 
 cs_ok($mtmRutes > 0 && $mtmTariffs > 0, "Data Travel MTM tersedia (rutes={$mtmRutes}, tariffs={$mtmTariffs})");
 cs_ok($lizVehicles > 0, "Data Armada PO Bus LIZ tersedia (vehicles={$lizVehicles})");
 
+echo "4. Verifikasi kesiapan modul AI & WA Omnichannel...\n";
+require_once __DIR__ . '/../includes/ai.php';
+require_once __DIR__ . '/../includes/wa_omni.php';
+wa_omni_ensure_schema();
+cs_ok(function_exists('ai_chat_assistant') && function_exists('wa_omni_send_message') && function_exists('wa_omni_send_by_phone'), 'Fungsi helper AI & WA Omnichannel tersedia');
+
 echo "\nSummary: PASS={$pass}, FAIL={$fail}\n";
 exit($fail > 0 ? 1 : 0);
