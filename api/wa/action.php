@@ -136,6 +136,34 @@ if (!can('wa.reply')) {
     exit;
 }
 
+if ($action === 'start_chat') {
+    $sid         = (int) ($_POST['session_id'] ?? 0);
+    $phone       = trim((string) ($_POST['phone'] ?? ''));
+    $contactName = trim((string) ($_POST['contact_name'] ?? ''));
+    $initialBody = (string) ($_POST['body'] ?? '');
+    if ($sid <= 0 || $phone === '') {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => 'Perangkat WA dan nomor HP tujuan wajib diisi.']);
+        exit;
+    }
+    try {
+        wa_omni_assert_session_access($sid, true);
+    } catch (Throwable $e) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+        exit;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    $scRes = wa_omni_start_chat($sid, $phone, $uid, $contactName, $initialBody);
+    if (empty($scRes['ok'])) {
+        http_response_code(422);
+    }
+    echo json_encode($scRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 $convId = (int) ($_POST['conv_id'] ?? 0);
 $stC = $db->prepare('SELECT id, company_id, session_id FROM wa_conversations WHERE id = ? LIMIT 1');
 $stC->bind_param('i', $convId);
@@ -323,6 +351,62 @@ if ($action === 'delete_message') {
         http_response_code(422);
     }
     echo json_encode($delRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+if ($action === 'react_message') {
+    $msgId = (int) ($_POST['message_id'] ?? 0);
+    $emoji = trim((string) ($_POST['emoji'] ?? ''));
+    if ($msgId <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'message_id tidak valid']);
+        exit;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    $rRes = wa_omni_react_message($convId, $msgId, $uid, $emoji);
+    if (empty($rRes['ok'])) {
+        http_response_code(422);
+    }
+    echo json_encode($rRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+if ($action === 'forward_message') {
+    $msgId        = (int) ($_POST['message_id'] ?? 0);
+    $targetConvId = (int) ($_POST['target_conv_id'] ?? 0);
+    $notePrefix   = trim((string) ($_POST['note_prefix'] ?? ''));
+    if ($msgId <= 0 || $targetConvId <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Pesan sumber & percakapan tujuan wajib dipilih.']);
+        exit;
+    }
+    $stTgt = $db->prepare('SELECT session_id FROM wa_conversations WHERE id = ? LIMIT 1');
+    $stTgt->bind_param('i', $targetConvId);
+    $stTgt->execute();
+    $tgtSid = (int) ($stTgt->get_result()->fetch_column() ?: 0);
+    $stTgt->close();
+    if ($tgtSid <= 0) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'Percakapan tujuan tidak ditemukan.']);
+        exit;
+    }
+    try {
+        wa_omni_assert_session_access($tgtSid, true);
+    } catch (Throwable $e) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Anda tidak punya akses kirim pada perangkat tujuan.']);
+        exit;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    $fRes = wa_omni_forward_message($convId, $msgId, $targetConvId, $uid, $notePrefix);
+    if (empty($fRes['ok'])) {
+        http_response_code(422);
+    }
+    echo json_encode($fRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 

@@ -208,13 +208,14 @@ foreach ($convs as &$cv) {
 }
 unset($cv);
 
-// 3. Pesan + ack_updates + revoked_ids + CRM untuk conversation aktif
-$activeConv = $rowA;
-$messages   = [];
-$ackUpdates = [];
-$revokedIds = [];
-$hasOlder   = false;
-$crm        = null;
+// 3. Pesan + ack_updates + revoked_ids + reaction_updates + CRM untuk conversation aktif
+$activeConv      = $rowA;
+$messages        = [];
+$ackUpdates      = [];
+$revokedIds      = [];
+$reactionUpdates = [];
+$hasOlder        = false;
+$crm             = null;
 
 if ($activeConv !== null) {
         if ($sinceMsgId > 0) {
@@ -247,6 +248,19 @@ if ($activeConv !== null) {
                 $revokedIds[] = (int) $rv['id'];
             }
             $stRev->close();
+
+            $stReact = $db->prepare("SELECT id, reactions_json FROM wa_messages
+                WHERE conversation_id = ? AND msg_type <> 'deleted' AND reactions_json IS NOT NULL
+                ORDER BY id DESC LIMIT 40");
+            $stReact->bind_param('i', $activeConvId);
+            $stReact->execute();
+            foreach ($stReact->get_result()->fetch_all(MYSQLI_ASSOC) as $rc) {
+                $reactionUpdates[] = [
+                    'id'        => (int) $rc['id'],
+                    'reactions' => wa_omni_decode_reactions($rc['reactions_json'] ?? null),
+                ];
+            }
+            $stReact->close();
         } elseif ($beforeMsgId > 0) {
             $stCur = $db->prepare('SELECT wa_timestamp FROM wa_messages WHERE id = ? AND conversation_id = ? LIMIT 1');
             $stCur->bind_param('ii', $beforeMsgId, $activeConvId);
@@ -289,6 +303,7 @@ if ($activeConv !== null) {
             $m['id']        = (int) $m['id'];
             $m['media_url'] = wa_omni_media_url($m);
             $m['is_own']    = ((int) ($m['sender_user_id'] ?? 0) === $uid);
+            $m['reactions'] = wa_omni_decode_reactions($m['reactions_json'] ?? null);
         }
         unset($m);
 
@@ -333,9 +348,10 @@ echo json_encode([
     'conversations' => $convs,
     'active_conv'   => $activeConv,
     'messages'      => $messages,
-    'ack_updates'   => $ackUpdates,
-    'revoked_ids'   => $revokedIds,
-    'has_older'     => $hasOlder,
+    'ack_updates'      => $ackUpdates,
+    'revoked_ids'      => $revokedIds,
+    'reaction_updates' => $reactionUpdates,
+    'has_older'        => $hasOlder,
     'crm'           => $crm,
     'quick_replies' => $quickReplies,
     'agents'        => $agents,

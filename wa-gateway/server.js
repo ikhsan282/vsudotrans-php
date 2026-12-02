@@ -831,6 +831,23 @@ async function startSession(sessionKey, opts = {}) {
           broadcastWs(state.sessionKey, revEv);
           continue;
         }
+        const reactMsg = unwrapped?.reactionMessage;
+        if (reactMsg?.key?.id) {
+          const isGroup = remoteJid.endsWith('@g.us');
+          const reactEv = {
+            event: 'reaction',
+            session_key: state.sessionKey,
+            remote_jid: remoteJid,
+            target_wa_msg_id: String(reactMsg.key.id),
+            emoji: String(reactMsg.text || ''),
+            from_me: Boolean(m.key?.fromMe),
+            participant_jid: isGroup ? String(m.key?.participant || m.participant || '') : '',
+            push_name: String(m.pushName || ''),
+          };
+          await postWebhook(reactEv);
+          broadcastWs(state.sessionKey, reactEv);
+          continue;
+        }
         if (m.key?.id && m.message) {
           rememberMessage(state, m.key, m.message);
         }
@@ -1377,6 +1394,62 @@ app.post('/delete', verifyHmacReq, async (req, res) => {
     return res.json({ ok: true, data: { revoked: true } });
   } catch (err) {
     logger.error({ err: String(err) }, '/delete failed');
+    return res.status(500).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
+app.post('/react', verifyHmacReq, async (req, res) => {
+  try {
+    const {
+      session_key: sessionKey,
+      to,
+      fallback_to: fallbackTo = '',
+      wa_message_id: waMessageId = '',
+      from_me: fromMe = false,
+      participant = '',
+      emoji = '',
+    } = req.body || {};
+
+    const st = sessions.get(String(sessionKey || '').trim());
+    if (!st || !st.sock || st.status !== 'connected') {
+      return res.status(409).json({ ok: false, error: 'Nomor WhatsApp belum terhubung.' });
+    }
+    const cleanWamid = String(waMessageId || '').trim();
+    if (!cleanWamid) {
+      return res.status(400).json({ ok: false, error: 'wa_message_id wajib diisi.' });
+    }
+
+    const targetJid = String(to || '').includes('@')
+      ? String(to)
+      : `${String(to || '').replace(/\D+/g, '')}@s.whatsapp.net`;
+    const cleanFallback = String(fallbackTo || '').trim();
+    const fallbackJid = cleanFallback
+      ? (cleanFallback.includes('@') ? cleanFallback : `${cleanFallback.replace(/\D+/g, '')}@s.whatsapp.net`)
+      : '';
+
+    await enqueueSend(st, async () => {
+      const reactKey = {
+        remoteJid: targetJid,
+        fromMe: Boolean(fromMe),
+        id: cleanWamid,
+        ...(participant && targetJid.endsWith('@g.us') ? { participant: String(participant) } : {}),
+      };
+      const cleanEmoji = String(emoji || '');
+      try {
+        await st.sock.sendMessage(targetJid, { react: { text: cleanEmoji, key: reactKey } });
+      } catch (reactErr) {
+        if (targetJid.endsWith('@lid') && fallbackJid && fallbackJid !== targetJid) {
+          logger.warn({ err: String(reactErr), targetJid, fallbackJid }, 'React via @lid failed, falling back to canonical JID');
+          await st.sock.sendMessage(fallbackJid, { react: { text: cleanEmoji, key: { ...reactKey, remoteJid: fallbackJid } } });
+        } else {
+          throw reactErr;
+        }
+      }
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    logger.error({ err: String(err) }, '/react failed');
     return res.status(500).json({ ok: false, error: String(err.message || err) });
   }
 });

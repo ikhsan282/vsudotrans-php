@@ -21,7 +21,7 @@ function wa_omni_ensure_schema(): void
     if ($done) {
         return;
     }
-    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v4'])) {
+    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v5'])) {
         $done = true;
         return;
     }
@@ -133,6 +133,7 @@ function wa_omni_ensure_schema(): void
               `quoted_body` VARCHAR(240) DEFAULT NULL,
               `ack_status` VARCHAR(16) NOT NULL DEFAULT 'sent',
               `error_msg` VARCHAR(500) DEFAULT NULL,
+              `reactions_json` TEXT DEFAULT NULL,
               `first_response_sec` INT(11) DEFAULT NULL,
               `wa_timestamp` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
               `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -268,8 +269,16 @@ function wa_omni_ensure_schema(): void
         $db->query("INSERT IGNORE INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r JOIN permissions p ON p.name IN ('wa.view','wa.reply') WHERE r.id = 4");
     }
 
+    $colReact = $db->query("SHOW COLUMNS FROM `wa_messages` LIKE 'reactions_json'");
+    if ($colReact && $colReact->num_rows === 0) {
+        $db->query("ALTER TABLE `wa_messages` ADD COLUMN `reactions_json` TEXT DEFAULT NULL AFTER `error_msg`");
+    }
+    if ($colReact) {
+        $colReact->close();
+    }
+
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['_vst_schema_wa_omni_v4'] = 1;
+        $_SESSION['_vst_schema_wa_omni_v5'] = 1;
         // Refresh permission array di session bila baru ditambahkan agar halaman langsung bisa diakses
         if (!empty($_SESSION['user_id']) && !empty($_SESSION['role_name']) && function_exists('load_permissions')) {
             $_SESSION['permissions'] = load_permissions((int) $_SESSION['user_id'], (string) $_SESSION['role_name']);
@@ -908,13 +917,36 @@ function wa_omni_ingest_webhook(array $event): array
         $upR = $db->prepare("UPDATE wa_messages
             SET msg_type = 'deleted', body = '', media_driver = NULL, media_blob_path = NULL,
                 media_mime = NULL, media_name = NULL, media_size = NULL,
-                quoted_wa_msg_id = NULL, quoted_body = NULL, error_msg = NULL
+                quoted_wa_msg_id = NULL, quoted_body = NULL, error_msg = NULL, reactions_json = NULL
             WHERE id = ?");
         $upR->bind_param('i', $mid);
         $upR->execute();
         $upR->close();
         wa_omni_recompute_conv_summary((int) $msgRow['conversation_id']);
         return ['ok' => true, 'event' => 'revoke', 'message_id' => $mid];
+    }
+
+    if ($type === 'reaction') {
+        $wamid = trim((string) ($event['target_wa_msg_id'] ?? ''));
+        if ($wamid === '') {
+            return ['ok' => false, 'error' => 'target_wa_msg_id kosong'];
+        }
+        $chk = $db->prepare("SELECT id FROM wa_messages WHERE session_id = ? AND wa_message_id = ? AND msg_type <> 'deleted' LIMIT 1");
+        $chk->bind_param('is', $sid, $wamid);
+        $chk->execute();
+        $mid = (int) ($chk->get_result()->fetch_column() ?: 0);
+        $chk->close();
+        if ($mid <= 0) {
+            return ['ok' => true, 'ignored' => 'unknown_reaction_target'];
+        }
+        $fromMe    = !empty($event['from_me']);
+        $senderKey = $fromMe
+            ? 'self'
+            : (trim((string) ($event['participant_jid'] ?? '')) ?: trim((string) ($event['remote_jid'] ?? 'customer')));
+        $senderName = $fromMe ? 'Anda' : mb_substr(trim((string) ($event['push_name'] ?? '')), 0, 60, 'UTF-8');
+        $emoji      = mb_substr(trim((string) ($event['emoji'] ?? '')), 0, 16, 'UTF-8');
+        $list       = wa_omni_apply_reaction_to_msg($mid, $senderKey, $emoji, $fromMe, $senderName);
+        return ['ok' => true, 'event' => 'reaction', 'message_id' => $mid, 'reactions' => $list];
     }
 
     if ($type === 'history_batch') {
@@ -1966,6 +1998,320 @@ function wa_omni_group_participants(int $convId, bool $forceRefresh = false): ar
 }
 
 /**
+ * Decode kolom JSON reaksi menjadi array terstruktur yang bersih.
+ *
+ * @return array<int, array{emoji:string, sender:string, from_me:bool, name:string}>
+ */
+function wa_omni_decode_reactions(?string $json): array
+{
+    $raw = trim((string) $json);
+    if ($raw === '') {
+        return [];
+    }
+    $arr = json_decode($raw, true);
+    if (!is_array($arr)) {
+        return [];
+    }
+    $out = [];
+    foreach ($arr as $it) {
+        if (!is_array($it)) {
+            continue;
+        }
+        $emoji = trim((string) ($it['emoji'] ?? ''));
+        $sender = trim((string) ($it['sender'] ?? ''));
+        if ($emoji === '' || $sender === '') {
+            continue;
+        }
+        $out[] = [
+            'emoji'   => mb_substr($emoji, 0, 16, 'UTF-8'),
+            'sender'  => mb_substr($sender, 0, 120, 'UTF-8'),
+            'from_me' => !empty($it['from_me']),
+            'name'    => mb_substr(trim((string) ($it['name'] ?? '')), 0, 60, 'UTF-8'),
+        ];
+    }
+    return $out;
+}
+
+/**
+ * Terapkan / hapus reaksi emoji pengirim tertentu pada pesan di `wa_messages.reactions_json`.
+ *
+ * @return array<int, array{emoji:string, sender:string, from_me:bool, name:string}>
+ */
+function wa_omni_apply_reaction_to_msg(int $msgId, string $senderKey, string $emoji, bool $fromMe, string $senderName = ''): array
+{
+    $db = db();
+    $st = $db->prepare('SELECT reactions_json FROM wa_messages WHERE id = ? LIMIT 1');
+    $st->bind_param('i', $msgId);
+    $st->execute();
+    $curJson = $st->get_result()->fetch_column();
+    $st->close();
+
+    $list = wa_omni_decode_reactions(is_string($curJson) ? $curJson : null);
+    $filtered = [];
+    foreach ($list as $it) {
+        if (($it['sender'] ?? '') !== $senderKey) {
+            $filtered[] = $it;
+        }
+    }
+    $cleanEmoji = trim($emoji);
+    if ($cleanEmoji !== '') {
+        $filtered[] = [
+            'emoji'   => mb_substr($cleanEmoji, 0, 16, 'UTF-8'),
+            'sender'  => mb_substr($senderKey, 0, 120, 'UTF-8'),
+            'from_me' => $fromMe,
+            'name'    => mb_substr(trim($senderName), 0, 60, 'UTF-8'),
+        ];
+    }
+    if (count($filtered) > 40) {
+        $filtered = array_slice($filtered, -40);
+    }
+
+    // Simpan '[]' saat kosong agar poll delta (`reactions_json IS NOT NULL`) menyiarkan penghapusan reaksi.
+    $nextJson = (string) json_encode($filtered, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $up = $db->prepare('UPDATE wa_messages SET reactions_json = ? WHERE id = ?');
+    $up->bind_param('si', $nextJson, $msgId);
+    $up->execute();
+    $up->close();
+
+    return $filtered;
+}
+
+/**
+ * Kirim reaksi emoji ke WhatsApp lewat gateway & simpan di Inbox.
+ *
+ * @return array{ok:bool, message_id?:int, reactions?:array, error?:string}
+ */
+function wa_omni_react_message(int $convId, int $msgId, int $userId, string $emoji): array
+{
+    wa_omni_ensure_schema();
+    $db = db();
+    $stC = $db->prepare('SELECT wc.*, ws.session_key, ws.status AS session_status
+        FROM wa_conversations wc
+        JOIN wa_sessions ws ON ws.id = wc.session_id
+        WHERE wc.id = ? LIMIT 1');
+    $stC->bind_param('i', $convId);
+    $stC->execute();
+    $conv = $stC->get_result()->fetch_assoc();
+    $stC->close();
+    if (!$conv) {
+        return ['ok' => false, 'error' => 'Percakapan tidak ditemukan.'];
+    }
+
+    $stM = $db->prepare('SELECT * FROM wa_messages WHERE id = ? AND conversation_id = ? LIMIT 1');
+    $stM->bind_param('ii', $msgId, $convId);
+    $stM->execute();
+    $msg = $stM->get_result()->fetch_assoc();
+    $stM->close();
+    if (!$msg) {
+        return ['ok' => false, 'error' => 'Pesan tidak ditemukan.'];
+    }
+    if (($msg['msg_type'] ?? '') === 'deleted' || ($msg['msg_type'] ?? '') === 'note') {
+        return ['ok' => false, 'error' => 'Pesan ini tidak mendukung reaksi WhatsApp.'];
+    }
+    $wamid = trim((string) ($msg['wa_message_id'] ?? ''));
+    if ($wamid === '') {
+        return ['ok' => false, 'error' => 'ID pesan WhatsApp belum tercatat untuk pesan ini.'];
+    }
+    if (($conv['session_status'] ?? '') !== 'connected') {
+        return ['ok' => false, 'error' => 'Perangkat WA belum terhubung untuk mengirim reaksi.'];
+    }
+
+    $canonicalTo = (string) $conv['remote_jid'];
+    $targetTo    = $canonicalTo;
+    $lidJid      = trim((string) ($conv['lid_jid'] ?? ''));
+    if (empty($conv['is_group']) && $lidJid !== '' && str_ends_with($lidJid, '@lid')) {
+        $targetTo = $lidJid;
+    }
+
+    $cleanEmoji = mb_substr(trim($emoji), 0, 16, 'UTF-8');
+    $gwPayload = [
+        'session_key'   => (string) $conv['session_key'],
+        'to'            => $targetTo,
+        'wa_message_id' => $wamid,
+        'from_me'       => (($msg['direction'] ?? '') === 'out'),
+        'participant'   => trim((string) ($msg['participant_jid'] ?? '')),
+        'emoji'         => $cleanEmoji,
+    ];
+    if ($targetTo !== $canonicalTo && $canonicalTo !== '') {
+        $gwPayload['fallback_to'] = $canonicalTo;
+    }
+
+    $gwRes = wa_omni_gateway_request('POST', '/react', $gwPayload, 10);
+    if (empty($gwRes['ok'])) {
+        return ['ok' => false, 'error' => (string) ($gwRes['error'] ?? 'Gagal mengirim reaksi ke WhatsApp.')];
+    }
+
+    $list = wa_omni_apply_reaction_to_msg($msgId, 'self', $cleanEmoji, true, 'Anda');
+    return ['ok' => true, 'message_id' => $msgId, 'reactions' => $list];
+}
+
+/**
+ * Baca binary media yang tersimpan (lokal `storage/wa_media/` atau Azure Blob) untuk keperluan Forward.
+ *
+ * @return array{binary:string, mime:string, name:string}|null
+ */
+function wa_omni_load_stored_media(array $msg): ?array
+{
+    $relPath = trim((string) ($msg['media_blob_path'] ?? ''));
+    if ($relPath === '') {
+        return null;
+    }
+    $driver = (string) ($msg['media_driver'] ?? 'azure');
+    $mime   = trim((string) ($msg['media_mime'] ?? 'application/octet-stream'));
+    $name   = trim((string) ($msg['media_name'] ?? 'lampiran'));
+
+    if ($driver === 'azure') {
+        $sasUrl = azure_blob_url($relPath, 15);
+        if ($sasUrl !== '' && function_exists('curl_init')) {
+            $ch = curl_init($sasUrl);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT        => 15,
+            ]);
+            $bin  = curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if (is_string($bin) && $code >= 200 && $code < 300 && strlen($bin) > 0 && strlen($bin) <= 15 * 1024 * 1024) {
+                return ['binary' => $bin, 'mime' => $mime, 'name' => $name];
+            }
+        }
+    }
+
+    $baseDir  = realpath(dirname(__DIR__) . '/storage/wa_media');
+    $relClean = ltrim(str_replace(['\\', '..'], ['/', ''], $relPath), '/');
+    $fullPath = $baseDir ? realpath($baseDir . '/' . $relClean) : false;
+    if ($baseDir && $fullPath && str_starts_with($fullPath, $baseDir) && is_file($fullPath)) {
+        $bin = @file_get_contents($fullPath);
+        if (is_string($bin) && strlen($bin) > 0 && strlen($bin) <= 15 * 1024 * 1024) {
+            return ['binary' => $bin, 'mime' => $mime, 'name' => $name];
+        }
+    }
+    return null;
+}
+
+/**
+ * Teruskan pesan (teks, lokasi, atau media tersimpan) ke percakapan / grup tujuan di Inbox Omnichannel.
+ *
+ * @return array{ok:bool, message_id?:int, wa_message_id?:?string, target_conv_id?:int, error?:string}
+ */
+function wa_omni_forward_message(int $srcConvId, int $msgId, int $targetConvId, int $userId, string $notePrefix = ''): array
+{
+    wa_omni_ensure_schema();
+    if ($msgId <= 0 || $targetConvId <= 0) {
+        return ['ok' => false, 'error' => 'Parameter forward tidak valid.'];
+    }
+    $db = db();
+    $stM = $db->prepare('SELECT * FROM wa_messages WHERE id = ? AND conversation_id = ? LIMIT 1');
+    $stM->bind_param('ii', $msgId, $srcConvId);
+    $stM->execute();
+    $src = $stM->get_result()->fetch_assoc();
+    $stM->close();
+
+    if (!$src) {
+        return ['ok' => false, 'error' => 'Pesan sumber tidak ditemukan.'];
+    }
+    if (($src['msg_type'] ?? '') === 'deleted') {
+        return ['ok' => false, 'error' => 'Pesan yang sudah dihapus tidak dapat diteruskan.'];
+    }
+
+    $prefixClean = trim($notePrefix);
+    $srcBody     = trim((string) ($src['body'] ?? ''));
+    $opts        = [];
+    $media       = wa_omni_load_stored_media($src);
+    if ($media !== null) {
+        $opts['media_binary'] = $media['binary'];
+        $opts['media_mime']   = $media['mime'];
+        $opts['media_name']   = $media['name'];
+    } elseif (!empty($src['media_blob_path']) && $srcBody === '') {
+        return ['ok' => false, 'error' => 'Lampiran media gagal dibaca untuk diteruskan.'];
+    }
+
+    $parts = [];
+    if ($prefixClean !== '') {
+        $parts[] = $prefixClean;
+    }
+    if ($srcBody !== '') {
+        $parts[] = $srcBody;
+    }
+    $fwdBody = implode("\n", $parts);
+    if ($fwdBody === '' && empty($opts['media_binary'])) {
+        return ['ok' => false, 'error' => 'Isi pesan kosong untuk diteruskan.'];
+    }
+
+    $res = wa_omni_send_message($targetConvId, $userId, $fwdBody, $opts);
+    $res['target_conv_id'] = $targetConvId;
+    return $res;
+}
+
+/**
+ * Mulai / buka percakapan WA 1-on-1 berdasarkan nomor HP & perangkat WA terpilih, opsional langsung kirim pesan pertama.
+ *
+ * @return array{ok:bool, conv_id?:int, sent?:array, error?:string}
+ */
+function wa_omni_start_chat(int $sessionId, string $phone, int $userId, string $contactName = '', string $initialBody = ''): array
+{
+    wa_omni_ensure_schema();
+    $phone62 = normalize_phone_62($phone) ?? preg_replace('/\D+/', '', $phone);
+    if ($phone62 === '' || strlen($phone62) < 9 || strlen($phone62) > 16) {
+        return ['ok' => false, 'error' => 'Nomor WhatsApp tujuan tidak valid (contoh: 0812xxxx / 62812xxxx).'];
+    }
+
+    $db = db();
+    $stS = $db->prepare('SELECT id, company_id FROM wa_sessions WHERE id = ? AND is_active = 1 LIMIT 1');
+    $stS->bind_param('i', $sessionId);
+    $stS->execute();
+    $sess = $stS->get_result()->fetch_assoc();
+    $stS->close();
+    if (!$sess) {
+        return ['ok' => false, 'error' => 'Perangkat WhatsApp tidak ditemukan atau nonaktif.'];
+    }
+
+    $cid       = (int) $sess['company_id'];
+    $remoteJid = $phone62 . '@s.whatsapp.net';
+
+    $stC = $db->prepare('SELECT id FROM wa_conversations WHERE session_id = ? AND (remote_jid = ? OR phone = ?) LIMIT 1');
+    $stC->bind_param('iss', $sessionId, $remoteJid, $phone62);
+    $stC->execute();
+    $convId = (int) ($stC->get_result()->fetch_column() ?: 0);
+    $stC->close();
+
+    if ($convId <= 0) {
+        $paxId = wa_omni_match_passenger($cid, $phone62);
+        $cname = mb_substr(trim($contactName), 0, 160, 'UTF-8');
+        if ($cname === '' && $paxId) {
+            $pSt = $db->prepare('SELECT name FROM passengers WHERE id = ? LIMIT 1');
+            $pSt->bind_param('i', $paxId);
+            $pSt->execute();
+            $cname = mb_substr(trim((string) ($pSt->get_result()->fetch_column() ?: '')), 0, 160, 'UTF-8');
+            $pSt->close();
+        }
+        if ($cname === '') {
+            $cname = $phone62;
+        }
+        $insC = $db->prepare("INSERT INTO wa_conversations
+            (company_id, session_id, remote_jid, is_group, phone, contact_name, passenger_id, status, unread_count)
+            VALUES (?, ?, ?, 0, ?, ?, ?, 'open', 0)");
+        $insC->bind_param('iisssi', $cid, $sessionId, $remoteJid, $phone62, $cname, $paxId);
+        $insC->execute();
+        $convId = (int) $db->insert_id;
+        $insC->close();
+    }
+
+    $out = ['ok' => true, 'conv_id' => $convId];
+    $cleanBody = trim($initialBody);
+    if ($cleanBody !== '') {
+        $sendRes = wa_omni_send_message($convId, $userId, $cleanBody);
+        $out['sent'] = $sendRes;
+        if (empty($sendRes['ok'])) {
+            $out['warning'] = (string) ($sendRes['error'] ?? 'Chat dibuat, namun pesan pertama gagal dikirim.');
+        }
+    }
+    return $out;
+}
+
+/**
  * Hapus pesan dari Inbox (`local`) atau tarik / hapus untuk semua di WhatsApp (`for_everyone`).
  *
  * @return array{ok:bool, scope?:string, message_id?:int, error?:string}
@@ -2035,7 +2381,7 @@ function wa_omni_delete_message(int $convId, int $msgId, int $userId, string $sc
         $upR = $db->prepare("UPDATE wa_messages
             SET msg_type = 'deleted', body = '', media_driver = NULL, media_blob_path = NULL,
                 media_mime = NULL, media_name = NULL, media_size = NULL,
-                quoted_wa_msg_id = NULL, quoted_body = NULL, error_msg = NULL
+                quoted_wa_msg_id = NULL, quoted_body = NULL, error_msg = NULL, reactions_json = NULL
             WHERE id = ? AND conversation_id = ?");
         $upR->bind_param('ii', $msgId, $convId);
         $upR->execute();
