@@ -62,7 +62,9 @@ try {
 
 $stM = $db->prepare("SELECT id, direction, sender_type, sender_name, participant_name, msg_type, body, media_name, wa_timestamp
     FROM wa_messages
-    WHERE conversation_id = ? AND msg_type <> 'deleted'
+    WHERE conversation_id = ?
+      AND msg_type <> 'deleted'
+      AND NOT (msg_type = 'note' AND (body LIKE '[Ringkasan AI]%' OR body LIKE '[Form Ringkasan AI]%'))
     ORDER BY id DESC
     LIMIT 25");
 $stM->bind_param('i', $convId);
@@ -116,7 +118,17 @@ if (!$rows) {
 
 $lastRow   = end($rows);
 $lastMsgId = (int) ($lastRow['id'] ?? 0);
-$cacheFile = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . "vst_wa_aisum_v2_{$convId}_{$lastMsgId}.json";
+$compId    = (int) ($conv['company_id'] ?? 0);
+$cacheDir  = dirname(__DIR__, 2) . '/storage/cache/wa_ai_summary';
+if (!is_dir($cacheDir)) {
+    @mkdir($cacheDir, 0750, true);
+}
+$htaFile = $cacheDir . '/.htaccess';
+if (is_dir($cacheDir) && !is_file($htaFile)) {
+    @file_put_contents($htaFile, "Deny from all\n", LOCK_EX);
+}
+$cachePrefix = "c{$compId}_conv{$convId}_m";
+$cacheFile   = $cacheDir . "/{$cachePrefix}{$lastMsgId}.json";
 
 if (!$force && $lastMsgId > 0 && is_file($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 1800) {
     $cachedJson = @file_get_contents($cacheFile);
@@ -372,5 +384,14 @@ $outPayload = [
     'generated_at' => date('H:i'),
 ];
 
-@file_put_contents($cacheFile, json_encode($outPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+if (is_dir($cacheDir) && $lastMsgId > 0) {
+    foreach (glob($cacheDir . "/{$cachePrefix}*.json") ?: [] as $oldFile) {
+        if ($oldFile !== $cacheFile) {
+            @unlink($oldFile);
+        }
+    }
+    if (@file_put_contents($cacheFile, json_encode($outPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX) !== false) {
+        @chmod($cacheFile, 0640);
+    }
+}
 echo json_encode($outPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -598,14 +598,24 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     mentionActiveIdx: 0,
     mentionCandidates: [],
     participantsCache: {},
+    lastContentMsgId: 0,
     reactTargetMsgId: 0,
+    reactBusy: {},
     forwardMsgId: 0,
+    fwdSearchSeq: 0,
+    fwdSearchTimer: null,
     catalogCache: null,
+    catalogByCompany: {},
+    catalogSeq: 0,
     catalogCat: 'travel',
     chatSearchMatches: [],
     chatSearchIdx: -1,
     chatSearchOpen: false,
-    aiSummaryCache: {}
+    chatSearchSeq: 0,
+    chatSearchCtrl: null,
+    aiSummaryCache: {},
+    aiSummarySeq: 0,
+    aiSummaryCtrl: null
   };
 
   var elGrid = document.getElementById('waOmniGrid');
@@ -2031,8 +2041,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="dropoff_address" value="' + esc(f.dropoff_address) + '" placeholder="Lokasi tujuan">'
       + '</div>'
       + '<div class="wa-ai-form-full">'
-      +   '<label class="wa-ai-form-lbl">Catatan / Tindak Lanjut CS</label>'
-      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="notes" value="' + esc(f.notes || f.follow_up) + '" placeholder="Detail tambahan handover">'
+      +   '<label class="wa-ai-form-lbl">Catatan Pelanggan</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="notes" value="' + esc(f.notes) + '" placeholder="Catatan khusus / permintaan">'
+      + '</div>'
+      + '<div class="wa-ai-form-full">'
+      +   '<label class="wa-ai-form-lbl">Tindak Lanjut CS</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="follow_up" value="' + esc(f.follow_up) + '" placeholder="Langkah selanjutnya untuk CS">'
       + '</div>'
       + '</div>';
 
@@ -2049,6 +2063,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       +   '</div>'
       + '</div>'
       + (!cached ? '<div class="text-muted mt-2" id="waAiEmptyHint" style="font-size:.75rem">Otomatis ekstrak pesan chat menjadi Form Pesanan siap edit + ringkasan singkat.</div>' : '')
+      + '<div class="alert alert-danger py-1 px-2 small mt-2 mb-0 d-none" id="waAiErrBox"></div>'
       + formHtml
       + bodyHtml
       + '<div class="d-flex flex-wrap gap-1 mt-2' + actCls + '" id="waAiActionRow">'
@@ -2063,16 +2078,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   function runAiSummary(forceRefresh) {
     var cid = state.convId;
     if (!cid) return Promise.resolve();
-    var existing = state.aiSummaryCache && state.aiSummaryCache[String(cid)];
-    if (!forceRefresh && existing && existing.last_msg_id === state.lastMsgId && state.lastMsgId > 0) {
-      var mEl = document.getElementById('waAiSummaryMeta');
-      if (mEl) {
-        mEl.textContent = formatAiMetaBadge(Object.assign({}, existing, { cached: true, elapsed_ms: 1 }));
-        mEl.classList.remove('d-none');
-      }
-      return Promise.resolve();
-    }
-
     var btn = document.getElementById('waAiSummaryBtn');
     var bodyEl = document.getElementById('waAiSummaryBody');
     var metaEl = document.getElementById('waAiSummaryMeta');
@@ -2080,6 +2085,32 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var tabsEl = document.getElementById('waAiModeTabs');
     var actRow = document.getElementById('waAiActionRow');
     var hintEl = document.getElementById('waAiEmptyHint');
+    var errEl = document.getElementById('waAiErrBox');
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('d-none');
+    }
+
+    var contentMid = state.lastContentMsgId || state.lastMsgId || 0;
+    var existing = state.aiSummaryCache && state.aiSummaryCache[String(cid)];
+    if (!forceRefresh && existing && existing.last_msg_id > 0 && existing.last_msg_id === contentMid) {
+      if (metaEl) {
+        metaEl.textContent = formatAiMetaBadge(Object.assign({}, existing, { cached: true, elapsed_ms: 1 }));
+        metaEl.classList.remove('d-none');
+      }
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Perbarui';
+      }
+      return Promise.resolve();
+    }
+
+    if (state.aiSummaryCtrl) {
+      try { state.aiSummaryCtrl.abort(); } catch (e) {}
+    }
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    state.aiSummaryCtrl = ctrl;
+    var mySeq = ++state.aiSummarySeq;
 
     if (btn) {
       btn.disabled = true;
@@ -2087,23 +2118,30 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }
     if (hintEl) hintEl.textContent = 'Mengekstrak chat ke form & ringkasan...';
 
-    return fetch(AI_SUMMARY_URL, {
+    var fetchOpts = {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
       body: new URLSearchParams({ csrf_token: CSRF, conv_id: String(cid), force: forceRefresh ? '1' : '0' }).toString()
-    })
+    };
+    if (ctrl) fetchOpts.signal = ctrl.signal;
+
+    return fetch(AI_SUMMARY_URL, fetchOpts)
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (cid !== state.convId) return;
+        if (mySeq !== state.aiSummarySeq || cid !== state.convId) return;
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Perbarui';
         }
         if (!d || !d.ok) {
-          if (hintEl) {
+          var errMsg = (d && d.error) ? d.error : 'Gagal meringkas percakapan.';
+          if (errEl) {
+            errEl.textContent = errMsg;
+            errEl.classList.remove('d-none');
+          } else if (hintEl) {
             hintEl.classList.remove('text-muted');
             hintEl.classList.add('text-danger');
-            hintEl.textContent = (d && d.error) ? d.error : 'Gagal meringkas percakapan.';
+            hintEl.textContent = errMsg;
           }
           return;
         }
@@ -2115,7 +2153,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           cached: Boolean(d.cached),
           elapsed_ms: Number(d.elapsed_ms || 0),
           msg_count: Number(d.msg_count || 0),
-          last_msg_id: Number(d.last_msg_id || state.lastMsgId || 0),
+          last_msg_id: Number(d.last_msg_id || contentMid || 0),
           generated_at: String(d.generated_at || ''),
           tab: (state.aiSummaryCache[String(cid)] && state.aiSummaryCache[String(cid)].tab) || 'form'
         };
@@ -2135,15 +2173,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         if (formWrap) formWrap.classList.toggle('d-none', !showForm);
         if (bodyEl) bodyEl.classList.toggle('d-none', showForm);
       })
-      .catch(function () {
+      .catch(function (err) {
+        if ((err && err.name === 'AbortError') || mySeq !== state.aiSummarySeq || cid !== state.convId) return;
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Ringkas &amp; Isi Form';
+          btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>' + (existing ? 'Perbarui' : 'Ringkas &amp; Isi Form');
         }
-        if (hintEl) {
-          hintEl.classList.remove('text-muted');
-          hintEl.classList.add('text-danger');
-          hintEl.textContent = 'Gagal terhubung ke layanan AI.';
+        if (errEl) {
+          errEl.textContent = 'Gagal terhubung ke layanan AI.';
+          errEl.classList.remove('d-none');
         }
       });
   }
@@ -2253,9 +2291,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         var f = readAiSummaryForm();
         var target = aiBookingTypeFromForm(f);
         if (!target) return;
+        var formTxt = formatAiFormAsText(f);
         try {
-          sessionStorage.setItem('vst_wa_ai_prefill', formatAiFormAsText(f));
+          sessionStorage.setItem('vst_wa_ai_prefill', formTxt);
         } catch (e) {}
+        if (target.type === 'tour') {
+          copyTextToClipboard(formTxt);
+          showJumpToast('Form disalin — tempel ke form Paket Wisata', 2400);
+        }
         window.open(APP + '/pages/' + target.type + '/bookings/form.php?from_wa=1', '_blank');
       });
     }
@@ -2539,11 +2582,19 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   function selectConversation(cid) {
     state.convId = cid;
     state.lastMsgId = 0;
+    state.lastContentMsgId = 0;
     state.firstMsgId = 0;
     state.hasOlder = false;
     state.quotedWamid = '';
     state.msgBodyMap = {};
     state.pendingMentions = [];
+    state.reactBusy = {};
+    if (state.aiSummaryCtrl) { try { state.aiSummaryCtrl.abort(); } catch (e) {} state.aiSummaryCtrl = null; }
+    if (state.chatSearchCtrl) { try { state.chatSearchCtrl.abort(); } catch (e) {} state.chatSearchCtrl = null; }
+    state.aiSummarySeq++;
+    state.chatSearchSeq++;
+    state.fwdSearchSeq++;
+    state.catalogSeq++;
     setParticipantList([]);
     renderMentionChips();
     closeMentionPop();
@@ -2686,6 +2737,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
               frag += renderBubbleHtml(m);
             }
             if (m.id > state.lastMsgId) state.lastMsgId = m.id;
+            var bodyStr = String(m.body || '');
+            var isAiSummaryNote = (m.msg_type === 'note' && (bodyStr.indexOf('[Ringkasan AI]') === 0 || bodyStr.indexOf('[Form Ringkasan AI]') === 0));
+            if (m.msg_type !== 'deleted' && !isAiSummaryNote && m.id > state.lastContentMsgId) {
+              state.lastContentMsgId = m.id;
+            }
           });
           if (isInitial && msgs.length) {
             state.firstMsgId = msgs[0].id;
@@ -3364,6 +3420,17 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   // =========================================================
   // 6 Fitur Produktivitas CS: Forward, React, Catalog, Start Chat, In-Chat Search, AI Summary
   // =========================================================
+  function hideBsModal(el) {
+    if (!el || !window.bootstrap || !window.bootstrap.Modal) return;
+    var inst = window.bootstrap.Modal.getOrCreateInstance(el);
+    if (inst._isTransitioning) {
+      el.addEventListener('shown.bs.modal', function () {
+        inst.hide();
+      }, { once: true });
+    } else {
+      inst.hide();
+    }
+  }
 
   // #2 Reaksi Emoji Pesan
   var elReactPop = document.getElementById('waReactPop');
@@ -3375,6 +3442,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var reqMid = Number(msgId || 0);
     var reqCid = state.convId;
     if (!reqMid || !reqCid) return;
+    if (state.reactBusy && state.reactBusy[reqMid]) return;
+    if (!state.reactBusy) state.reactBusy = {};
+    state.reactBusy[reqMid] = true;
     postAction({
       action: 'react_message',
       conv_id: reqCid,
@@ -3394,6 +3464,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       showJumpToast(emoji ? ('Reaksi ' + emoji + ' terkirim') : 'Reaksi dihapus', 1600);
     }).catch(function () {
       showJumpToast('Koneksi terganggu saat mengirim reaksi.', 2400);
+    }).finally(function () {
+      if (state.reactBusy) delete state.reactBusy[reqMid];
     });
   }
   if (elReactPop) {
@@ -3420,10 +3492,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elFwdErr = document.getElementById('waFwdErr');
   var fwdSending = false;
 
-  function renderForwardTargets() {
+  function renderForwardTargets(sourceList, isLoading) {
     if (!elFwdList) return;
     var q = (elFwdSearch ? elFwdSearch.value : '').trim().toLowerCase();
-    var list = (state.conversations || []).filter(function (c) {
+    var raw = Array.isArray(sourceList) ? sourceList : (state.conversations || []);
+    var list = raw.filter(function (c) {
       if (!c || Number(c.id) === state.convId) return false;
       if (Number(c.can_reply === undefined ? 1 : c.can_reply) === 0) return false;
       if (!q) return true;
@@ -3431,7 +3504,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       return hay.indexOf(q) !== -1;
     });
     if (!list.length) {
-      elFwdList.innerHTML = '<div class="text-center text-muted small py-3">Tidak ada chat atau grup tujuan yang cocok.</div>';
+      elFwdList.innerHTML = isLoading
+        ? '<div class="text-center text-muted small py-3"><span class="spinner-border spinner-border-sm me-1"></span>Mencari daftar chat tujuan...</div>'
+        : '<div class="text-center text-muted small py-3">Tidak ada chat atau grup tujuan yang cocok.</div>';
       return;
     }
     var h = '';
@@ -3449,8 +3524,37 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     });
     elFwdList.innerHTML = h;
   }
+  function loadForwardTargets() {
+    var q = (elFwdSearch ? elFwdSearch.value : '').trim();
+    renderForwardTargets(state.conversations, true);
+    var mySeq = ++state.fwdSearchSeq;
+    var params = new URLSearchParams({
+      filter: 'all',
+      session_id: '0',
+      conv_id: '0',
+      include_meta: '0',
+      include_crm: '0',
+      mark_seen: '0',
+      q: q
+    });
+    fetch(POLL_URL + '?' + params.toString())
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (mySeq !== state.fwdSearchSeq) return;
+        if (d && d.ok && Array.isArray(d.conversations)) {
+          renderForwardTargets(d.conversations, false);
+        }
+      })
+      .catch(function () {
+        if (mySeq === state.fwdSearchSeq) renderForwardTargets(state.conversations, false);
+      });
+  }
   if (elFwdSearch) {
-    elFwdSearch.addEventListener('input', renderForwardTargets);
+    elFwdSearch.addEventListener('input', function () {
+      renderForwardTargets(state.conversations, true);
+      clearTimeout(state.fwdSearchTimer);
+      state.fwdSearchTimer = setTimeout(loadForwardTargets, 220);
+    });
   }
   if (elFwdList) {
     elFwdList.addEventListener('click', function (ev) {
@@ -3481,10 +3585,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           }
           return;
         }
-        if (window.bootstrap && elFwdModalEl) {
-          var inst = window.bootstrap.Modal.getInstance(elFwdModalEl);
-          if (inst) inst.hide();
-        }
+        hideBsModal(elFwdModalEl);
         showJumpToast('Pesan diteruskan ke ' + targetName, 2800);
         pollNow(false, false, false);
       }).catch(function () {
@@ -3547,7 +3648,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         if (elFwdNote) elFwdNote.value = '';
         if (elFwdSearch) elFwdSearch.value = '';
         if (elFwdErr) { elFwdErr.textContent = ''; elFwdErr.classList.add('d-none'); }
-        renderForwardTargets();
+        loadForwardTargets();
         if (window.bootstrap && elFwdModalEl) {
           window.bootstrap.Modal.getOrCreateInstance(elFwdModalEl).show();
         }
@@ -3585,7 +3686,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         + '<div class="min-w-0 flex-grow-1">'
         +   '<div class="fw-semibold">' + esc(it.title || '') + '</div>'
         +   '<div class="text-muted small mb-1">' + esc(it.subtitle || '') + '</div>'
-        +   '<div class="small text-body-secondary text-truncate" style="max-width:520px">' + esc(String(it.snippet || '').replace(/\s+/g, ' ')) + '</div>'
+        +   '<div class="small text-body-secondary text-truncate">' + esc(String(it.snippet || '').replace(/\s+/g, ' ')) + '</div>'
         + '</div>'
         + '<button type="button" class="btn btn-sm btn-primary flex-shrink-0 wa-cat-pick" data-idx="' + idx + '" data-cat="' + esc(cat) + '"><i class="bi bi-plus-circle me-1"></i>Sisipkan</button>'
         + '</div>';
@@ -3606,10 +3707,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         var cur = elMsgInput.value || '';
         elMsgInput.value = cur.trim() ? (cur.replace(/\s+$/, '') + '\n\n' + picked.snippet) : picked.snippet;
         elMsgInput.dispatchEvent(new Event('input'));
-        if (window.bootstrap && elCatalogModalEl) {
-          var inst = window.bootstrap.Modal.getInstance(elCatalogModalEl);
-          if (inst) inst.hide();
-        }
+        hideBsModal(elCatalogModalEl);
         elMsgInput.focus();
       });
     });
@@ -3622,20 +3720,34 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         window.bootstrap.Modal.getOrCreateInstance(elCatalogModalEl).show();
       }
       var curCid = state.convId || 0;
+      var compKey = String((state.activeConv && state.activeConv.company_id) || 'default');
+      var cachedCat = state.catalogByCompany && state.catalogByCompany[compKey];
+      if (cachedCat && (Date.now() - cachedCat.ts) < 120000) {
+        state.catalogCache = cachedCat.data;
+        renderCatalogItems();
+        return;
+      }
+      var myCatSeq = ++state.catalogSeq;
       state.catalogCache = null;
       renderCatalogItems();
       fetch(CATALOG_URL + '?conv_id=' + encodeURIComponent(String(curCid)))
         .then(function (r) { return r.json(); })
         .then(function (d) {
+          if (myCatSeq !== state.catalogSeq) return;
           if (!d || !d.ok) {
             if (elCatalogList) elCatalogList.innerHTML = '<div class="alert alert-danger py-2 px-3 small mb-0">' + esc((d && d.error) || 'Gagal memuat katalog.') + '</div>';
             return;
           }
+          if (!state.catalogByCompany) state.catalogByCompany = {};
+          state.catalogByCompany[compKey] = { data: d, ts: Date.now() };
+          if (d.company_id) state.catalogByCompany[String(d.company_id)] = { data: d, ts: Date.now() };
           state.catalogCache = d;
           renderCatalogItems();
         })
         .catch(function () {
-          if (elCatalogList) elCatalogList.innerHTML = '<div class="alert alert-danger py-2 px-3 small mb-0">Gagal menghubungi server katalog.</div>';
+          if (myCatSeq === state.catalogSeq && elCatalogList) {
+            elCatalogList.innerHTML = '<div class="alert alert-danger py-2 px-3 small mb-0">Gagal menghubungi server katalog.</div>';
+          }
         });
     });
     elCatalogModalEl.querySelectorAll('[data-wa-cat]').forEach(function (tabBtn) {
@@ -3671,15 +3783,20 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       if (elNewChatMsg) elNewChatMsg.value = '';
       if (elNewChatSess) {
         var opts = '';
+        var writableSess = (state.sessions || []).filter(function (s) {
+          return Number(s.access_can_reply === undefined ? 1 : s.access_can_reply) === 1;
+        });
         var defaultSid = state.sessionId > 0 ? state.sessionId : 0;
-        var listSess = state.sessions || [];
-        if (!defaultSid && listSess.length) {
-          var pref = listSess.find(function (s) { return s.status === 'connected' && s.session_type !== 'bot_hermes'; })
-            || listSess.find(function (s) { return s.status === 'connected'; })
-            || listSess[0];
+        if (!writableSess.some(function (s) { return Number(s.id) === defaultSid; })) {
+          defaultSid = 0;
+        }
+        if (!defaultSid && writableSess.length) {
+          var pref = writableSess.find(function (s) { return s.status === 'connected' && s.session_type !== 'bot_hermes'; })
+            || writableSess.find(function (s) { return s.status === 'connected'; })
+            || writableSess[0];
           if (pref) defaultSid = Number(pref.id || 0);
         }
-        listSess.forEach(function (s) {
+        writableSess.forEach(function (s) {
           var sid = Number(s.id || 0);
           opts += '<option value="' + sid + '"' + (sid === defaultSid ? ' selected' : '') + '>'
             + esc(s.label || ('Perangkat #' + sid))
@@ -3687,7 +3804,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
             + (s.status === 'connected' ? ' — Terhubung' : (' — ' + esc(s.status || 'Offline')))
             + '</option>';
         });
-        elNewChatSess.innerHTML = opts || '<option value="0">Belum ada perangkat WA</option>';
+        elNewChatSess.innerHTML = opts || '<option value="0">Tidak ada perangkat WA dengan akses kirim</option>';
+        if (elNewChatSubmit) elNewChatSubmit.disabled = (writableSess.length === 0);
+        if (!writableSess.length && elNewChatErr) {
+          elNewChatErr.textContent = 'Anda belum memiliki akses kirim pada perangkat WhatsApp mana pun.';
+          elNewChatErr.classList.remove('d-none');
+        }
       }
       if (window.bootstrap) {
         window.bootstrap.Modal.getOrCreateInstance(elNewChatModalEl).show();
@@ -3726,10 +3848,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           }
           return;
         }
-        if (window.bootstrap && elNewChatModalEl) {
-          var inst = window.bootstrap.Modal.getInstance(elNewChatModalEl);
-          if (inst) inst.hide();
-        }
+        hideBsModal(elNewChatModalEl);
         selectConversation(Number(r.conv_id));
         if (r.warning) showJumpToast(r.warning, 3200);
       }).catch(function () {
@@ -3799,16 +3918,23 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   function runInChatSearch() {
     var cid = state.convId;
     var q = (elChatSearchInput ? elChatSearchInput.value : '').trim();
+    if (state.chatSearchCtrl) {
+      try { state.chatSearchCtrl.abort(); } catch (e) {}
+      state.chatSearchCtrl = null;
+    }
+    var mySeq = ++state.chatSearchSeq;
     if (!cid || q.length < 2) {
       state.chatSearchMatches = [];
       state.chatSearchIdx = -1;
       renderChatSearchMatches();
       return;
     }
-    fetch(SEARCH_URL + '?conv_id=' + encodeURIComponent(String(cid)) + '&q=' + encodeURIComponent(q))
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    state.chatSearchCtrl = ctrl;
+    fetch(SEARCH_URL + '?conv_id=' + encodeURIComponent(String(cid)) + '&q=' + encodeURIComponent(q), ctrl ? { signal: ctrl.signal } : {})
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (cid !== state.convId) return;
+        if (mySeq !== state.chatSearchSeq || cid !== state.convId) return;
         state.chatSearchMatches = (d && d.ok && Array.isArray(d.matches)) ? d.matches : [];
         state.chatSearchIdx = state.chatSearchMatches.length ? 0 : -1;
         renderChatSearchMatches();
@@ -3816,33 +3942,39 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           jumpToMessageId(state.chatSearchMatches[0].id);
         }
       })
-      .catch(function () {});
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+      });
+  }
+
+  function closeInChatSearch() {
+    state.chatSearchOpen = false;
+    state.chatSearchSeq++;
+    if (state.chatSearchCtrl) {
+      try { state.chatSearchCtrl.abort(); } catch (e) {}
+      state.chatSearchCtrl = null;
+    }
+    if (elChatSearchBar) elChatSearchBar.classList.add('d-none');
+    state.chatSearchMatches = [];
+    state.chatSearchIdx = -1;
+    if (elChatSearchInput) elChatSearchInput.value = '';
+    renderChatSearchMatches();
   }
 
   if (elChatSearchBtn && elChatSearchBar) {
     elChatSearchBtn.addEventListener('click', function () {
       var show = elChatSearchBar.classList.contains('d-none');
-      state.chatSearchOpen = show;
-      elChatSearchBar.classList.toggle('d-none', !show);
-      if (show && elChatSearchInput) {
-        elChatSearchInput.focus();
+      if (show) {
+        state.chatSearchOpen = true;
+        elChatSearchBar.classList.remove('d-none');
+        if (elChatSearchInput) elChatSearchInput.focus();
       } else {
-        state.chatSearchMatches = [];
-        state.chatSearchIdx = -1;
-        if (elChatSearchInput) elChatSearchInput.value = '';
-        renderChatSearchMatches();
+        closeInChatSearch();
       }
     });
   }
   if (elChatSearchClose && elChatSearchBar) {
-    elChatSearchClose.addEventListener('click', function () {
-      state.chatSearchOpen = false;
-      elChatSearchBar.classList.add('d-none');
-      state.chatSearchMatches = [];
-      state.chatSearchIdx = -1;
-      if (elChatSearchInput) elChatSearchInput.value = '';
-      renderChatSearchMatches();
-    });
+    elChatSearchClose.addEventListener('click', closeInChatSearch);
   }
   if (elChatSearchInput) {
     elChatSearchInput.addEventListener('input', function () {
@@ -3850,6 +3982,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       chatSearchTimer = setTimeout(runInChatSearch, 280);
     });
     elChatSearchInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeInChatSearch();
+        return;
+      }
       if (ev.key === 'Enter') {
         ev.preventDefault();
         if (state.chatSearchMatches.length) stepChatSearch(ev.shiftKey ? -1 : 1);

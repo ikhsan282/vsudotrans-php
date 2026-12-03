@@ -2040,38 +2040,46 @@ function wa_omni_decode_reactions(?string $json): array
 function wa_omni_apply_reaction_to_msg(int $msgId, string $senderKey, string $emoji, bool $fromMe, string $senderName = ''): array
 {
     $db = db();
-    $st = $db->prepare('SELECT reactions_json FROM wa_messages WHERE id = ? LIMIT 1');
-    $st->bind_param('i', $msgId);
-    $st->execute();
-    $curJson = $st->get_result()->fetch_column();
-    $st->close();
-
-    $list = wa_omni_decode_reactions(is_string($curJson) ? $curJson : null);
     $filtered = [];
-    foreach ($list as $it) {
-        if (($it['sender'] ?? '') !== $senderKey) {
-            $filtered[] = $it;
-        }
-    }
     $cleanEmoji = trim($emoji);
-    if ($cleanEmoji !== '') {
-        $filtered[] = [
-            'emoji'   => mb_substr($cleanEmoji, 0, 16, 'UTF-8'),
-            'sender'  => mb_substr($senderKey, 0, 120, 'UTF-8'),
-            'from_me' => $fromMe,
-            'name'    => mb_substr(trim($senderName), 0, 60, 'UTF-8'),
-        ];
-    }
-    if (count($filtered) > 40) {
-        $filtered = array_slice($filtered, -40);
-    }
+    $db->begin_transaction();
+    try {
+        $st = $db->prepare('SELECT reactions_json FROM wa_messages WHERE id = ? LIMIT 1 FOR UPDATE');
+        $st->bind_param('i', $msgId);
+        $st->execute();
+        $curJson = $st->get_result()->fetch_column();
+        $st->close();
 
-    // Simpan '[]' saat kosong agar poll delta (`reactions_json IS NOT NULL`) menyiarkan penghapusan reaksi.
-    $nextJson = (string) json_encode($filtered, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    $up = $db->prepare('UPDATE wa_messages SET reactions_json = ? WHERE id = ?');
-    $up->bind_param('si', $nextJson, $msgId);
-    $up->execute();
-    $up->close();
+        $list = wa_omni_decode_reactions(is_string($curJson) ? $curJson : null);
+        foreach ($list as $it) {
+            if (($it['sender'] ?? '') !== $senderKey) {
+                $filtered[] = $it;
+            }
+        }
+        if ($cleanEmoji !== '') {
+            $filtered[] = [
+                'emoji'   => mb_substr($cleanEmoji, 0, 16, 'UTF-8'),
+                'sender'  => mb_substr($senderKey, 0, 120, 'UTF-8'),
+                'from_me' => $fromMe,
+                'name'    => mb_substr(trim($senderName), 0, 60, 'UTF-8'),
+            ];
+        }
+        if (count($filtered) > 40) {
+            $filtered = array_slice($filtered, -40);
+        }
+
+        // Simpan '[]' saat kosong agar poll delta (`reactions_json IS NOT NULL`) menyiarkan penghapusan reaksi.
+        $nextJson = (string) json_encode($filtered, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $up = $db->prepare('UPDATE wa_messages SET reactions_json = ? WHERE id = ?');
+        $up->bind_param('si', $nextJson, $msgId);
+        $up->execute();
+        $up->close();
+
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
 
     return $filtered;
 }
@@ -2271,13 +2279,23 @@ function wa_omni_start_chat(int $sessionId, string $phone, int $userId, string $
     $cid       = (int) $sess['company_id'];
     $remoteJid = $phone62 . '@s.whatsapp.net';
 
-    $stC = $db->prepare('SELECT id FROM wa_conversations WHERE session_id = ? AND (remote_jid = ? OR phone = ?) LIMIT 1');
+    $stC = $db->prepare('SELECT id, contact_name FROM wa_conversations WHERE session_id = ? AND (remote_jid = ? OR phone = ?) LIMIT 1');
     $stC->bind_param('iss', $sessionId, $remoteJid, $phone62);
     $stC->execute();
-    $convId = (int) ($stC->get_result()->fetch_column() ?: 0);
+    $existingConv = $stC->get_result()->fetch_assoc();
+    $convId = (int) ($existingConv['id'] ?? 0);
     $stC->close();
 
-    if ($convId <= 0) {
+    if ($convId > 0) {
+        $cnameInput = mb_substr(trim($contactName), 0, 160, 'UTF-8');
+        $curName    = trim((string) ($existingConv['contact_name'] ?? ''));
+        if ($cnameInput !== '' && ($curName === '' || $curName === $phone62 || preg_match('/^\+?\d{8,}$/', $curName))) {
+            $upN = $db->prepare('UPDATE wa_conversations SET contact_name = ?, modified_date = NOW() WHERE id = ?');
+            $upN->bind_param('si', $cnameInput, $convId);
+            $upN->execute();
+            $upN->close();
+        }
+    } else {
         $paxId = wa_omni_match_passenger($cid, $phone62);
         $cname = mb_substr(trim($contactName), 0, 160, 'UTF-8');
         if ($cname === '' && $paxId) {

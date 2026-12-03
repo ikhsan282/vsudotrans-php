@@ -177,7 +177,9 @@ if (!$conv) {
 }
 
 try {
-    wa_omni_assert_session_access((int) $conv['session_id'], true);
+    // Forward diizinkan membaca dari chat sumber meski akses perangkat sumber read-only; izin kirim dicek ketat di target_conv_id.
+    $requireReplyOnSource = ($action !== 'forward_message');
+    wa_omni_assert_session_access((int) $conv['session_id'], $requireReplyOnSource);
 } catch (Throwable $e) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
@@ -380,6 +382,11 @@ if ($action === 'forward_message') {
     if ($msgId <= 0 || $targetConvId <= 0) {
         http_response_code(400);
         echo json_encode(['ok' => false, 'error' => 'Pesan sumber & percakapan tujuan wajib dipilih.']);
+        exit;
+    }
+    if ($targetConvId === $convId) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => 'Tidak perlu meneruskan ke percakapan yang sama.']);
         exit;
     }
     $stTgt = $db->prepare('SELECT session_id FROM wa_conversations WHERE id = ? LIMIT 1');
