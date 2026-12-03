@@ -133,6 +133,14 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-ai-summary-card { background: rgba(13,110,253,.05); border: 1px solid rgba(13,110,253,.22); border-radius: 10px; padding: .6rem .7rem; margin-bottom: .75rem; }
 [data-bs-theme="dark"] .wa-ai-summary-card { background: rgba(110,168,254,.08); border-color: rgba(110,168,254,.28); }
 .wa-ai-summary-txt { font-size: .78rem; line-height: 1.45; white-space: pre-wrap; }
+.wa-ai-tabs { display: inline-flex; border: 1px solid var(--bs-border-color); border-radius: 6px; overflow: hidden; background: var(--bs-body-bg); }
+.wa-ai-tab-btn { border: 0; background: transparent; color: var(--bs-secondary-color); font-size: .7rem; font-weight: 600; padding: 2px 8px; cursor: pointer; }
+.wa-ai-tab-btn.active { background: var(--bs-primary); color: #fff; }
+.wa-ai-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: .5rem; }
+.wa-ai-form-full { grid-column: 1 / -1; min-width: 0; }
+.wa-ai-form-cell { min-width: 0; }
+.wa-ai-form-lbl { display: block; font-size: .67rem; font-weight: 600; color: var(--bs-secondary-color); margin-bottom: 1px; }
+.wa-ai-form-ctrl { width: 100%; min-width: 0; font-size: .75rem !important; padding: .2rem .4rem !important; line-height: 1.3 !important; }
 .wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .28rem .55rem; margin-bottom: .35rem; font-size: .75rem; background: rgba(0,0,0,.06); border-radius: 5px; }
 .wa-quote-box.wa-quote-jump { cursor: pointer; transition: background-color .15s, transform .1s; user-select: none; }
 .wa-quote-box.wa-quote-jump:hover, .wa-quote-box.wa-quote-jump:focus-visible { background: rgba(0,0,0,.11); outline: none; }
@@ -1863,89 +1871,279 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return { body: wire, mentions: mentionJids };
   }
 
+  function defaultAiFormObj() {
+    var ac = state.activeConv || {};
+    var isGrp = Number(ac.is_group || 0) === 1;
+    return {
+      service_type: 'travel',
+      customer_name: !isGrp ? String(ac.contact_name || '') : String(ac.contact_name || ''),
+      phone: !isGrp ? String(ac.phone || '') : '',
+      route_or_package: '',
+      travel_date: '',
+      departure_time: '',
+      pax_or_unit: '',
+      pickup_address: '',
+      dropoff_address: '',
+      price_or_dp: '',
+      payment_status: 'belum_bayar',
+      notes: '',
+      follow_up: ''
+    };
+  }
+
+  function readAiSummaryForm() {
+    var wrap = document.getElementById('waAiFormWrap');
+    var f = defaultAiFormObj();
+    if (!wrap) return f;
+    Object.keys(f).forEach(function (k) {
+      var el = wrap.querySelector('[data-ai-f="' + k + '"]');
+      if (el) f[k] = String(el.value || '').trim();
+    });
+    return f;
+  }
+
+  function applyAiSummaryFormToDom(formObj) {
+    var wrap = document.getElementById('waAiFormWrap');
+    if (!wrap || !formObj) return;
+    Object.keys(formObj).forEach(function (k) {
+      var el = wrap.querySelector('[data-ai-f="' + k + '"]');
+      if (el) el.value = String(formObj[k] || '');
+    });
+    syncAiBookingBtnLabel();
+  }
+
+  function aiBookingTypeFromForm(f) {
+    var st = (f && f.service_type) || 'travel';
+    if (st === 'rental' && CAN_RENTAL_FORM) return { type: 'rental', label: 'Booking Rental' };
+    if (st === 'tour' && CAN_TOUR_FORM) return { type: 'tour', label: 'Booking Wisata' };
+    if (CAN_TRAVEL_FORM) return { type: 'travel', label: 'Booking Travel' };
+    if (CAN_RENTAL_FORM) return { type: 'rental', label: 'Booking Rental' };
+    if (CAN_TOUR_FORM) return { type: 'tour', label: 'Booking Wisata' };
+    return null;
+  }
+
+  function syncAiBookingBtnLabel() {
+    var bBtn = document.getElementById('waAiSummaryBookingBtn');
+    if (!bBtn) return;
+    var f = readAiSummaryForm();
+    var target = aiBookingTypeFromForm(f);
+    if (!target) {
+      bBtn.classList.add('d-none');
+      return;
+    }
+    bBtn.innerHTML = '<i class="bi bi-box-arrow-up-right me-1"></i>' + esc(target.label);
+  }
+
+  function formatAiFormAsText(f) {
+    if (!f) f = readAiSummaryForm();
+    var svcMap = { travel: 'TRAVEL', rental: 'RENTAL / CHARTER', tour: 'PAKET WISATA', other: 'LAYANAN UMUM' };
+    var payMap = { belum_bayar: 'Belum Bayar', dp: 'Proses DP / Transfer', lunas: 'Lunas', negosiasi: 'Penawaran / Nego' };
+    var lines = ['*FORM PESANAN — ' + (svcMap[f.service_type] || 'TRAVEL') + '*'];
+    if (f.customer_name) lines.push('Nama: ' + f.customer_name);
+    if (f.phone) lines.push('No. HP: ' + f.phone);
+    if (f.route_or_package) lines.push('Rute / Paket: ' + f.route_or_package);
+    var dt = [f.travel_date, f.departure_time].filter(Boolean).join(' • ');
+    if (dt) lines.push('Tanggal / Jam: ' + dt);
+    if (f.pax_or_unit) lines.push('Jumlah: ' + f.pax_or_unit);
+    if (f.pickup_address) lines.push('Jemput: ' + f.pickup_address);
+    if (f.dropoff_address) lines.push('Tujuan: ' + f.dropoff_address);
+    if (f.price_or_dp) lines.push('Tarif / DP: ' + f.price_or_dp);
+    lines.push('Status Bayar: ' + (payMap[f.payment_status] || f.payment_status || 'Belum Bayar'));
+    if (f.notes) lines.push('Catatan: ' + f.notes);
+    if (f.follow_up) lines.push('Tindak Lanjut: ' + f.follow_up);
+    return lines.join('\n');
+  }
+
+  function formatAiMetaBadge(c) {
+    if (!c) return '';
+    var src = c.cached ? 'Cache' : (c.source === 'ai' ? 'AI' : 'Otomatis');
+    var sec = (typeof c.elapsed_ms === 'number' && c.elapsed_ms >= 0)
+      ? ((c.elapsed_ms / 1000).toFixed(c.elapsed_ms < 1000 ? 2 : 1) + 'd')
+      : '';
+    return [src, sec, (c.msg_count ? (c.msg_count + ' pesan') : '')].filter(Boolean).join(' · ');
+  }
+
   function buildAiSummaryCardHtml(convId, canReplyCur) {
     var cached = (state.aiSummaryCache && state.aiSummaryCache[String(convId)]) || null;
-    var metaTxt = cached
-      ? ((cached.source === 'ai' ? 'AI' : 'Otomatis') + ' · ' + cached.msg_count + ' pesan · ' + cached.generated_at)
-      : '';
-    var bodyHtml = cached
-      ? ('<div class="wa-ai-summary-txt mt-2" id="waAiSummaryBody">' + formatWaText(cached.summary, { isNote: false }) + '</div>')
-      : '<div class="wa-ai-summary-txt text-muted mt-2" id="waAiSummaryBody">Klik tombol di atas untuk merangkum kebutuhan, rute, jadwal &amp; tindak lanjut CS.</div>';
+    var f = (cached && cached.form) ? cached.form : defaultAiFormObj();
+    var activeTab = (cached && cached.tab === 'summary') ? 'summary' : 'form';
+    var metaTxt = cached ? formatAiMetaBadge(cached) : '';
     var actCls = cached ? '' : ' d-none';
+    var canAnyBooking = (CAN_TRAVEL_FORM || CAN_RENTAL_FORM || CAN_TOUR_FORM);
+    var bTarget = aiBookingTypeFromForm(f);
+    var bodyHtml = cached
+      ? ('<div class="wa-ai-summary-txt mt-2' + (activeTab === 'summary' ? '' : ' d-none') + '" id="waAiSummaryBody">' + formatWaText(cached.summary, { isNote: false }) + '</div>')
+      : '<div class="wa-ai-summary-txt text-muted mt-2' + (activeTab === 'summary' ? '' : ' d-none') + '" id="waAiSummaryBody">Klik "Ringkas &amp; Isi Form" untuk mengekstrak chat menjadi form terstruktur &amp; poin ringkasan.</div>';
+
+    var formHtml = '<div id="waAiFormWrap" class="wa-ai-form-grid' + (cached && activeTab === 'form' ? '' : ' d-none') + '">'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">Layanan</label>'
+      +   '<select class="form-select form-select-sm wa-ai-form-ctrl" data-ai-f="service_type">'
+      +     '<option value="travel"' + (f.service_type === 'travel' ? ' selected' : '') + '>Travel</option>'
+      +     '<option value="rental"' + (f.service_type === 'rental' ? ' selected' : '') + '>Rental / Bus</option>'
+      +     '<option value="tour"' + (f.service_type === 'tour' ? ' selected' : '') + '>Paket Wisata</option>'
+      +     '<option value="other"' + (f.service_type === 'other' ? ' selected' : '') + '>Lainnya</option>'
+      +   '</select>'
+      + '</div>'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">Status Bayar</label>'
+      +   '<select class="form-select form-select-sm wa-ai-form-ctrl" data-ai-f="payment_status">'
+      +     '<option value="belum_bayar"' + (f.payment_status === 'belum_bayar' ? ' selected' : '') + '>Belum Bayar</option>'
+      +     '<option value="negosiasi"' + (f.payment_status === 'negosiasi' ? ' selected' : '') + '>Nego / Tanya</option>'
+      +     '<option value="dp"' + (f.payment_status === 'dp' ? ' selected' : '') + '>Proses DP</option>'
+      +     '<option value="lunas"' + (f.payment_status === 'lunas' ? ' selected' : '') + '>Lunas</option>'
+      +   '</select>'
+      + '</div>'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">Nama Pemesan</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="customer_name" value="' + esc(f.customer_name) + '" placeholder="Nama pelanggan">'
+      + '</div>'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">No. HP / WA</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="phone" value="' + esc(f.phone) + '" placeholder="628xxx">'
+      + '</div>'
+      + '<div class="wa-ai-form-full">'
+      +   '<label class="wa-ai-form-lbl">Rute / Paket / Armada</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="route_or_package" value="' + esc(f.route_or_package) + '" placeholder="Misal: Travel Jogja - Semarang">'
+      + '</div>'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">Tanggal</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="travel_date" value="' + esc(f.travel_date) + '" placeholder="Tgl / hari">'
+      + '</div>'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">Jam Berangkat</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="departure_time" value="' + esc(f.departure_time) + '" placeholder="08:00">'
+      + '</div>'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">Pax / Seat / Unit</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="pax_or_unit" value="' + esc(f.pax_or_unit) + '" placeholder="Misal: 3 seat">'
+      + '</div>'
+      + '<div class="wa-ai-form-cell">'
+      +   '<label class="wa-ai-form-lbl">Tarif / DP</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="price_or_dp" value="' + esc(f.price_or_dp) + '" placeholder="Rp ...">'
+      + '</div>'
+      + '<div class="wa-ai-form-full">'
+      +   '<label class="wa-ai-form-lbl">Alamat Jemput</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="pickup_address" value="' + esc(f.pickup_address) + '" placeholder="Lokasi penjemputan">'
+      + '</div>'
+      + '<div class="wa-ai-form-full">'
+      +   '<label class="wa-ai-form-lbl">Tujuan / Antar</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="dropoff_address" value="' + esc(f.dropoff_address) + '" placeholder="Lokasi tujuan">'
+      + '</div>'
+      + '<div class="wa-ai-form-full">'
+      +   '<label class="wa-ai-form-lbl">Catatan / Tindak Lanjut CS</label>'
+      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="notes" value="' + esc(f.notes || f.follow_up) + '" placeholder="Detail tambahan handover">'
+      + '</div>'
+      + '</div>';
+
     return '<div class="wa-ai-summary-card mb-3" id="waAiSummaryCard">'
       + '<div class="d-flex justify-content-between align-items-center gap-2">'
-      +   '<div class="fw-bold small"><i class="bi bi-stars text-primary me-1"></i>Ringkas Chat (AI)</div>'
-      +   '<span class="badge bg-primary-subtle text-primary-emphasis border' + (metaTxt ? '' : ' d-none') + '" id="waAiSummaryMeta" style="font-size:.66rem">' + esc(metaTxt) + '</span>'
+      +   '<div class="fw-bold small"><i class="bi bi-stars text-primary me-1"></i>Ringkas &amp; Form (AI)</div>'
+      +   '<span class="badge bg-primary-subtle text-primary-emphasis border' + (metaTxt ? '' : ' d-none') + '" id="waAiSummaryMeta" style="font-size:.65rem">' + esc(metaTxt) + '</span>'
       + '</div>'
-      + '<div class="d-flex flex-wrap gap-1 mt-2">'
-      +   '<button type="button" class="btn btn-sm btn-primary py-0 px-2" id="waAiSummaryBtn"><i class="bi bi-magic me-1"></i>' + (cached ? 'Perbarui Ringkasan' : 'Ringkas Chat Sekarang') + '</button>'
-      +   '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2' + actCls + '" id="waAiSummaryCopyBtn" title="Salin ringkasan"><i class="bi bi-copy me-1"></i>Salin</button>'
-      +   (canReplyCur ? ('<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2' + actCls + '" id="waAiSummarySaveNoteBtn" title="Simpan ke Catatan Internal"><i class="bi bi-journal-plus me-1"></i>Simpan ke Catatan</button>') : '')
+      + '<div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mt-2">'
+      +   '<button type="button" class="btn btn-sm btn-primary py-0 px-2" id="waAiSummaryBtn"><i class="bi bi-lightning-charge-fill me-1"></i>' + (cached ? 'Perbarui' : 'Ringkas &amp; Isi Form') + '</button>'
+      +   '<div class="wa-ai-tabs' + actCls + '" id="waAiModeTabs">'
+      +     '<button type="button" class="wa-ai-tab-btn' + (activeTab === 'form' ? ' active' : '') + '" data-ai-tab="form">Form</button>'
+      +     '<button type="button" class="wa-ai-tab-btn' + (activeTab === 'summary' ? ' active' : '') + '" data-ai-tab="summary">Ringkasan</button>'
+      +   '</div>'
       + '</div>'
+      + (!cached ? '<div class="text-muted mt-2" id="waAiEmptyHint" style="font-size:.75rem">Otomatis ekstrak pesan chat menjadi Form Pesanan siap edit + ringkasan singkat.</div>' : '')
+      + formHtml
       + bodyHtml
+      + '<div class="d-flex flex-wrap gap-1 mt-2' + actCls + '" id="waAiActionRow">'
+      +   '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="waAiSummaryCopyBtn" title="Salin teks form/ringkasan"><i class="bi bi-copy me-1"></i>Salin</button>'
+      +   (canReplyCur ? '<button type="button" class="btn btn-sm btn-outline-success py-0 px-2" id="waAiSummaryToChatBtn" title="Masukkan form ke kolom ketik chat"><i class="bi bi-chat-left-text me-1"></i>Ke Chat</button>' : '')
+      +   (canReplyCur ? '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" id="waAiSummarySaveNoteBtn" title="Simpan ke Catatan Internal"><i class="bi bi-journal-plus me-1"></i>Simpan Catatan</button>' : '')
+      +   (canAnyBooking && bTarget ? ('<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="waAiSummaryBookingBtn" title="Buka Form Booking ERP &amp; isi otomatis"><i class="bi bi-box-arrow-up-right me-1"></i>' + esc(bTarget.label) + '</button>') : '')
+      + '</div>'
       + '</div>';
   }
 
-  function runAiSummary() {
+  function runAiSummary(forceRefresh) {
     var cid = state.convId;
     if (!cid) return Promise.resolve();
+    var existing = state.aiSummaryCache && state.aiSummaryCache[String(cid)];
+    if (!forceRefresh && existing && existing.last_msg_id === state.lastMsgId && state.lastMsgId > 0) {
+      var mEl = document.getElementById('waAiSummaryMeta');
+      if (mEl) {
+        mEl.textContent = formatAiMetaBadge(Object.assign({}, existing, { cached: true, elapsed_ms: 1 }));
+        mEl.classList.remove('d-none');
+      }
+      return Promise.resolve();
+    }
+
     var btn = document.getElementById('waAiSummaryBtn');
     var bodyEl = document.getElementById('waAiSummaryBody');
     var metaEl = document.getElementById('waAiSummaryMeta');
-    var copyBtn = document.getElementById('waAiSummaryCopyBtn');
-    var saveBtn = document.getElementById('waAiSummarySaveNoteBtn');
+    var formWrap = document.getElementById('waAiFormWrap');
+    var tabsEl = document.getElementById('waAiModeTabs');
+    var actRow = document.getElementById('waAiActionRow');
+    var hintEl = document.getElementById('waAiEmptyHint');
+
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Meringkas...';
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Memproses...';
     }
-    if (bodyEl) {
-      bodyEl.classList.remove('text-danger', 'text-muted');
-      bodyEl.textContent = 'Menganalisis percakapan...';
-    }
+    if (hintEl) hintEl.textContent = 'Mengekstrak chat ke form & ringkasan...';
+
     return fetch(AI_SUMMARY_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body: new URLSearchParams({ csrf_token: CSRF, conv_id: String(cid) }).toString()
+      body: new URLSearchParams({ csrf_token: CSRF, conv_id: String(cid), force: forceRefresh ? '1' : '0' }).toString()
     })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (cid !== state.convId) return;
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<i class="bi bi-magic me-1"></i>Perbarui Ringkasan';
+          btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Perbarui';
         }
         if (!d || !d.ok) {
-          if (bodyEl) {
-            bodyEl.classList.add('text-danger');
-            bodyEl.textContent = (d && d.error) ? d.error : 'Gagal meringkas percakapan.';
+          if (hintEl) {
+            hintEl.classList.remove('text-muted');
+            hintEl.classList.add('text-danger');
+            hintEl.textContent = (d && d.error) ? d.error : 'Gagal meringkas percakapan.';
           }
           return;
         }
-        state.aiSummaryCache[String(cid)] = {
+        if (hintEl) hintEl.classList.add('d-none');
+        var cacheEntry = {
           summary: String(d.summary || ''),
+          form: Object.assign(defaultAiFormObj(), d.form || {}),
           source: String(d.source || 'fallback'),
+          cached: Boolean(d.cached),
+          elapsed_ms: Number(d.elapsed_ms || 0),
           msg_count: Number(d.msg_count || 0),
-          generated_at: String(d.generated_at || '')
+          last_msg_id: Number(d.last_msg_id || state.lastMsgId || 0),
+          generated_at: String(d.generated_at || ''),
+          tab: (state.aiSummaryCache[String(cid)] && state.aiSummaryCache[String(cid)].tab) || 'form'
         };
+        state.aiSummaryCache[String(cid)] = cacheEntry;
+        applyAiSummaryFormToDom(cacheEntry.form);
         if (bodyEl) {
           bodyEl.classList.remove('text-danger', 'text-muted');
-          bodyEl.innerHTML = formatWaText(String(d.summary || ''), { isNote: false });
+          bodyEl.innerHTML = formatWaText(cacheEntry.summary, { isNote: false });
         }
         if (metaEl) {
-          metaEl.textContent = (d.source === 'ai' ? 'AI' : 'Otomatis') + ' · ' + Number(d.msg_count || 0) + ' pesan · ' + String(d.generated_at || '');
+          metaEl.textContent = formatAiMetaBadge(cacheEntry);
           metaEl.classList.remove('d-none');
         }
-        if (copyBtn) copyBtn.classList.remove('d-none');
-        if (saveBtn) saveBtn.classList.remove('d-none');
+        if (tabsEl) tabsEl.classList.remove('d-none');
+        if (actRow) actRow.classList.remove('d-none');
+        var showForm = cacheEntry.tab !== 'summary';
+        if (formWrap) formWrap.classList.toggle('d-none', !showForm);
+        if (bodyEl) bodyEl.classList.toggle('d-none', showForm);
       })
       .catch(function () {
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<i class="bi bi-magic me-1"></i>Ringkas Chat Sekarang';
+          btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i>Ringkas &amp; Isi Form';
         }
-        if (bodyEl) {
-          bodyEl.classList.add('text-danger');
-          bodyEl.textContent = 'Gagal terhubung ke layanan ringkasan AI.';
+        if (hintEl) {
+          hintEl.classList.remove('text-muted');
+          hintEl.classList.add('text-danger');
+          hintEl.textContent = 'Gagal terhubung ke layanan AI.';
         }
       });
   }
@@ -1953,33 +2151,87 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   function bindAiSummaryHandlers() {
     var btn = document.getElementById('waAiSummaryBtn');
     var copyBtn = document.getElementById('waAiSummaryCopyBtn');
+    var toChatBtn = document.getElementById('waAiSummaryToChatBtn');
     var saveBtn = document.getElementById('waAiSummarySaveNoteBtn');
-    if (btn) btn.addEventListener('click', function () { runAiSummary(); });
+    var bookBtn = document.getElementById('waAiSummaryBookingBtn');
+    var formWrap = document.getElementById('waAiFormWrap');
+    var bodyEl = document.getElementById('waAiSummaryBody');
+    var tabsEl = document.getElementById('waAiModeTabs');
+
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var hasCached = Boolean(state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]);
+        runAiSummary(hasCached);
+      });
+    }
+    if (tabsEl) {
+      tabsEl.querySelectorAll('.wa-ai-tab-btn').forEach(function (tb) {
+        tb.addEventListener('click', function () {
+          var nextTab = tb.getAttribute('data-ai-tab') || 'form';
+          if (state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]) {
+            state.aiSummaryCache[String(state.convId)].tab = nextTab;
+          }
+          tabsEl.querySelectorAll('.wa-ai-tab-btn').forEach(function (b) {
+            b.classList.toggle('active', b === tb);
+          });
+          if (formWrap) formWrap.classList.toggle('d-none', nextTab !== 'form');
+          if (bodyEl) bodyEl.classList.toggle('d-none', nextTab !== 'summary');
+        });
+      });
+    }
+    if (formWrap) {
+      formWrap.addEventListener('input', function () {
+        var cur = readAiSummaryForm();
+        if (state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]) {
+          state.aiSummaryCache[String(state.convId)].form = cur;
+        }
+        syncAiBookingBtnLabel();
+      });
+      formWrap.addEventListener('change', function () {
+        var cur = readAiSummaryForm();
+        if (state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]) {
+          state.aiSummaryCache[String(state.convId)].form = cur;
+        }
+        syncAiBookingBtnLabel();
+      });
+    }
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
         var c = state.aiSummaryCache && state.aiSummaryCache[String(state.convId)];
-        if (!c || !c.summary) return;
-        copyTextToClipboard(c.summary).then(function (ok) {
+        var txt = (c && c.tab === 'summary' && c.summary) ? c.summary : formatAiFormAsText();
+        if (!txt) return;
+        copyTextToClipboard(txt).then(function (ok) {
           if (!ok) return;
           copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Tersalin';
-          showJumpToast('Ringkasan AI disalin', 1800);
+          showJumpToast('Form & ringkasan disalin', 1800);
           setTimeout(function () {
             copyBtn.innerHTML = '<i class="bi bi-copy me-1"></i>Salin';
           }, 1600);
         });
       });
     }
+    if (toChatBtn && elMsgInput) {
+      toChatBtn.addEventListener('click', function () {
+        var txt = formatAiFormAsText();
+        if (!txt) return;
+        elMsgInput.value = txt;
+        elMsgInput.dispatchEvent(new Event('input'));
+        elMsgInput.focus();
+        showJumpToast('Form dimasukkan ke kolom pesan', 1800);
+      });
+    }
     if (saveBtn) {
       saveBtn.addEventListener('click', function () {
         var cid = state.convId;
         var c = state.aiSummaryCache && state.aiSummaryCache[String(cid)];
-        if (!cid || !c || !c.summary || saveBtn.disabled) return;
+        if (!cid || !c || saveBtn.disabled) return;
         saveBtn.disabled = true;
+        var noteBody = '[Form Ringkasan AI]\n' + formatAiFormAsText() + (c.summary ? ('\n\n' + c.summary) : '');
         var fd = new FormData();
         fd.append('csrf_token', CSRF);
         fd.append('conv_id', String(cid));
         fd.append('is_note', '1');
-        fd.append('body', '[Ringkasan AI]\n' + c.summary);
+        fd.append('body', noteBody);
         fetch(SEND_URL, { method: 'POST', body: fd })
           .then(function (r) { return r.json(); })
           .then(function (res) {
@@ -1988,12 +2240,23 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
               alert((res && res.error) || 'Gagal menyimpan catatan ringkasan.');
               return;
             }
-            showJumpToast('Ringkasan disimpan ke Catatan Internal', 2200);
+            showJumpToast('Form & ringkasan disimpan ke Catatan Internal', 2200);
             pollNow(false, false, true);
           })
           .catch(function () {
             saveBtn.disabled = false;
           });
+      });
+    }
+    if (bookBtn) {
+      bookBtn.addEventListener('click', function () {
+        var f = readAiSummaryForm();
+        var target = aiBookingTypeFromForm(f);
+        if (!target) return;
+        try {
+          sessionStorage.setItem('vst_wa_ai_prefill', formatAiFormAsText(f));
+        } catch (e) {}
+        window.open(APP + '/pages/' + target.type + '/bookings/form.php?from_wa=1', '_blank');
       });
     }
   }
@@ -3623,7 +3886,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       } else if (elCrmPanel) {
         elCrmPanel.classList.add('show-mobile');
       }
-      runAiSummary();
+      runAiSummary(false);
     });
   }
 
