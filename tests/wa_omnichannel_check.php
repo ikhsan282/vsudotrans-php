@@ -35,6 +35,7 @@ function wa_ok(bool $cond, string $msg): void
 
 $CID = 992;
 $cleanup = static function () use ($c, $CID): void {
+    $c->query("DELETE FROM wa_followups WHERE company_id = {$CID}");
     $c->query("DELETE FROM wa_omni_settings WHERE company_id = {$CID}");
     $c->query("DELETE FROM wa_media_blobs WHERE company_id = {$CID}");
     $c->query("DELETE FROM wa_quick_replies WHERE company_id = {$CID}");

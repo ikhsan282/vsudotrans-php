@@ -416,6 +416,12 @@ function booking_create(string $type, array $data): array
         $db->rollback();
         throw $ex;
     }
+    try {
+        require_once __DIR__ . '/wa_followup_service.php';
+        wa_followup_on_booking_active($company_id, $type, $booking_id, (float) ($data['total_price'] ?? 0));
+    } catch (Throwable $e) {
+        error_log('[wa_followup] booking_create hook: ' . $e->getMessage());
+    }
     return ['id' => $booking_id, 'document_number' => $doc, 'invoice_id' => $invoice_id];
 }
 
@@ -522,6 +528,23 @@ function booking_change_status(string $type, int $booking_id, int $company_id, s
     } catch (Throwable $ex) {
         $db->rollback();
         throw $ex;
+    }
+
+    try {
+        require_once __DIR__ . '/wa_followup_service.php';
+        if ($to === 'cancelled') {
+            wa_followup_on_booking_cancelled($company_id, $type, $booking_id);
+        } elseif ($from === 'cancelled' && $to !== 'cancelled') {
+            $tbl = booking_table($type);
+            $stPr = $db->prepare("SELECT total_price FROM {$tbl} WHERE id = ? AND company_id = ? LIMIT 1");
+            $stPr->bind_param('ii', $booking_id, $company_id);
+            $stPr->execute();
+            $recPrice = (float) ($stPr->get_result()->fetch_column() ?: 0);
+            $stPr->close();
+            wa_followup_on_booking_active($company_id, $type, $booking_id, $recPrice);
+        }
+    } catch (Throwable $e) {
+        error_log('[wa_followup] booking_change_status hook: ' . $e->getMessage());
     }
 }
 

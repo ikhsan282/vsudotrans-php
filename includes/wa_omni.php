@@ -1862,6 +1862,13 @@ function wa_omni_send_message(int $convId, ?int $userId, string $body, array $op
     $upC->execute();
     $upC->close();
 
+    try {
+        require_once __DIR__ . '/wa_followup_service.php';
+        wa_followup_on_cs_outbound($cid, $convId, (int) ($userId ?? 0), (int) ($opts['followup_id'] ?? 0));
+    } catch (Throwable $e) {
+        error_log('[wa_followup] send_message hook: ' . $e->getMessage());
+    }
+
     return ['ok' => true, 'message_id' => $msgId, 'wa_message_id' => $wamidSet];
 }
 
@@ -3041,7 +3048,7 @@ function wa_omni_sla_report(int $companyId, string $fromYmd, string $toYmd, arra
 /** Preset tag percakapan WA Omnichannel. */
 function wa_omni_preset_tags(): array
 {
-    return ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up'];
+    return ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up', 'Cancel'];
 }
 
 /** Masking token rahasia agar tidak pernah ditampilkan polos di UI. */

@@ -218,6 +218,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
             <button type="button" class="wa-ghost-btn" id="waDesktopNotifBtn" title="Notifikasi Pop-up Browser">
                 <i class="bi bi-bell"></i><span class="d-none d-sm-inline">Notif</span>
             </button>
+            <a href="<?= e(APP_URL) ?>/pages/wa/followups.php" class="wa-ghost-btn text-warning-emphasis" title="Antrean Follow-Up &amp; Win-Back CS"><i class="bi bi-bell"></i><span class="d-none d-sm-inline">Follow-Up</span></a>
             <a href="<?= e(APP_URL) ?>/pages/wa/sla.php" class="wa-ghost-btn" title="Laporan SLA CS"><i class="bi bi-graph-up"></i><span class="d-none d-sm-inline">SLA</span></a>
             <?php if ($canManage): ?>
                 <a href="<?= e(APP_URL) ?>/pages/wa/sessions.php" class="wa-ghost-btn text-primary" title="Perangkat &amp; Akses WA"><i class="bi bi-qr-code"></i><span class="d-none d-sm-inline">Perangkat</span></a>
@@ -368,6 +369,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                     <i class="bi bi-eye me-1"></i>Akses Anda pada nomor ini adalah <strong>Pantau Saja (Read-only)</strong>.
                 </div>
                 <div class="wa-composer-box" id="waComposerBox">
+                    <div class="d-flex align-items-center justify-content-between text-success-emphasis bg-success-subtle rounded px-2 py-1 mb-1 small fw-semibold d-none" id="waFollowupBanner">
+                        <span><i class="bi bi-magic me-1"></i>Draft Follow-Up personal siap — silakan cek/edit sebelum menekan Kirim.</span>
+                        <button type="button" class="btn-close btn-sm" id="waFollowupBannerClose" aria-label="Tutup banner follow-up"></button>
+                    </div>
                     <div class="d-flex align-items-center justify-content-between text-warning-emphasis px-2 pb-1 small fw-semibold d-none" id="waNoteBanner">
                         <span><i class="bi bi-sticky-fill me-1"></i>Mode Catatan Internal (tidak terkirim ke WhatsApp pelanggan)</span>
                     </div>
@@ -395,6 +400,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1 text-primary" id="waCatalogBtn" title="Sisipkan Tarif Travel / Jadwal Wisata / Armada dari Database" aria-label="Sisipkan info database"><i class="bi bi-journal-text"></i></button>
+                        <button type="button" class="wa-ghost-btn px-2 py-1 text-success" id="waAiFollowupBtn" title="Buat Draft Follow-Up Personal AI" aria-label="Buat Draft Follow-Up AI"><i class="bi bi-magic"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1 d-none" id="waMentionBtn" title="Tag / Mention Orang (@)" aria-label="Tag orang"><i class="bi bi-at"></i></button>
                         <button type="button" class="wa-ghost-btn px-2 py-1 fw-semibold" id="waFmtToggleBtn" title="Tampilkan Format Teks WhatsApp">Aa</button>
                         <button type="button" class="wa-ghost-btn px-2 py-1" id="waNoteToggleBtn" title="Mode Catatan Internal"><i class="bi bi-sticky"></i></button>
@@ -558,6 +564,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var SEARCH_URL = APP + '/api/wa/search_messages.php';
   var CATALOG_URL = APP + '/api/wa/catalog.php';
   var AI_SUMMARY_URL = APP + '/api/wa/ai_summary.php';
+  var AI_FOLLOWUP_URL = APP + '/api/wa/ai_followup_draft.php';
 
   var state = {
     sessionId: 0,
@@ -573,7 +580,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     conversations: [],
     quickReplies: [],
     agents: [],
-    presetTags: ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up'],
+    presetTags: ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up', 'Cancel'],
     prevUnread: null,
     soundEnabled: localStorage.getItem('vst_wa_sound') !== '0',
     desktopNotifEnabled: localStorage.getItem('vst_wa_desktop_notif') !== '0',
@@ -615,7 +622,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     chatSearchCtrl: null,
     aiSummaryCache: {},
     aiSummarySeq: 0,
-    aiSummaryCtrl: null
+    aiSummaryCtrl: null,
+    activeFollowupId: 0,
+    aiFollowupSeq: 0,
+    aiFollowupCtrl: null
   };
 
   var elGrid = document.getElementById('waOmniGrid');
@@ -632,6 +642,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elCompWrap = document.getElementById('waComposerWrap');
   var elCompBox = document.getElementById('waComposerBox');
   var elNoteBanner = document.getElementById('waNoteBanner');
+  var elFollowupBanner = document.getElementById('waFollowupBanner');
+  var elAiFollowupBtn = document.getElementById('waAiFollowupBtn');
   var elFmtBar = document.getElementById('waFmtBar');
   var elFmtToggleBtn = document.getElementById('waFmtToggleBtn');
   var elSendForm = document.getElementById('waSendForm');
@@ -1615,8 +1627,13 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   }
 
   function syncMentionButtonVisibility() {
-    if (!elMentionBtn) return;
-    elMentionBtn.classList.toggle('d-none', !canMentionInComposer());
+    if (elMentionBtn) {
+      elMentionBtn.classList.toggle('d-none', !canMentionInComposer());
+    }
+    if (elAiFollowupBtn) {
+      var canAiFu = Boolean(state.activeConv && Number(state.activeConv.is_group) !== 1 && !state.isNoteMode && CAN_REPLY_GLOBAL && Number(state.activeConv.can_reply || 0) === 1);
+      elAiFollowupBtn.classList.toggle('d-none', !canAiFu);
+    }
   }
 
   function setParticipantList(list) {
@@ -2579,7 +2596,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }
   }
 
-  function selectConversation(cid) {
+  function selectConversation(cid, preserveFollowup) {
     state.convId = cid;
     state.lastMsgId = 0;
     state.lastContentMsgId = 0;
@@ -2591,8 +2608,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     state.reactBusy = {};
     if (state.aiSummaryCtrl) { try { state.aiSummaryCtrl.abort(); } catch (e) {} state.aiSummaryCtrl = null; }
     if (state.chatSearchCtrl) { try { state.chatSearchCtrl.abort(); } catch (e) {} state.chatSearchCtrl = null; }
+    if (state.aiFollowupCtrl) { try { state.aiFollowupCtrl.abort(); } catch (e) {} state.aiFollowupCtrl = null; }
     state.aiSummarySeq++;
     state.chatSearchSeq++;
+    state.aiFollowupSeq++;
+    if (!preserveFollowup) {
+      state.activeFollowupId = 0;
+      if (elFollowupBanner) elFollowupBanner.classList.add('d-none');
+    }
     state.fwdSearchSeq++;
     state.catalogSeq++;
     setParticipantList([]);
@@ -2823,6 +2846,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     fd.append('is_note', state.isNoteMode ? '1' : '0');
     if (wirePayload.mentions.length) fd.append('mentions', JSON.stringify(wirePayload.mentions));
     if (state.quotedWamid) fd.append('quoted_wa_msg_id', state.quotedWamid);
+    if (!state.isNoteMode && state.activeFollowupId > 0) fd.append('followup_id', String(state.activeFollowupId));
     if (file && !state.isNoteMode) fd.append('media', file);
 
     fetch(SEND_URL, { method: 'POST', body: fd })
@@ -2855,6 +2879,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         elQuoteBar.classList.add('d-none');
         elQuoteBar.removeAttribute('data-jump-wamid');
         elQuickPop.classList.add('d-none');
+        if (!state.isNoteMode && state.activeFollowupId > 0) {
+          state.activeFollowupId = 0;
+          if (elFollowupBanner) elFollowupBanner.classList.add('d-none');
+        }
         pollNow(false, false, true);
       })
       .catch(function () {
@@ -4082,9 +4110,84 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       .catch(function () {});
   }
 
+  var elFollowupBannerClose = document.getElementById('waFollowupBannerClose');
+  if (elFollowupBannerClose && elFollowupBanner) {
+    elFollowupBannerClose.addEventListener('click', function () {
+      elFollowupBanner.classList.add('d-none');
+    });
+  }
+
+  if (elAiFollowupBtn) {
+    elAiFollowupBtn.addEventListener('click', function () {
+      if (!state.convId || state.isNoteMode) return;
+      if (state.activeConv && Number(state.activeConv.is_group) === 1) {
+        showJumpToast('Draft Follow-Up AI hanya untuk chat 1-on-1 pelanggan.');
+        return;
+      }
+      if (state.aiFollowupCtrl) { try { state.aiFollowupCtrl.abort(); } catch (e) {} }
+      var mySeq = ++state.aiFollowupSeq;
+      var reqCid = state.convId;
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      state.aiFollowupCtrl = ctrl;
+
+      var origHtml = elAiFollowupBtn.innerHTML;
+      elAiFollowupBtn.disabled = true;
+      elAiFollowupBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+      fetch(AI_FOLLOWUP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl ? ctrl.signal : undefined,
+        body: JSON.stringify({ csrf_token: CSRF, conv_id: reqCid })
+      }).then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (mySeq !== state.aiFollowupSeq || reqCid !== state.convId) return;
+          elAiFollowupBtn.disabled = false;
+          elAiFollowupBtn.innerHTML = origHtml;
+          if (!d || !d.ok || !d.draft) {
+            showJumpToast((d && d.error) ? d.error : 'Gagal menyusun draft follow-up.');
+            return;
+          }
+          elMsgInput.value = String(d.draft);
+          elMsgInput.dispatchEvent(new Event('input'));
+          elMsgInput.focus();
+          if (elFollowupBanner) elFollowupBanner.classList.remove('d-none');
+          showJumpToast(d.source === 'ai' ? 'Draft Follow-Up AI siap di kolom ketik.' : 'Draft Follow-Up personal siap di kolom ketik.');
+        })
+        .catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          if (mySeq !== state.aiFollowupSeq) return;
+          elAiFollowupBtn.disabled = false;
+          elAiFollowupBtn.innerHTML = origHtml;
+          showJumpToast('Gagal menghubungi layanan AI Follow-Up.');
+        });
+    });
+  }
+
   pollNow(true, false, false).then(function () {
     schedulePoll();
     connectWebSocket();
+    try {
+      var sp = new URLSearchParams(window.location.search || '');
+      var deepConvId = Number(sp.get('conv_id') || 0);
+      var deepFuId = Number(sp.get('followup_id') || 0);
+      if (deepConvId > 0) {
+        if (deepFuId > 0) state.activeFollowupId = deepFuId;
+        var draftKey = 'vst_wa_followup_draft_' + String(deepConvId);
+        var savedDraft = sessionStorage.getItem(draftKey) || '';
+        if (savedDraft) sessionStorage.removeItem(draftKey);
+        selectConversation(deepConvId, deepFuId > 0);
+        if (savedDraft && elMsgInput) {
+          elMsgInput.value = savedDraft;
+          elMsgInput.dispatchEvent(new Event('input'));
+          elMsgInput.focus();
+          if (elFollowupBanner) elFollowupBanner.classList.remove('d-none');
+        }
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
+    } catch (e) {}
   });
 })();
 </script>

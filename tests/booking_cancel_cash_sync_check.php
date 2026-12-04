@@ -32,6 +32,7 @@ function bccs_ok(bool $cond, string $msg): void
 
 $CID = 994;
 $cleanup = static function () use ($db, $CID): void {
+    $db->query("DELETE FROM wa_followups WHERE company_id = {$CID}");
     $db->query("DELETE FROM cash_transactions WHERE company_id = {$CID}");
     $db->query("DELETE FROM booking_cost_lines WHERE company_id = {$CID}");
     $db->query("DELETE FROM booking_status_history WHERE company_id = {$CID}");

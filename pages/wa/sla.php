@@ -61,6 +61,7 @@ require __DIR__ . '/../../includes/header.php';
         ['Dashboard' => 'pages/dashboard/index.php', 'WhatsApp Omnichannel' => 'pages/wa/inbox.php', 'Laporan SLA CS' => null],
         [['text' => tanggal_indo($from) . ' – ' . tanggal_indo($to), 'class' => 'bg-light text-secondary border']],
         [
+            ['label' => 'Antrean Follow-Up', 'icon' => 'bell', 'href' => 'pages/wa/followups.php', 'class' => 'btn btn-sm btn-outline-warning'],
             ['label' => 'Buka Inbox WA', 'icon' => 'chat-dots', 'href' => 'pages/wa/inbox.php', 'class' => 'btn btn-sm btn-outline-success'],
         ]
     ) ?>

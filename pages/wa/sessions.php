@@ -366,6 +366,8 @@ $stB->execute();
 $branches = $stB->get_result()->fetch_all(MYSQLI_ASSOC);
 $stB->close();
 
+require_once __DIR__ . '/../../includes/wa_followup_service.php';
+wa_followup_seed_quick_replies($cid);
 $stQr = $db->prepare('SELECT * FROM wa_quick_replies WHERE company_id = ? ORDER BY shortcut ASC');
 $stQr->bind_param('i', $cid);
 $stQr->execute();

@@ -317,6 +317,10 @@ $agents = [];
 if ($includeMeta) {
     $compIds = array_values(array_unique(array_map(static fn($s) => (int) $s['company_id'], $sessions)));
     if ($compIds) {
+        require_once __DIR__ . '/../../includes/wa_followup_service.php';
+        foreach ($compIds as $cidSeed) {
+            wa_followup_seed_quick_replies((int) $cidSeed);
+        }
         $phC = implode(',', array_fill(0, count($compIds), '?'));
         $tyC = str_repeat('i', count($compIds));
         $stQr = $db->prepare("SELECT id, company_id, shortcut, title, body FROM wa_quick_replies WHERE company_id IN ({$phC}) AND is_active = 1 ORDER BY shortcut ASC");

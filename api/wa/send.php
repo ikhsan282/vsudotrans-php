@@ -62,6 +62,7 @@ $opts = [
     'is_note'          => $isNote,
     'quoted_wa_msg_id' => $quoted !== '' ? $quoted : null,
     'mentions'         => $isNote ? [] : wa_omni_sanitize_mentions($mentionsRaw),
+    'followup_id'      => (int) ($_POST['followup_id'] ?? 0),
 ];
 
 if (!$isNote && !empty($_FILES['media']) && (int) ($_FILES['media']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {

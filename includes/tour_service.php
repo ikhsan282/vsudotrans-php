@@ -1546,6 +1546,13 @@ function tour_booking_create(array $data, array $itemSelection, array $participa
         throw $ex;
     }
 
+    try {
+        require_once __DIR__ . '/wa_followup_service.php';
+        wa_followup_on_booking_active($companyId, 'tour', $bookingId, (float) $totalPrice);
+    } catch (Throwable $e) {
+        error_log('[wa_followup] tour_booking_create hook: ' . $e->getMessage());
+    }
+
     if ($initialPayment !== null && (float) ($initialPayment['amount'] ?? 0) > 0) {
         $dpAmt   = round((float) $initialPayment['amount'], 2);
         $pmId    = !empty($initialPayment['payment_method_id']) ? (int) $initialPayment['payment_method_id'] : null;
