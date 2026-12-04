@@ -813,12 +813,22 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                 <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body small p-3">
-                <div class="wa-imp-section mb-3">
+                <div class="wa-imp-section mb-2">
                     <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-1">
                         <label class="fw-semibold mb-0" for="waSoundVolRange"><i class="bi bi-volume-up me-1 text-primary"></i>Volume Notifikasi Peramban Anda</label>
                         <span class="badge bg-primary-subtle text-primary-emphasis" id="waSoundVolLabel">70%</span>
                     </div>
                     <input type="range" class="form-range mb-0" min="20" max="100" step="5" id="waSoundVolRange" value="70">
+                </div>
+                <div class="wa-imp-section mb-3">
+                    <div class="wa-imp-sec-title mb-2"><i class="bi bi-headphones text-primary"></i>Contoh Nada (klik untuk dengar sebelum mengganti)</div>
+                    <div class="d-flex flex-wrap gap-1" id="waSoundGallery">
+                        <?php foreach (wa_omni_sound_presets() as $sk => $sp): if ($sk === 'mute') continue; ?>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" data-sound-preview="<?= e($sk) ?>" title="<?= e($sp['desc']) ?>" style="font-size:.74rem">
+                                <i class="bi bi-play-fill text-primary me-1"></i><?= e($sp['label']) ?>
+                            </button>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
                 <?php if (!$canManage): ?>
                     <div class="alert alert-info py-2 px-3 small mb-2">
@@ -834,6 +844,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     </div>
 </div>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
+<script src="<?= e(APP_URL) ?>/assets/js/wa_notif_sound.js?v=1"></script>
 <script>
 (function () {
   var APP = <?= json_encode(APP_URL) ?>;
@@ -985,95 +996,16 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elSoundVolRange = document.getElementById('waSoundVolRange');
   var elSoundVolLabel = document.getElementById('waSoundVolLabel');
   var elSoundDeviceList = document.getElementById('waSoundDeviceList');
+  var elSoundGallery = document.getElementById('waSoundGallery');
   var elNotifBtn = document.getElementById('waDesktopNotifBtn');
   var elTagFilter = document.getElementById('waTagFilterSelect');
   var elHdrTags = document.getElementById('waHdrTags');
 
-  var waAudioCtx = null;
-  function getWaAudioCtx() {
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    if (!waAudioCtx || waAudioCtx.state === 'closed') {
-      waAudioCtx = new AC();
-    }
-    return waAudioCtx;
-  }
-
-  function schedTone(ctx, startAt, freqFrom, freqTo, dur, wave, peakGain, harmonicGain) {
-    var osc = ctx.createOscillator();
-    var g = ctx.createGain();
-    osc.type = wave || 'sine';
-    osc.frequency.setValueAtTime(freqFrom, startAt);
-    if (freqTo && freqTo !== freqFrom) {
-      osc.frequency.exponentialRampToValueAtTime(freqTo, startAt + Math.min(dur * 0.65, 0.06));
-    }
-    g.gain.setValueAtTime(0.0001, startAt);
-    g.gain.linearRampToValueAtTime(peakGain, startAt + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
-    osc.connect(g);
-    g.connect(ctx.destination);
-    osc.start(startAt);
-    osc.stop(startAt + dur + 0.02);
-
-    if (harmonicGain && harmonicGain > 0) {
-      var o2 = ctx.createOscillator();
-      var g2 = ctx.createGain();
-      o2.type = 'sine';
-      o2.frequency.setValueAtTime(freqFrom * 2, startAt);
-      if (freqTo && freqTo !== freqFrom) {
-        o2.frequency.exponentialRampToValueAtTime(freqTo * 2, startAt + Math.min(dur * 0.65, 0.06));
-      }
-      g2.gain.setValueAtTime(0.0001, startAt);
-      g2.gain.linearRampToValueAtTime(peakGain * harmonicGain, startAt + 0.008);
-      g2.gain.exponentialRampToValueAtTime(0.0001, startAt + (dur * 0.7));
-      o2.connect(g2);
-      g2.connect(ctx.destination);
-      o2.start(startAt);
-      o2.stop(startAt + dur + 0.02);
-    }
-  }
-
   function playNotifSound(presetKey, forceTest) {
     if (!forceTest && !state.soundEnabled) return;
-    var key = String(presetKey || 'wa_web');
-    if (key === 'mute') return;
-    try {
-      var ctx = getWaAudioCtx();
-      if (!ctx) return;
-      var run = function () {
-        var now = ctx.currentTime + 0.01;
-        var vol = Math.max(0.2, Math.min(1, Number(state.soundVolume || 0.7)));
-        var v = 0.14 * vol;
-        if (key === 'wa_pop') {
-          schedTone(ctx, now, 620, 940, 0.14, 'sine', v * 1.15, 0.2);
-        } else if (key === 'chime') {
-          schedTone(ctx, now, 1046.5, 1046.5, 0.18, 'sine', v * 0.8, 0.25);
-          schedTone(ctx, now + 0.065, 1318.5, 1318.5, 0.20, 'sine', v * 0.85, 0.25);
-          schedTone(ctx, now + 0.13, 1568.0, 1568.0, 0.26, 'sine', v * 0.9, 0.2);
-        } else if (key === 'ding_dong') {
-          schedTone(ctx, now, 659.25, 659.25, 0.16, 'triangle', v * 0.9, 0.18);
-          schedTone(ctx, now + 0.14, 523.25, 523.25, 0.30, 'sine', v * 1.0, 0.15);
-        } else if (key === 'bell') {
-          schedTone(ctx, now, 880, 880, 0.34, 'sine', v * 0.95, 0.38);
-          schedTone(ctx, now + 0.02, 1318.5, 1318.5, 0.24, 'sine', v * 0.35, 0);
-        } else if (key === 'marimba') {
-          schedTone(ctx, now, 698.46, 698.46, 0.12, 'triangle', v * 0.95, 0.12);
-          schedTone(ctx, now + 0.08, 880.00, 880.00, 0.12, 'triangle', v * 0.95, 0.12);
-          schedTone(ctx, now + 0.16, 1046.50, 1046.50, 0.22, 'triangle', v * 1.0, 0.12);
-        } else if (key === 'soft_ping') {
-          schedTone(ctx, now, 1174.66, 1174.66, 0.24, 'sine', v * 0.9, 0.18);
-        } else {
-          // wa_web: dua ketuk lembut khas WhatsApp Web (G5 -> C6 hangat & bulat)
-          schedTone(ctx, now, 783.99, 800, 0.095, 'sine', v * 0.85, 0.18);
-          schedTone(ctx, now + 0.075, 1046.5, 1046.5, 0.23, 'sine', v * 1.05, 0.22);
-        }
-      };
-      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-        ctx.resume().then(run).catch(function () {});
-      } else {
-        run();
-      }
-    } catch (e) {}
+    if (window.vstPlayWaNotifSound) {
+      window.vstPlayWaNotifSound(presetKey || 'wa_web', state.soundVolume);
+    }
   }
 
   function updateNotifButtonsUI() {
@@ -4705,6 +4637,18 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       if (window.bootstrap) {
         window.bootstrap.Modal.getOrCreateInstance(elSoundModalEl).show();
       }
+    });
+  }
+  if (elSoundGallery) {
+    elSoundGallery.addEventListener('click', function (ev) {
+      var pBtn = ev.target && ev.target.closest ? ev.target.closest('[data-sound-preview]') : null;
+      if (!pBtn) return;
+      var k = pBtn.getAttribute('data-sound-preview') || 'wa_web';
+      playNotifSound(k, true);
+      elSoundGallery.querySelectorAll('[data-sound-preview]').forEach(function (b) {
+        b.classList.toggle('btn-primary', b === pBtn);
+        b.classList.toggle('btn-outline-secondary', b !== pBtn);
+      });
     });
   }
   if (elSoundDeviceList) {

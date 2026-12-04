@@ -826,11 +826,17 @@ require __DIR__ . '/../../includes/header.php';
                         </div>
                         <div class="mb-2">
                             <label class="form-label small fw-semibold" for="msSound">Nada Notifikasi Chat Masuk</label>
-                            <select class="form-select form-select-sm" name="notif_sound" id="msSound">
-                                <?php foreach (wa_omni_sound_presets() as $sk => $sp): ?>
-                                    <option value="<?= e($sk) ?>"><?= e($sp['label']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <div class="input-group input-group-sm">
+                                <select class="form-select form-select-sm" name="notif_sound" id="msSound">
+                                    <?php foreach (wa_omni_sound_presets() as $sk => $sp): ?>
+                                        <option value="<?= e($sk) ?>"><?= e($sp['label']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="button" class="btn btn-outline-primary" id="btnTestMsSound" title="Dengarkan contoh nada ini">
+                                    <i class="bi bi-play-fill"></i> Tes
+                                </button>
+                            </div>
+                            <div class="form-text small" id="msSoundDesc"></div>
                         </div>
                         <div class="form-check form-switch mt-3">
                             <input class="form-check-input" type="checkbox" name="is_active" id="msActive" value="1" checked>
@@ -928,12 +934,14 @@ require __DIR__ . '/../../includes/header.php';
     </div>
 </main>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
+<script src="<?= e(APP_URL) ?>/assets/js/wa_notif_sound.js?v=1"></script>
 <script>
 (function () {
   var csrf = <?= json_encode(csrf_token()) ?>;
   var actionUrl = <?= json_encode(APP_URL . '/api/wa/action.php') ?>;
   var pollUrl = <?= json_encode(APP_URL . '/api/wa/poll.php') ?>;
   var agentMapData = <?= json_encode($agentMap) ?>;
+  var WA_SOUND_PRESETS = <?= json_encode(wa_omni_sound_presets(), JSON_UNESCAPED_UNICODE) ?>;
 
   function postAction(payload) {
     payload.csrf_token = csrf;
@@ -963,7 +971,33 @@ require __DIR__ . '/../../includes/header.php';
     });
   }
 
-  // Session Create/Edit modal
+  // Session Create/Edit modal + live preview nada notifikasi
+  var elMsSound = document.getElementById('msSound');
+  var elMsSoundDesc = document.getElementById('msSoundDesc');
+  var elBtnTestMsSound = document.getElementById('btnTestMsSound');
+  function syncMsSoundDesc() {
+    if (!elMsSound || !elMsSoundDesc) return;
+    var k = elMsSound.value || 'wa_web';
+    elMsSoundDesc.textContent = (WA_SOUND_PRESETS[k] && WA_SOUND_PRESETS[k].desc) || '';
+  }
+  if (elMsSound) {
+    syncMsSoundDesc();
+    elMsSound.addEventListener('change', function () {
+      syncMsSoundDesc();
+      if (elMsSound.value !== 'mute' && window.vstPlayWaNotifSound) {
+        window.vstPlayWaNotifSound(elMsSound.value, 0.75);
+      }
+    });
+  }
+  if (elBtnTestMsSound && elMsSound) {
+    elBtnTestMsSound.addEventListener('click', function () {
+      var k = elMsSound.value || 'wa_web';
+      if (k !== 'mute' && window.vstPlayWaNotifSound) {
+        window.vstPlayWaNotifSound(k, 0.75);
+      }
+    });
+  }
+
   var btnAdd = document.getElementById('btnAddSession');
   if (btnAdd) {
     btnAdd.addEventListener('click', function () {
@@ -974,6 +1008,7 @@ require __DIR__ . '/../../includes/header.php';
       document.getElementById('msBranch').value = '0';
       document.getElementById('msSound').value = 'wa_web';
       document.getElementById('msActive').checked = true;
+      syncMsSoundDesc();
     });
   }
   document.querySelectorAll('.btn-edit-session').forEach(function (btn) {
@@ -985,6 +1020,7 @@ require __DIR__ . '/../../includes/header.php';
       document.getElementById('msBranch').value = btn.getAttribute('data-branch') || '0';
       document.getElementById('msSound').value = btn.getAttribute('data-sound') || 'wa_web';
       document.getElementById('msActive').checked = btn.getAttribute('data-active') === '1';
+      syncMsSoundDesc();
       bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSession')).show();
     });
   });
