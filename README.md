@@ -84,14 +84,14 @@ Buka `http://localhost:8080/vsudotrans-php/pages/auth/login.php`.
 
 ### 5. cPanel / Hosting (Apache & LiteSpeed)
 
-- Upload semua file ke `public_html/vsudotrans-php/` (**sertakan `.htaccess` root dan `uploads/.htaccess`** — lihat catatan keamanan di bawah)
+- Upload semua file ke `public_html/vsudotrans-php/` (**sertakan `.htaccess` root** — lihat catatan keamanan di bawah)
 - Import `database/schema.sql` via phpMyAdmin
 - Salin `.env.example` menjadi `.env` lalu isi `DB_*`, `BLOB_STORAGE_*`, dan `VSUDO_AI_*` (tidak perlu mengubah `config/config.php` saat deploy ulang / `git pull`)
 - Permission: folder `755`, file `644`
 - **Azure Blob Storage**: Berkas unggahan (logo, stempel, QRIS, foto armada, STNK, KIR, foto karyawan, KTP, SIM, dan bukti bayar) tersimpan langsung di Azure Blob Storage private container dengan Service SAS Token URL. Pastikan kredensial Azure diisi di file `.env`.
 - **Ekstensi PHP**: pastikan `mysqli`, `curl`, `dom`, `mbstring`, dan `zip` aktif (cPanel → *Select PHP Version* → *Extensions*). `curl` untuk Azure Storage REST API, AI Assistant, & integrasi QRIS/Midtrans/WA; `dom`+`mbstring` untuk PDF; bila tidak aktif, tombol ekspor otomatis beralih ke HTML siap-cetak (tidak error).
 
-`.htaccess` memblokir akses web ke `config/`, `includes/`, `tests/`, `database/`, `backup/`, `docs/` dan file `.env`/`.sql`/`.md`, menonaktifkan gzip buffering pada endpoint SSE AI (`api/ai_assistant.php`), serta menambah security headers. Di dalam direktori unggahan, `uploads/.htaccess` turut menonaktifkan eksekusi skrip PHP/CGI. Tanpa file-file ini, skema DB dan source dapat terunduh.
+`.htaccess` memblokir akses web ke `config/`, `includes/`, `tests/`, `database/`, `backup/`, `docs/` dan file `.env`/`.sql`/`.md`, menonaktifkan gzip buffering pada endpoint SSE AI (`api/ai_assistant.php`), serta menambah security headers. Tanpa file ini, skema DB dan source dapat terunduh.
 
 ## Status Modul
 

@@ -1,8 +1,5 @@
 *.log
 .env
-uploads/*
-!uploads/.gitkeep
-!uploads/.htaccess
 database/seeds/data/
 backup/
 wa-gateway/node_modules/
