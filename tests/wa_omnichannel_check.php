@@ -416,6 +416,22 @@ try {
         && !str_contains($omniSrc, 'Atau buka halaman pembayaran:'),
         'Caption E-Tiket PDF (tanpa website PT) & caption QRIS bebas dari link APP_URL');
 
+    $qrisRouteTravel = wa_omni_qris_route_label([
+        'city_from' => 'Kota Tangerang',
+        'city_to'   => 'Kabupaten Indramayu',
+        'dist_from' => 'Benda',
+        'dist_to'   => 'Indramayu',
+    ]);
+    $qrisRouteTour = wa_omni_qris_route_label([
+        'city_from' => '',
+        'city_to'   => '',
+        'dist_from' => 'Stasiun Gambir',
+        'dist_to'   => 'Dieng Plateau',
+    ]);
+    wa_ok($qrisRouteTravel === 'Kota Tangerang -> Kabupaten Indramayu'
+        && $qrisRouteTour === 'Stasiun Gambir -> Dieng Plateau',
+        'Rute caption Kirim QRIS memprioritaskan nama kota dan fallback untuk Tour');
+
     echo "=== 9. Reply Own Message & Click-to-Jump Quote Check ===\n";
     // Buat pesan outbound dengan wa_message_id lalu simulasi reply dari HP/self tanpa quoted_body eksplisit
     $c->query("INSERT INTO wa_messages (company_id, session_id, conversation_id, wa_message_id, direction, sender_type, sender_name, msg_type, body, ack_status, wa_timestamp)

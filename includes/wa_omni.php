@@ -3233,6 +3233,23 @@ function wa_omni_build_ticket_pdf(string $btype, int $bookingId, int $companyId)
 }
 
 /**
+ * Format label rute pada caption QRIS WA: prioritaskan nama kota (`city_from -> city_to`),
+ * fallback ke `dist_from -> dist_to` (mis. untuk Tour) lalu '-'.
+ */
+function wa_omni_qris_route_label(array $row): string
+{
+    $from = trim((string) ($row['city_from'] ?? ''));
+    if ($from === '') {
+        $from = trim((string) ($row['dist_from'] ?? ''));
+    }
+    $to = trim((string) ($row['city_to'] ?? ''));
+    if ($to === '') {
+        $to = trim((string) ($row['dist_to'] ?? ''));
+    }
+    return ($from !== '' ? $from : '-') . ' -> ' . ($to !== '' ? $to : '-');
+}
+
+/**
  * Bangun gambar Twibbon QRIS Dinamis + caption tagihan rapi untuk dikirim ke chat WhatsApp.
  * Memakai ulang order PENDING aktif yang masih berlaku atau membuat order QRIS dinamis baru.
  *
@@ -3318,7 +3335,7 @@ function wa_omni_build_qris_payment(string $btype, int $bookingId, int $companyI
 
     $paxName  = trim((string) ($row['passenger_name'] ?? '')) ?: '-';
     $compName = trim((string) ($row['company_name'] ?? '')) ?: APP_NAME;
-    $routeLbl = trim((string) ($row['dist_from'] ?: ($row['city_from'] ?: '-')) . ' -> ' . (string) ($row['dist_to'] ?: ($row['city_to'] ?: '-')));
+    $routeLbl = wa_omni_qris_route_label($row);
     $tglLbl   = ($ctx['type'] === 'rental') ? (string) $ctx['periodeDisplay'] : tanggal_indo((string) $row['date']);
     $jamLbl   = $ctx['timeShort'] !== '' ? ($ctx['timeShort'] . ' WIB') : '-';
 
