@@ -1585,7 +1585,7 @@ document.addEventListener('DOMContentLoaded', function () {
         height: initView.startsWith('timeGrid') ? Math.max(540, Math.min(760, window.innerHeight - 230)) : 'auto',
         scrollTime: '06:30:00',
         nowIndicator: true,
-        dayMaxEvents: 4,
+        dayMaxEvents: 6,
         editable: true,
         selectable: canCreateAny,
         selectMirror: true,
