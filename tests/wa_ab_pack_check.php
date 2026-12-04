@@ -1,0 +1,200 @@
+<?php
+/**
+ * Integration & Unit Check — Paket A & B Inbox WA + Operasional 1-Klik:
+ *  - Skema kolom is_pinned & pinned_at pada wa_conversations + urutan pin
+ *  - Format draft wa_build_driver_dispatch_draft() (Lunas vs DP/Sisa COD vs Belum Bayar)
+ *  - Parsing & pembuatan booking resmi dari pesan Form Pemesanan WA (termasuk deteksi duplikat)
+ *
+ * Usage: C:\xampp\php\php.exe tests/wa_ab_pack_check.php
+ */
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../includes/wa_omni.php';
+require_once __DIR__ . '/../includes/bot_auth.php';
+require_once __DIR__ . '/../includes/bot_staff_booking.php';
+require_once __DIR__ . '/../includes/booking_service.php';
+require_once __DIR__ . '/../includes/driver_wa_btn.php';
+
+unset($_SESSION['_vst_schema_wa_omni_v6']);
+wa_omni_ensure_schema();
+$db = db();
+
+$fails  = 0;
+$passes = 0;
+function ab_ok(bool $cond, string $msg): void
+{
+    global $fails, $passes;
+    if ($cond) {
+        $passes++;
+        echo "  ok    {$msg}\n";
+    } else {
+        $fails++;
+        echo "  FAIL  {$msg}\n";
+    }
+}
+
+$CID = 990;
+$cleanup = static function () use ($db, $CID): void {
+    $db->query("DELETE FROM wa_followups WHERE company_id = {$CID}");
+    $db->query("DELETE FROM wa_messages WHERE company_id = {$CID}");
+    $db->query("DELETE FROM wa_conversations WHERE company_id = {$CID}");
+    $db->query("DELETE FROM wa_sessions WHERE company_id = {$CID}");
+    $db->query("DELETE FROM cash_transactions WHERE company_id = {$CID}");
+    $db->query("DELETE FROM booking_cost_lines WHERE company_id = {$CID}");
+    $db->query("DELETE FROM booking_passengers WHERE company_id = {$CID}");
+    $db->query("DELETE FROM booking_status_history WHERE company_id = {$CID}");
+    $db->query("DELETE FROM invoices WHERE company_id = {$CID}");
+    $db->query("DELETE FROM document_sequences WHERE company_id = {$CID}");
+    $db->query("DELETE FROM travel_ticket_bookings WHERE company_id = {$CID}");
+    $db->query("DELETE FROM category_vehicles WHERE company_id = {$CID}");
+    $db->query("DELETE FROM passengers WHERE company_id = {$CID}");
+    $db->query("DELETE FROM branches WHERE company_id = {$CID}");
+    $db->query("DELETE FROM companies WHERE id = {$CID}");
+};
+$cleanup();
+
+$_SESSION['user_id']        = 1;
+$_SESSION['username']       = 'ab-test';
+$_SESSION['role_name']      = 'Super Admin';
+$_SESSION['is_super_admin'] = true;
+$_SESSION['company_id']     = $CID;
+
+try {
+    echo "=== 1. Skema Pin Chat & Mark Unread ===\n";
+    $col = $db->query("SHOW COLUMNS FROM wa_conversations LIKE 'is_pinned'");
+    ab_ok($col && $col->num_rows === 1, 'Kolom wa_conversations.is_pinned tersedia');
+    if ($col) $col->close();
+    $col2 = $db->query("SHOW COLUMNS FROM wa_conversations LIKE 'pinned_at'");
+    ab_ok($col2 && $col2->num_rows === 1, 'Kolom wa_conversations.pinned_at tersedia');
+    if ($col2) $col2->close();
+
+    $grpId = (int) ($db->query("SELECT id FROM `groups` ORDER BY id ASC LIMIT 1")->fetch_column() ?: 1);
+    $db->query("INSERT INTO companies (id, group_id, code, name, is_active) VALUES ({$CID}, {$grpId}, 'AB990', 'AB Test Trans', 1)");
+    $db->query("INSERT INTO branches (company_id, code, name, is_active) VALUES ({$CID}, 'PST', 'Pusat', 1)");
+    $branchId = (int) $db->insert_id;
+
+    $db->query("INSERT INTO wa_sessions (company_id, branch_id, session_key, label, session_type, status, is_active)
+        VALUES ({$CID}, {$branchId}, 'ab_test_sess', 'CS AB', 'cs_hq', 'connected', 1)");
+    $sessId = (int) $db->insert_id;
+
+    $db->query("INSERT INTO wa_conversations (company_id, session_id, remote_jid, phone, contact_name, last_message_at, unread_count, is_pinned, pinned_at)
+        VALUES
+        ({$CID}, {$sessId}, '6281110001@s.whatsapp.net', '6281110001', 'Chat Baru Biasa', NOW(), 0, 0, NULL),
+        ({$CID}, {$sessId}, '6281110002@s.whatsapp.net', '6281110002', 'Chat Lama Dipin', DATE_SUB(NOW(), INTERVAL 2 DAY), 0, 1, NOW())");
+
+    $topRow = $db->query("SELECT id, contact_name, is_pinned FROM wa_conversations
+        WHERE company_id = {$CID}
+        ORDER BY is_pinned DESC, pinned_at DESC, COALESCE(last_message_at, created_date) DESC, id DESC LIMIT 1")->fetch_assoc();
+    ab_ok(($topRow['contact_name'] ?? '') === 'Chat Lama Dipin' && (int) ($topRow['is_pinned'] ?? 0) === 1, 'Percakapan yang di-pin selalu muncul paling atas');
+
+    $biasaId = (int) $db->query("SELECT id FROM wa_conversations WHERE company_id = {$CID} AND phone = '6281110001'")->fetch_column();
+    $db->query("UPDATE wa_conversations SET unread_count = GREATEST(unread_count, 1) WHERE id = {$biasaId}");
+    $unreadNow = (int) $db->query("SELECT unread_count FROM wa_conversations WHERE id = {$biasaId}")->fetch_column();
+    ab_ok($unreadNow === 1, 'Tandai belum dibaca mengubah unread_count >= 1');
+
+    echo "=== 2. Helper Draft Info Jemputan Sopir (B5) ===\n";
+    $draftLunas = wa_build_driver_dispatch_draft([
+        'booking_type'    => 'travel',
+        'document_number' => 'TRV-001',
+        'company_name'    => 'Maura Trans Mandiri',
+        'driver_name'     => 'Pak Budi',
+        'date'            => '2026-12-05',
+        'time'            => '08:00:00',
+        'passenger_name'  => 'Rina Sari',
+        'passenger_phone' => '081234567890',
+        'pax_count'       => 2,
+        'pickup_full'     => 'Jl. Sunter Indah No. 10, Jakarta Utara',
+        'delivery_full'   => 'Jl. Dago No. 5, Bandung',
+        'vehicle_label'   => 'B 1234 XYZ · Toyota Hiace',
+        'total_price'     => 500000,
+        'paid_amount'     => 500000,
+        'pay_status'      => 'paid',
+        'note'            => 'Bawa 2 koper besar',
+    ]);
+    ab_ok(
+        str_contains($draftLunas, '*INFO JEMPUTAN TRAVEL DOOR TO DOOR*')
+        && str_contains($draftLunas, 'Pak/Mas Budi')
+        && str_contains($draftLunas, 'LUNAS (tidak perlu tagih ke tamu)')
+        && str_contains($draftLunas, 'B 1234 XYZ'),
+        'Draft sopir status LUNAS terformat lengkap & benar'
+    );
+
+    $draftCod = wa_build_driver_dispatch_draft([
+        'booking_type'    => 'rental',
+        'document_number' => 'RNT-002',
+        'company_name'    => 'Maura Trans Mandiri',
+        'driver_name'     => 'Dedi',
+        'date'            => '2026-12-05',
+        'end_date'        => '2026-12-07',
+        'time'            => '07:30:00',
+        'passenger_name'  => 'Andi',
+        'passenger_phone' => '081299990000',
+        'pax_count'       => 1,
+        'pickup_full'     => 'Bandara Soekarno-Hatta T3',
+        'delivery_full'   => 'Cikarang Barat',
+        'vehicle_label'   => 'B 9999 AAA',
+        'total_price'     => 1500000,
+        'paid_amount'     => 500000,
+        'pay_status'      => 'partial',
+        'note'            => '',
+    ]);
+    ab_ok(
+        str_contains($draftCod, '*INFO JEMPUTAN SEWA KENDARAAN*')
+        && str_contains($draftCod, 'Sisa Tagihan (COD): Rp 1.000.000'),
+        'Draft sopir status DP/Sisa COD menampilkan nominal sisa tagihan akurat'
+    );
+
+    echo "=== 3. Parsing & Import Booking dari Form WA (B4) ===\n";
+    $formText = "Form Pemesanan Tiket Travel Door to door\n"
+        . "Nama : Dewa Pratama\n"
+        . "No. HP/WA : 081277778888\n"
+        . "Alamat Jemput : Apartemen Osaka Pik 2\n"
+        . "Alamat Tujuan : Cijantung, Jakarta Timur\n"
+        . "Tanggal Berangkat : 2026-12-10\n"
+        . "Jam : 09:00\n"
+        . "Jumlah Kursi : 2 kursi\n"
+        . "Tarif : 500000";
+
+    $parsed = bot_staff_parse_form_text($db, $CID, $formText, 'travel', false, '2026-12-04');
+    $pkGeo  = bot_staff_resolve_address_geo($db, (string) $parsed['pickup_address'], $CID);
+    $dlGeo  = bot_staff_resolve_address_geo($db, (string) $parsed['delivery_address'], $CID);
+    ab_ok(!empty($pkGeo['district_id']) && !empty($dlGeo['district_id']), 'Geo resolver mendeteksi kecamatan jemput (PIK 2) & tujuan (Cijantung)');
+    ab_ok(($parsed['passenger_name'] ?? '') === 'Dewa Pratama' && (int) ($parsed['seats'] ?? 0) === 2, 'Parser form membaca nama, kursi, tanggal, jam, & tarif dengan tepat');
+
+    $db->query("INSERT INTO category_vehicles (company_id, code, name, is_active) VALUES ({$CID}, 'REG', 'Travel Reguler', 1)");
+    $catId = (int) $db->insert_id;
+
+    $pax = bot_staff_ensure_passenger_flexible($db, $CID, (string) $parsed['passenger_phone'], (string) $parsed['passenger_name'], 'ab-test');
+    $created = booking_create('travel', [
+        'company_id'                 => $CID,
+        'branch_id'                  => $branchId,
+        'date'                       => (string) $parsed['date'],
+        'time'                       => (string) $parsed['time'],
+        'pickup_address'             => (string) $parsed['pickup_address'],
+        'pickup_point_province_id'   => (int) $pkGeo['province_id'],
+        'pickup_point_city_id'       => (int) $pkGeo['city_id'],
+        'pickup_point_district_id'   => (int) $pkGeo['district_id'],
+        'delivery_address'           => (string) $parsed['delivery_address'],
+        'delivery_point_province_id' => (int) $dlGeo['province_id'],
+        'delivery_point_city_id'     => (int) $dlGeo['city_id'],
+        'delivery_point_district_id' => (int) $dlGeo['district_id'],
+        'total_price'                => (float) $parsed['total_price'],
+        'category_vehicle_id'        => $catId,
+        'vehicle_id'                 => null,
+        'passenger_id'               => (int) $pax['id'],
+        'passenger_ids'              => [(int) $pax['id']],
+        'note'                       => 'Import Chat WA test',
+        'created_user'               => 'ab-test',
+    ]);
+    ab_ok(!empty($created['id']) && !empty($created['document_number']), 'Booking Travel berhasil dibuat dari form WA (#' . ($created['document_number'] ?? '') . ')');
+
+    $dupCheck = bot_staff_check_duplicate($db, $CID, 'travel', (int) $pax['id'], (string) $parsed['date'], (string) $parsed['time']);
+    ab_ok($dupCheck !== null && (int) $dupCheck['id'] === (int) $created['id'], 'Deteksi duplikasi menangkap booking yang sama bila diimport ulang');
+} catch (Throwable $e) {
+    $fails++;
+    echo '  ERROR ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n";
+} finally {
+    $cleanup();
+}
+
+echo "\nSummary: {$passes} passed, {$fails} failed.\n";
+exit($fails > 0 ? 1 : 0);

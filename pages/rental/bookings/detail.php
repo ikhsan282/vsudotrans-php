@@ -459,6 +459,7 @@ $openQrisNow = !empty($_GET['open_qris']) && $canManage && $status !== 'cancelle
 $reqTab      = (string) ($_GET['tab'] ?? '');
 $openPayTab  = $openQrisNow || $reqTab === 'payment';
 require __DIR__ . '/../../../includes/header.php';
+require_once __DIR__ . '/../../../includes/driver_wa_btn.php';
 ?>
 
 <main class="p-2 p-md-3">
@@ -479,6 +480,7 @@ require __DIR__ . '/../../../includes/header.php';
             <a class="btn btn-outline-dark btn-sm" target="_blank" href="<?= e(APP_URL) ?>/pages/dispatch/manifest.php?type=rental&booking_id=<?= (int) $id ?>&print=1">
                 <i class="bi bi-file-earmark-text me-1"></i>Cetak Surat Jalan
             </a>
+            <?= render_driver_wa_button('rental', (int) $id, (string) $status) ?>
             <a class="btn btn-dark btn-sm" target="_blank" href="<?= e(APP_URL) ?>/tiket.php?no=<?= urlencode((string) $b['document_number']) ?>&print=1">
                 <i class="bi bi-printer me-1"></i>Cetak E-Tiket
             </a>

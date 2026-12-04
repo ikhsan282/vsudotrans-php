@@ -14,6 +14,7 @@ $canCreateAny = $canCreateTravel || $canCreateRental || $canCreateTour;
 $canTravelView = can('travel.view');
 $canRentalView = can('rental.view');
 $canTourView   = can('tour.view');
+$canWaReply    = can('wa.reply');
 
 // Preload opsi sopir (LIMIT 50 + dukung Driver/Sopir; remote search via Tom Select menampung jutaan baris)
 $driverOptions = [];
@@ -582,6 +583,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const rentalFormBase = <?= json_encode(APP_URL . '/pages/rental/bookings/form.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const tourFormBase = <?= json_encode(APP_URL . '/pages/tour/bookings/form.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const canCreateAny = <?= $canCreateAny ? 'true' : 'false' ?>;
+    const canWaReply = <?= $canWaReply ? 'true' : 'false' ?>;
+    const dispatchDriverWaUrl = <?= json_encode(APP_URL . '/api/wa/dispatch_driver_wa.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const waInboxUrl = <?= json_encode(APP_URL . '/pages/wa/inbox.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     const assignVehiclesData = <?= json_encode(array_map(static fn($v) => [
         'id' => (int) $v['id'],
         'company_id' => (int) ($v['company_id'] ?? $cidInt),
@@ -871,6 +875,54 @@ document.addEventListener('DOMContentLoaded', function () {
         a.className = 'btn btn-sm btn-outline-success rounded-pill py-1 px-2 d-inline-flex align-items-center gap-1 ops-cal-wa-btn';
         a.innerHTML = '<i class="bi bi-whatsapp"></i><span>' + escHtml(phoneDisplay) + '</span>';
         return a;
+    };
+
+    const appendDriverPhoneActions = (wrapEl, p) => {
+        if (!wrapEl) return;
+        wrapEl.replaceChildren();
+        const row = document.createElement('div');
+        row.className = 'd-flex flex-wrap align-items-center gap-1';
+        const drvChip = buildWaChip(p.driver_phone, p.driver_phone_62);
+        if (drvChip) row.appendChild(drvChip);
+        if (canWaReply && p.driver_phone_62 && p.booking_id && p.kind && p.status !== 'cancelled') {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-sm btn-success rounded-pill py-1 px-2 d-inline-flex align-items-center gap-1';
+            btn.title = 'Siapkan draft info jemputan ke WA Sopir di Inbox';
+            btn.innerHTML = '<i class="bi bi-send-check"></i><span>Info Jemputan WA</span>';
+            btn.addEventListener('click', () => {
+                if (btn.disabled) return;
+                const orig = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Menyiapkan...</span>';
+                fetch(dispatchDriverWaUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        csrf_token: csrfToken,
+                        booking_type: p.kind,
+                        booking_id: Number(p.booking_id)
+                    })
+                }).then(r => r.json()).then(res => {
+                    if (!res || !res.ok || !res.conv_id) {
+                        btn.disabled = false;
+                        btn.innerHTML = orig;
+                        alert((res && res.error) ? res.error : 'Gagal menyiapkan draft WA sopir.');
+                        return;
+                    }
+                    try {
+                        if (res.draft) sessionStorage.setItem('vst_wa_followup_draft_' + String(res.conv_id), String(res.draft));
+                    } catch (e) {}
+                    window.location.href = waInboxUrl + '?conv_id=' + encodeURIComponent(String(res.conv_id));
+                }).catch(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                    alert('Koneksi gagal saat menyiapkan draft WA sopir.');
+                });
+            });
+            row.appendChild(btn);
+        }
+        if (row.childNodes.length > 0) wrapEl.appendChild(row);
     };
 
     // Hover Preview Card ringan
@@ -1178,9 +1230,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const drvPhoneWrap = document.getElementById('calModalDriverPhoneWrap');
-        drvPhoneWrap.replaceChildren();
-        const drvChip = buildWaChip(p.driver_phone, p.driver_phone_62);
-        if (drvChip) drvPhoneWrap.appendChild(drvChip);
+        appendDriverPhoneActions(drvPhoneWrap, p);
 
         document.getElementById('calModalTotalPrice').textContent = p.total_price_fmt || 'Rp 0';
         document.getElementById('calModalTotalPayment').textContent = p.total_payment_fmt || 'Rp 0';
@@ -2100,9 +2150,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 const drvPhoneWrap = document.getElementById('calModalDriverPhoneWrap');
                 if (drvPhoneWrap) {
-                    drvPhoneWrap.replaceChildren();
-                    const drvChip = buildWaChip(p.driver_phone, p.driver_phone_62);
-                    if (drvChip) drvPhoneWrap.appendChild(drvChip);
+                    appendDriverPhoneActions(drvPhoneWrap, p);
                 }
                 const stBadge = document.getElementById('calModalStatusBadge');
                 if (stBadge) {

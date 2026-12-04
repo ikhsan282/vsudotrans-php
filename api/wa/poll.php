@@ -74,6 +74,7 @@ if ($activeConvId > 0) {
             $upV->close();
             $rowA['unread_count'] = 0;
         }
+        $rowA['is_pinned'] = (int) ($rowA['is_pinned'] ?? 0);
     } else {
         $rowA = null;
     }
@@ -163,7 +164,7 @@ if ($searchQ !== '') {
 }
 
 $sqlConv = "SELECT wc.id, wc.company_id, wc.session_id, wc.remote_jid, wc.is_group, wc.phone, wc.contact_name,
-        wc.passenger_id, wc.assigned_user_id, wc.status, wc.tags, wc.unread_count,
+        wc.passenger_id, wc.assigned_user_id, wc.status, wc.is_pinned, wc.pinned_at, wc.tags, wc.unread_count,
         wc.last_inbound_at, wc.last_outbound_at, wc.last_message_at, wc.last_message_preview, wc.last_sender_type,
         wc.viewing_user_id, wc.viewing_at,
         ws.label AS session_label, ws.session_type,
@@ -175,7 +176,7 @@ $sqlConv = "SELECT wc.id, wc.company_id, wc.session_id, wc.remote_jid, wc.is_gro
     LEFT JOIN users ua ON ua.id = wc.assigned_user_id
     LEFT JOIN users uv ON uv.id = wc.viewing_user_id
     WHERE " . implode(' AND ', $cWhere) . "
-    ORDER BY COALESCE(wc.last_message_at, wc.created_date) DESC, wc.id DESC
+    ORDER BY wc.is_pinned DESC, wc.pinned_at DESC, COALESCE(wc.last_message_at, wc.created_date) DESC, wc.id DESC
     LIMIT 120";
 $stC = $db->prepare($sqlConv);
 $stC->bind_param($cTypes, ...$cParams);
@@ -189,6 +190,7 @@ foreach ($convs as &$cv) {
     $cv['company_id']       = (int) $cv['company_id'];
     $cv['session_id']       = (int) $cv['session_id'];
     $cv['is_group']         = (int) $cv['is_group'];
+    $cv['is_pinned']        = (int) ($cv['is_pinned'] ?? 0);
     $cv['passenger_id']     = $cv['passenger_id'] !== null ? (int) $cv['passenger_id'] : null;
     $cv['assigned_user_id'] = $cv['assigned_user_id'] !== null ? (int) $cv['assigned_user_id'] : null;
     $cv['unread_count']     = (int) $cv['unread_count'];

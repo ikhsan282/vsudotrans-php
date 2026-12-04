@@ -191,6 +191,21 @@ if ($action === 'mark_read') {
     echo json_encode(['ok' => true]);
     exit;
 }
+if ($action === 'mark_unread') {
+    $db->query("UPDATE wa_conversations SET unread_count = GREATEST(unread_count, 1), viewing_user_id = NULL, viewing_at = NULL, modified_date = NOW() WHERE id = {$convId}");
+    echo json_encode(['ok' => true, 'unread_count' => 1]);
+    exit;
+}
+if ($action === 'pin') {
+    $db->query("UPDATE wa_conversations SET is_pinned = 1, pinned_at = NOW(), modified_date = NOW() WHERE id = {$convId}");
+    echo json_encode(['ok' => true, 'is_pinned' => 1]);
+    exit;
+}
+if ($action === 'unpin') {
+    $db->query("UPDATE wa_conversations SET is_pinned = 0, pinned_at = NULL, modified_date = NOW() WHERE id = {$convId}");
+    echo json_encode(['ok' => true, 'is_pinned' => 0]);
+    exit;
+}
 if ($action === 'resolve') {
     $db->query("UPDATE wa_conversations SET status = 'resolved', unread_count = 0, modified_date = NOW() WHERE id = {$convId}");
     echo json_encode(['ok' => true, 'status' => 'resolved']);

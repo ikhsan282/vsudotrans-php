@@ -21,7 +21,7 @@ function wa_omni_ensure_schema(): void
     if ($done) {
         return;
     }
-    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v5'])) {
+    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v6'])) {
         $done = true;
         return;
     }
@@ -277,8 +277,18 @@ function wa_omni_ensure_schema(): void
         $colReact->close();
     }
 
+    $colPin = $db->query("SHOW COLUMNS FROM `wa_conversations` LIKE 'is_pinned'");
+    if ($colPin && $colPin->num_rows === 0) {
+        $db->query("ALTER TABLE `wa_conversations`
+            ADD COLUMN `is_pinned` TINYINT(1) NOT NULL DEFAULT 0 AFTER `status`,
+            ADD COLUMN `pinned_at` DATETIME DEFAULT NULL AFTER `is_pinned`");
+    }
+    if ($colPin) {
+        $colPin->close();
+    }
+
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['_vst_schema_wa_omni_v5'] = 1;
+        $_SESSION['_vst_schema_wa_omni_v6'] = 1;
         // Refresh permission array di session bila baru ditambahkan agar halaman langsung bisa diakses
         if (!empty($_SESSION['user_id']) && !empty($_SESSION['role_name']) && function_exists('load_permissions')) {
             $_SESSION['permissions'] = load_permissions((int) $_SESSION['user_id'], (string) $_SESSION['role_name']);

@@ -173,6 +173,14 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-phone-link { color: #157347 !important; font-weight: 500; text-decoration: underline dotted !important; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; word-break: normal !important; }
 .wa-phone-link:hover { text-decoration: underline solid !important; }
 [data-bs-theme="dark"] .wa-phone-link { color: #75e8a8 !important; }
+.wa-drop-overlay { position: absolute; inset: 0; z-index: 60; background: rgba(13, 110, 253, .12); backdrop-filter: blur(2px); border: 2px dashed var(--bs-primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; pointer-events: none; }
+.wa-drop-overlay-box { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 14px; padding: 1.25rem 1.75rem; box-shadow: 0 12px 32px rgba(0,0,0,.15); }
+.wa-file-preview-thumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--bs-border-color); }
+.wa-conv-item.is-pinned { border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, .05); }
+.wa-conv-item.is-pinned.active { background: rgba(13, 110, 253, .12); }
+.wa-loc-card { border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.04); border-radius: 10px; padding: .48rem .62rem; margin-top: .25rem; max-width: 100%; }
+[data-bs-theme="dark"] .wa-loc-card { background: rgba(255,255,255,.06); }
+.wa-img-zoom { cursor: zoom-in; }
 .wa-composer-shell { flex: 0 0 auto; padding: .45rem .75rem .55rem; background: transparent; position: relative; min-width: 0; max-width: 100%; }
 .wa-composer-box { background: var(--surface, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 16px; padding: .32rem .48rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; min-width: 0; max-width: 100%; overflow: hidden; }
 html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; border-color: #2a3942 !important; }
@@ -292,7 +300,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         </div>
 
         <!-- KOLOM 2: RUANG CHAT -->
-        <div class="wa-col-chat">
+        <div class="wa-col-chat" id="waColChat">
+            <div class="wa-drop-overlay d-none" id="waDropOverlay">
+                <div class="wa-drop-overlay-box">
+                    <i class="bi bi-cloud-arrow-up fs-1 text-primary d-block mb-1"></i>
+                    <div class="fw-semibold">Lepaskan file atau gambar di sini</div>
+                    <div class="small text-muted">Maksimal 15 MB (Gambar, PDF, Dokumen, Audio, Video)</div>
+                </div>
+            </div>
             <!-- Slim 1-Row Header Chat -->
             <div class="wa-chat-hdr d-none" id="waChatHeader">
                 <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
@@ -310,6 +325,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                 <div class="d-flex align-items-center gap-1 flex-shrink-0">
                     <button type="button" class="wa-ghost-btn" id="waChatSearchBtn" title="Cari Pesan dalam Chat Ini" aria-label="Cari pesan dalam chat">
                         <i class="bi bi-search"></i>
+                    </button>
+                    <button type="button" class="wa-ghost-btn" id="waPinBtn" title="Sematkan / Pin Chat ke Atas" aria-label="Pin chat">
+                        <i class="bi bi-pin-angle"></i>
+                    </button>
+                    <button type="button" class="wa-ghost-btn" id="waMarkUnreadBtn" title="Tandai Belum Dibaca" aria-label="Tandai belum dibaca">
+                        <i class="bi bi-envelope-exclamation"></i>
                     </button>
                     <button type="button" class="wa-ghost-btn text-primary" id="waAiSummaryHdrBtn" title="Ringkas Percakapan dengan AI (Handover CS)" aria-label="Ringkas chat AI">
                         <i class="bi bi-stars"></i>
@@ -385,9 +406,13 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <div class="text-truncate flex-grow-1 min-w-0" id="waQuotePreviewClick" style="cursor:pointer" title="Klik untuk melihat pesan yang dibalas"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
                         <button type="button" class="btn-close btn-sm flex-shrink-0" id="waQuoteClear"></button>
                     </div>
-                    <div class="d-flex align-items-center gap-2 px-1 pb-1 small d-none" id="waFileChip">
-                        <span class="badge bg-primary-subtle text-primary-emphasis border"><i class="bi bi-paperclip me-1"></i><span id="waFileName"></span></span>
-                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" id="waFileClear">Batal</button>
+                    <div class="d-flex align-items-center gap-2 px-2 py-1 mb-1 bg-body-tertiary rounded border small d-none" id="waFileChip">
+                        <img id="waFileThumb" class="wa-file-preview-thumb d-none" alt="Preview lampiran">
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="fw-semibold text-truncate" id="waFileName"></div>
+                            <div class="text-muted" id="waFileMeta" style="font-size:.7rem"></div>
+                        </div>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none flex-shrink-0" id="waFileClear">Batal</button>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-1 px-1 pb-1 small d-none" id="waMentionChips"></div>
                     <div class="wa-fmt-bar d-none" id="waFmtBar">
@@ -550,6 +575,113 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     <button type="button" class="wa-react-emoji-btn" data-emoji="😂" title="Tertawa">😂</button>
     <button type="button" class="wa-react-emoji-btn" data-emoji="🔥" title="Mantap">🔥</button>
 </div>
+
+<!-- Modal #4: Lightbox Zoom Gambar -->
+<div class="modal fade" id="waLightboxModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <div class="modal-header border-secondary py-2">
+                <h6 class="modal-title small mb-0 text-truncate" id="waLightboxTitle">Pratinjau Gambar</h6>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <a href="#" id="waLightboxOpenBtn" target="_blank" rel="noopener" class="btn btn-sm btn-outline-light py-0 px-2"><i class="bi bi-box-arrow-up-right me-1"></i>Tab Baru</a>
+                    <a href="#" id="waLightboxDlBtn" download class="btn btn-sm btn-outline-success py-0 px-2"><i class="bi bi-download me-1"></i>Unduh</a>
+                    <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+            </div>
+            <div class="modal-body text-center p-2" style="background:#0b141a;">
+                <img id="waLightboxImg" src="" alt="Preview" class="img-fluid rounded" style="max-height:80vh;object-fit:contain;">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal #5: 1-Klik Simpan ke Booking Travel dari Pesan Form WA -->
+<div class="modal fade" id="waImportFormModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-calendar-plus me-1 text-primary"></i>Simpan ke Booking Travel (dari Chat WA)</h6>
+                <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <form id="waImportFormEl">
+                <div class="modal-body small">
+                    <div id="waImpLoading" class="text-center py-4 d-none">
+                        <span class="spinner-border spinner-border-sm me-1 text-primary"></span>Menganalisis form &amp; wilayah kecamatan...
+                    </div>
+                    <div id="waImpErr" class="alert alert-danger py-2 px-3 small d-none"></div>
+                    <div id="waImpDupBox" class="alert alert-warning py-2 px-3 small d-none">
+                        <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Ditemukan pemesanan aktif mirip: <span id="waImpDupText"></span></div>
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="waImpForceDup">
+                            <label class="form-check-label" for="waImpForceDup">Tetap simpan sebagai pemesanan baru</label>
+                        </div>
+                    </div>
+                    <div id="waImpMissBox" class="alert alert-info py-2 px-3 small d-none"></div>
+                    <div id="waImpFields" class="row g-2">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label mb-1 fw-semibold">Nama Penumpang</label>
+                            <input type="text" class="form-control form-control-sm" id="waImpName" required>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label mb-1 fw-semibold">No. HP / WhatsApp</label>
+                            <input type="text" class="form-control form-control-sm" id="waImpPhone" placeholder="08xx / 628xx">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label mb-1 fw-semibold">Tanggal Berangkat</label>
+                            <input type="date" class="form-control form-control-sm" id="waImpDate" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label mb-1 fw-semibold">Jam</label>
+                            <input type="time" class="form-control form-control-sm" id="waImpTime" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label mb-1 fw-semibold">Kategori</label>
+                            <select class="form-select form-select-sm" id="waImpCat">
+                                <option value="REG">Travel Reguler (REG)</option>
+                                <option value="PKT">Paket Barang/Dok (PKT)</option>
+                                <option value="CMB">Carter Mini Bus (CMB)</option>
+                                <option value="CHC">Carter Hiace (CHC)</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label mb-1 fw-semibold">Jumlah Kursi</label>
+                            <input type="number" min="1" max="20" class="form-control form-control-sm" id="waImpSeats" value="1">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label mb-1 fw-semibold d-flex justify-content-between">
+                                <span>Alamat Jemput</span>
+                                <span id="waImpPkBadge" class="badge bg-body-secondary text-body-secondary"></span>
+                            </label>
+                            <textarea class="form-control form-control-sm" id="waImpPickup" rows="2" required></textarea>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label mb-1 fw-semibold d-flex justify-content-between">
+                                <span>Alamat Tujuan</span>
+                                <span id="waImpDlBadge" class="badge bg-body-secondary text-body-secondary"></span>
+                            </label>
+                            <textarea class="form-control form-control-sm" id="waImpDelivery" rows="2" required></textarea>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label mb-1 fw-semibold">Total Tarif (Rp)</label>
+                            <input type="number" min="0" step="1000" class="form-control form-control-sm" id="waImpPrice" value="0">
+                        </div>
+                        <div class="col-12 col-md-8">
+                            <label class="form-label mb-1 fw-semibold">Catatan Tambahan</label>
+                            <input type="text" class="form-control form-control-sm" id="waImpNote" placeholder="Opsional">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2 justify-content-between">
+                    <a href="<?= e(APP_URL) ?>/pages/travel/bookings/form.php" target="_blank" id="waImpFallbackLink" class="btn btn-sm btn-link text-decoration-none px-0">Buka Form Lengkap Manual</a>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-sm btn-primary" id="waImpSubmitBtn"><i class="bi bi-check2-circle me-1"></i>Simpan Booking</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
 <script>
 (function () {
@@ -570,6 +702,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var CATALOG_URL = APP + '/api/wa/catalog.php';
   var AI_SUMMARY_URL = APP + '/api/wa/ai_summary.php';
   var AI_FOLLOWUP_URL = APP + '/api/wa/ai_followup_draft.php';
+  var IMPORT_FORM_URL = APP + '/api/wa/import_form_booking.php';
 
   var state = {
     sessionId: 0,
@@ -594,6 +727,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     isSending: false,
     isLoadingOlder: false,
     isOpeningPhoneChat: false,
+    pendingFile: null,
+    pendingPreviewUrl: '',
+    activeImportCtx: null,
     jumpToastTimer: null,
     pollTimer: null,
     pollSeq: 0,
@@ -657,7 +793,19 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elMsgInput = document.getElementById('waMsgInput');
   var elFileInput = document.getElementById('waFileInput');
   var elFileChip = document.getElementById('waFileChip');
+  var elFileThumb = document.getElementById('waFileThumb');
   var elFileName = document.getElementById('waFileName');
+  var elFileMeta = document.getElementById('waFileMeta');
+  var elColChat = document.getElementById('waColChat');
+  var elDropOverlay = document.getElementById('waDropOverlay');
+  var elPinBtn = document.getElementById('waPinBtn');
+  var elMarkUnreadBtn = document.getElementById('waMarkUnreadBtn');
+  var elLightboxModalEl = document.getElementById('waLightboxModal');
+  var elLightboxImg = document.getElementById('waLightboxImg');
+  var elLightboxTitle = document.getElementById('waLightboxTitle');
+  var elLightboxOpen = document.getElementById('waLightboxOpenBtn');
+  var elLightboxDl = document.getElementById('waLightboxDlBtn');
+  var elImportModalEl = document.getElementById('waImportFormModal');
   var elQuoteBar = document.getElementById('waQuoteBar');
   var elQuoteText = document.getElementById('waQuoteText');
   var elQuotePreviewClick = document.getElementById('waQuotePreviewClick');
@@ -1162,11 +1310,13 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           tagPill = ' · <span class="text-warning-emphasis fw-semibold">' + esc(firstTag) + '</span>';
         }
       }
-      html += '<div class="wa-conv-item' + (isAct ? ' active' : '') + '" data-cid="' + c.id + '">'
+      var isPin = Number(c.is_pinned) === 1;
+      var pinIcon = isPin ? '<i class="bi bi-pin-angle-fill text-warning me-1" title="Chat disematkan"></i>' : '';
+      html += '<div class="wa-conv-item' + (isAct ? ' active' : '') + (isPin ? ' is-pinned' : '') + '" data-cid="' + c.id + '">'
         + '<div class="wa-conv-avatar" style="' + avStyle + '">' + esc(avInit) + '</div>'
         + '<div class="min-w-0 flex-grow-1">'
         +   '<div class="d-flex justify-content-between align-items-center gap-1">'
-        +     '<div class="fw-semibold text-truncate" style="font-size:.84rem">' + botIcon + esc(dispName) + '</div>'
+        +     '<div class="fw-semibold text-truncate" style="font-size:.84rem">' + pinIcon + botIcon + esc(dispName) + '</div>'
         +     '<span class="text-muted flex-shrink-0" style="font-size:.69rem">' + esc(fmtTime(c.last_message_at)) + '</span>'
         +   '</div>'
         +   '<div class="d-flex justify-content-between align-items-center gap-1 mt-1">'
@@ -1337,6 +1487,49 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted text-decoration-none wa-btn-delete" data-mid="' + msgId + '" title="Hapus pesan"><i class="bi bi-trash"></i></button>';
   }
 
+  function buildLocCardHtml(url, label) {
+    var cleanUrl = String(url || '').trim();
+    if (!cleanUrl) return '';
+    var titleTxt = String(label || '').trim() || 'Lokasi Google Maps';
+    return '<div class="wa-loc-card">'
+      + '<div class="d-flex align-items-start gap-2">'
+      +   '<span class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:28px;height:28px"><i class="bi bi-geo-alt-fill"></i></span>'
+      +   '<div class="min-w-0 flex-grow-1">'
+      +     '<div class="fw-semibold small text-truncate">' + esc(titleTxt) + '</div>'
+      +     '<div class="text-muted text-truncate" style="font-size:.69rem">' + esc(cleanUrl) + '</div>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="d-flex flex-wrap gap-1 mt-2">'
+      +   '<a href="' + esc(cleanUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:.73rem"><i class="bi bi-map me-1"></i>Buka Maps</a>'
+      +   '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 wa-btn-copy-loc" data-loc-url="' + esc(cleanUrl) + '" style="font-size:.73rem"><i class="bi bi-copy me-1"></i>Salin Link</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function isWaTravelFormText(raw) {
+    var txt = String(raw || '');
+    if (!txt || txt.length < 35) return false;
+    if (/form\s+pemesanan/i.test(txt) || /tiket\s+travel/i.test(txt)) return true;
+    var hits = 0;
+    if (/(?:nama|pemesan|penumpang)\s*:/i.test(txt)) hits++;
+    if (/(?:no\.?\s*(?:hp|wa)|whatsapp|hp)\s*:/i.test(txt)) hits++;
+    if (/(?:jemput|penjemputan|asal)\s*:/i.test(txt)) hits++;
+    if (/(?:tujuan|antar|pengantaran)\s*:/i.test(txt)) hits++;
+    if (/(?:tanggal|tgl)\s*:/i.test(txt)) hits++;
+    return hits >= 3;
+  }
+
+  function openWaLightbox(url, title) {
+    if (!elLightboxModalEl || !elLightboxImg || !url) return;
+    elLightboxImg.src = url;
+    if (elLightboxTitle) elLightboxTitle.textContent = title || 'Pratinjau Gambar';
+    if (elLightboxOpen) elLightboxOpen.href = url;
+    if (elLightboxDl) elLightboxDl.href = url;
+    if (window.bootstrap) {
+      window.bootstrap.Modal.getOrCreateInstance(elLightboxModalEl).show();
+    }
+  }
+
   function markBubbleRevoked(msgId) {
     if (!msgId || !elMsgContainer) return;
     var row = elMsgContainer.querySelector('[data-mid="' + msgId + '"]');
@@ -1404,7 +1597,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var mediaHtml = '';
     if (!isDeleted && m.media_url) {
       if (m.msg_type === 'image' || m.msg_type === 'sticker') {
-        mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" target="_blank" rel="noopener"><img src="' + esc(m.media_url) + '" alt="Media" class="rounded img-fluid" style="max-height:240px"></a></div>';
+        mediaHtml = '<div class="mb-1"><a href="' + esc(m.media_url) + '" class="wa-img-zoom" data-wa-zoom-url="' + esc(m.media_url) + '" data-wa-zoom-title="' + esc(m.media_name || 'Foto WhatsApp') + '"><img src="' + esc(m.media_url) + '" alt="Media" class="rounded img-fluid" style="max-height:240px"></a></div>';
       } else if (m.msg_type === 'audio') {
         mediaHtml = '<audio controls class="mb-1" style="max-width:250px"><source src="' + esc(m.media_url) + '"></audio>';
       } else if (m.msg_type === 'video') {
@@ -1455,18 +1648,22 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       bodyHtml = '<div class="small text-muted fst-italic wa-revoked-body"><i class="bi bi-slash-circle me-1"></i>Pesan ini telah dihapus</div>';
     } else if (m.body) {
       if (m.msg_type === 'location') {
-        var mUrl = String(m.body).match(/https:\/\/maps\.google\.com\/\?q=[^\s]+/i);
+        var mUrl = String(m.body).match(/https?:\/\/(?:maps\.google\.com|www\.google\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)[^\s<>"']+/i);
         if (mUrl) {
           var labelTxt = String(m.body).replace(mUrl[0], '').replace(/[—\-]\s*$/, '').trim();
-          bodyHtml = '<div>'
-            + (labelTxt ? '<div class="mb-1">' + esc(labelTxt) + '</div>' : '')
-            + '<a href="' + esc(mUrl[0]) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2">'
-            + '<i class="bi bi-geo-alt-fill me-1"></i>Buka Lokasi di Google Maps</a></div>';
+          bodyHtml = buildLocCardHtml(mUrl[0], labelTxt);
         } else {
           bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body, { isNote: m.msg_type === 'note' }) + '</div>';
         }
       } else {
         bodyHtml = '<div class="wa-msg-body">' + formatWaText(m.body, { isNote: m.msg_type === 'note' }) + '</div>';
+        var txtMapMatch = String(m.body).match(/https?:\/\/(?:maps\.google\.com|www\.google\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)[^\s<>"']+/i);
+        if (txtMapMatch) {
+          bodyHtml += buildLocCardHtml(txtMapMatch[0], 'Lokasi Google Maps');
+        }
+      }
+      if (CAN_TRAVEL_FORM && m.msg_type !== 'note' && isWaTravelFormText(m.body)) {
+        bodyHtml += '<div class="mt-1"><button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 wa-btn-import-form" data-mid="' + m.id + '" style="font-size:.73rem"><i class="bi bi-calendar-plus me-1"></i>Simpan ke Booking Travel</button></div>';
       }
     }
 
@@ -1628,6 +1825,27 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   }
 
   elMsgContainer.addEventListener('click', function (ev) {
+    var zoomEl = ev.target && ev.target.closest ? ev.target.closest('.wa-img-zoom') : null;
+    if (zoomEl) {
+      ev.preventDefault();
+      openWaLightbox(zoomEl.getAttribute('data-wa-zoom-url') || zoomEl.getAttribute('href') || '', zoomEl.getAttribute('data-wa-zoom-title') || '');
+      return;
+    }
+    var locBtn = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-copy-loc') : null;
+    if (locBtn) {
+      var locUrl = locBtn.getAttribute('data-loc-url') || '';
+      if (locUrl) {
+        copyTextToClipboard(locUrl).then(function (ok) {
+          showJumpToast(ok ? 'Link lokasi tersalin ke clipboard.' : 'Gagal menyalin link lokasi.', 2000);
+        });
+      }
+      return;
+    }
+    var impBtn = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-import-form') : null;
+    if (impBtn) {
+      openImportFormModal(Number(impBtn.getAttribute('data-mid') || 0));
+      return;
+    }
     var copyBtn = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-copy') : null;
     if (copyBtn) {
       handleCopyMessageBtn(copyBtn);
@@ -2580,6 +2798,16 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var canReply = CAN_REPLY_GLOBAL && Number(conv.can_reply || 0) === 1;
     elAssignSel.disabled = !canReply;
     elResolveBtn.disabled = !canReply;
+    if (elPinBtn) {
+      var pinned = Number(conv.is_pinned) === 1;
+      elPinBtn.disabled = !canReply;
+      elPinBtn.classList.toggle('is-active', pinned);
+      elPinBtn.innerHTML = pinned ? '<i class="bi bi-pin-angle-fill text-warning"></i>' : '<i class="bi bi-pin-angle"></i>';
+      elPinBtn.title = pinned ? 'Lepas Sematan (Unpin)' : 'Sematkan / Pin Chat ke Atas';
+    }
+    if (elMarkUnreadBtn) {
+      elMarkUnreadBtn.disabled = !canReply;
+    }
     if (elCompBox) elCompBox.classList.toggle('d-none', !canReply);
     elReadonlyWarn.classList.toggle('d-none', canReply);
 
@@ -2685,6 +2913,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     if (csCnt) csCnt.textContent = '0/0';
     elQuoteBar.classList.add('d-none');
     elQuoteBar.removeAttribute('data-jump-wamid');
+    clearPendingMediaFile();
     showJumpToast('');
     elMsgContainer.innerHTML = '';
     elGrid.classList.add('mobile-chat-open');
@@ -2878,11 +3107,60 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     loadOlderMessagesBatch();
   });
 
+  function formatBytesShort(b) {
+    var n = Number(b || 0);
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1048576).toFixed(2) + ' MB';
+  }
+
+  function clearPendingMediaFile() {
+    state.pendingFile = null;
+    if (state.pendingPreviewUrl) {
+      try { URL.revokeObjectURL(state.pendingPreviewUrl); } catch (e) {}
+      state.pendingPreviewUrl = '';
+    }
+    if (elFileInput) elFileInput.value = '';
+    if (elFileChip) elFileChip.classList.add('d-none');
+    if (elFileThumb) {
+      elFileThumb.classList.add('d-none');
+      elFileThumb.removeAttribute('src');
+    }
+    if (elFileMeta) elFileMeta.textContent = '';
+  }
+
+  function setPendingMediaFile(file) {
+    if (!file) {
+      clearPendingMediaFile();
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showJumpToast('Ukuran file melebihi batas maksimal 15 MB.', 3000);
+      clearPendingMediaFile();
+      return;
+    }
+    if (state.pendingPreviewUrl) {
+      try { URL.revokeObjectURL(state.pendingPreviewUrl); } catch (e) {}
+      state.pendingPreviewUrl = '';
+    }
+    state.pendingFile = file;
+    if (elFileName) elFileName.textContent = file.name || 'lampiran';
+    if (elFileMeta) elFileMeta.textContent = formatBytesShort(file.size) + (file.type ? (' · ' + file.type) : '');
+    if (elFileThumb && file.type && file.type.indexOf('image/') === 0 && window.URL && URL.createObjectURL) {
+      state.pendingPreviewUrl = URL.createObjectURL(file);
+      elFileThumb.src = state.pendingPreviewUrl;
+      elFileThumb.classList.remove('d-none');
+    } else if (elFileThumb) {
+      elFileThumb.classList.add('d-none');
+    }
+    if (elFileChip) elFileChip.classList.remove('d-none');
+  }
+
   // Send message / Note
   function sendCurrentMessage() {
     if (state.isSending || !state.convId) return;
     var txt = elMsgInput.value.trim();
-    var file = elFileInput.files && elFileInput.files[0];
+    var file = state.pendingFile || (elFileInput.files && elFileInput.files[0]);
     if (!txt && !file) return;
 
     state.isSending = true;
@@ -2918,8 +3196,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         }
         elMsgInput.value = '';
         elMsgInput.style.height = 'auto';
-        elFileInput.value = '';
-        elFileChip.classList.add('d-none');
+        clearPendingMediaFile();
         state.quotedWamid = '';
         state.pendingMentions = [];
         renderMentionChips();
@@ -3231,16 +3508,77 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   elFileInput.addEventListener('change', function () {
     var f = elFileInput.files && elFileInput.files[0];
     if (f) {
-      elFileName.textContent = f.name;
-      elFileChip.classList.remove('d-none');
+      setPendingMediaFile(f);
     } else {
-      elFileChip.classList.add('d-none');
+      clearPendingMediaFile();
     }
   });
   document.getElementById('waFileClear').addEventListener('click', function () {
-    elFileInput.value = '';
-    elFileChip.classList.add('d-none');
+    clearPendingMediaFile();
   });
+
+  // A1: Paste screenshot (Ctrl+V) & Drag-and-Drop file di kolom chat
+  function handleClipboardPaste(ev) {
+    if (!state.convId || state.isNoteMode) return;
+    var canReply = state.activeConv && CAN_REPLY_GLOBAL && Number(state.activeConv.can_reply || 0) === 1;
+    if (!canReply) return;
+    var cd = ev.clipboardData || (ev.originalEvent && ev.originalEvent.clipboardData);
+    if (!cd || !cd.items) return;
+    for (var i = 0; i < cd.items.length; i++) {
+      var item = cd.items[i];
+      if (item && item.kind === 'file' && item.type && item.type.indexOf('image/') === 0) {
+        var blob = item.getAsFile();
+        if (blob) {
+          ev.preventDefault();
+          var ext = (item.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
+          var fname = 'screenshot_' + Date.now() + '.' + ext;
+          var pFile = (typeof File === 'function') ? new File([blob], fname, { type: item.type }) : blob;
+          setPendingMediaFile(pFile);
+          showJumpToast('Screenshot siap dikirim — tambah caption atau tekan Kirim.', 2400);
+          if (elMsgInput) elMsgInput.focus();
+          return;
+        }
+      }
+    }
+  }
+  if (elMsgInput) elMsgInput.addEventListener('paste', handleClipboardPaste);
+  if (elColChat) {
+    elColChat.addEventListener('paste', handleClipboardPaste);
+    var dragDepth = 0;
+    elColChat.addEventListener('dragenter', function (ev) {
+      if (!state.convId || !ev.dataTransfer || Array.prototype.indexOf.call(ev.dataTransfer.types || [], 'Files') === -1) return;
+      ev.preventDefault();
+      dragDepth++;
+      if (elDropOverlay) elDropOverlay.classList.remove('d-none');
+    });
+    elColChat.addEventListener('dragover', function (ev) {
+      if (!state.convId || !ev.dataTransfer || Array.prototype.indexOf.call(ev.dataTransfer.types || [], 'Files') === -1) return;
+      ev.preventDefault();
+    });
+    elColChat.addEventListener('dragleave', function (ev) {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0 && elDropOverlay) elDropOverlay.classList.add('d-none');
+    });
+    elColChat.addEventListener('drop', function (ev) {
+      dragDepth = 0;
+      if (elDropOverlay) elDropOverlay.classList.add('d-none');
+      if (!state.convId) return;
+      var files = ev.dataTransfer && ev.dataTransfer.files;
+      if (!files || !files.length) return;
+      ev.preventDefault();
+      var canReply = state.activeConv && CAN_REPLY_GLOBAL && Number(state.activeConv.can_reply || 0) === 1;
+      if (!canReply) {
+        showJumpToast('Akses Anda pada nomor ini bersifat Pantau Saja.', 2500);
+        return;
+      }
+      if (state.isNoteMode) {
+        showJumpToast('Matikan Mode Catatan Internal terlebih dahulu untuk mengirim file.', 2500);
+        return;
+      }
+      setPendingMediaFile(files[0]);
+      if (elMsgInput) elMsgInput.focus();
+    });
+  }
   document.getElementById('waQuoteClear').addEventListener('click', function () {
     state.quotedWamid = '';
     elQuoteBar.classList.add('d-none');
@@ -3269,6 +3607,190 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       pollNow(false, false, false);
     });
   });
+
+  if (elPinBtn) {
+    elPinBtn.addEventListener('click', function () {
+      if (!state.convId || !state.activeConv) return;
+      var isPin = Number(state.activeConv.is_pinned) === 1;
+      postAction({ action: isPin ? 'unpin' : 'pin', conv_id: state.convId }).then(function (r) {
+        if (!r || !r.ok) {
+          showJumpToast((r && r.error) || 'Gagal mengubah pin chat.', 2400);
+          return;
+        }
+        if (state.activeConv) {
+          state.activeConv.is_pinned = Number(r.is_pinned || 0);
+          applyActiveConvHeader(state.activeConv);
+        }
+        showJumpToast(Number(r.is_pinned) === 1 ? 'Percakapan disematkan di atas daftar.' : 'Sematan percakapan dilepas.', 2000);
+        pollNow(false, false, false);
+      });
+    });
+  }
+
+  if (elMarkUnreadBtn) {
+    elMarkUnreadBtn.addEventListener('click', function () {
+      if (!state.convId || !state.activeConv) return;
+      var targetCid = state.convId;
+      postAction({ action: 'mark_unread', conv_id: targetCid }).then(function (r) {
+        if (!r || !r.ok) {
+          showJumpToast((r && r.error) || 'Gagal menandai belum dibaca.', 2400);
+          return;
+        }
+        state.convId = 0;
+        applyActiveConvHeader(null);
+        elGrid.classList.remove('mobile-chat-open');
+        document.body.classList.remove('wa-mobile-chat-open');
+        pollNow(false, false, false);
+      });
+    });
+  }
+
+  // B4: Modal Preview & Simpan Form Pemesanan Travel dari Bubble Chat WA
+  function openImportFormModal(msgId) {
+    if (!elImportModalEl || !state.convId || !msgId) return;
+    state.activeImportCtx = { convId: state.convId, msgId: msgId };
+    var elLoad = document.getElementById('waImpLoading');
+    var elErr = document.getElementById('waImpErr');
+    var elDupBox = document.getElementById('waImpDupBox');
+    var elMissBox = document.getElementById('waImpMissBox');
+    var elFields = document.getElementById('waImpFields');
+    var elForceDup = document.getElementById('waImpForceDup');
+    var elSubmit = document.getElementById('waImpSubmitBtn');
+
+    if (elErr) { elErr.classList.add('d-none'); elErr.textContent = ''; }
+    if (elDupBox) elDupBox.classList.add('d-none');
+    if (elMissBox) { elMissBox.classList.add('d-none'); elMissBox.textContent = ''; }
+    if (elForceDup) elForceDup.checked = false;
+    if (elLoad) elLoad.classList.remove('d-none');
+    if (elFields) elFields.classList.add('d-none');
+    if (elSubmit) elSubmit.disabled = true;
+
+    if (window.bootstrap) {
+      window.bootstrap.Modal.getOrCreateInstance(elImportModalEl).show();
+    }
+
+    fetch(IMPORT_FORM_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csrf_token: CSRF, action: 'preview', conv_id: state.convId, msg_id: msgId })
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (elLoad) elLoad.classList.add('d-none');
+        if (!d || !d.ok || !d.parsed) {
+          if (elErr) {
+            elErr.textContent = (d && d.error) || 'Gagal membaca format pemesanan.';
+            elErr.classList.remove('d-none');
+          }
+          return;
+        }
+        var p = d.parsed;
+        if (elFields) elFields.classList.remove('d-none');
+        if (elSubmit) elSubmit.disabled = false;
+        document.getElementById('waImpName').value = p.passenger_name || '';
+        document.getElementById('waImpPhone').value = p.passenger_phone || '';
+        document.getElementById('waImpDate').value = p.date || '';
+        document.getElementById('waImpTime').value = p.time || '08:00';
+        document.getElementById('waImpCat').value = ['REG', 'PKT', 'CMB', 'CHC'].indexOf(p.category_code) !== -1 ? p.category_code : 'REG';
+        document.getElementById('waImpSeats').value = String(p.seats || 1);
+        document.getElementById('waImpPickup').value = p.pickup_address || '';
+        document.getElementById('waImpDelivery').value = p.delivery_address || '';
+        document.getElementById('waImpPrice').value = String(p.total_price || 0);
+        document.getElementById('waImpNote').value = p.note || '';
+
+        var pkB = document.getElementById('waImpPkBadge');
+        var dlB = document.getElementById('waImpDlBadge');
+        if (pkB) {
+          pkB.textContent = p.pickup_geo_label ? ('✓ ' + p.pickup_geo_label) : 'Kecamatan belum ketemu';
+          pkB.className = 'badge ' + (p.pickup_geo_label ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis');
+        }
+        if (dlB) {
+          dlB.textContent = p.delivery_geo_label ? ('✓ ' + p.delivery_geo_label) : 'Kecamatan belum ketemu';
+          dlB.className = 'badge ' + (p.delivery_geo_label ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis');
+        }
+
+        if (d.duplicate && elDupBox) {
+          document.getElementById('waImpDupText').innerHTML = '#' + esc(d.duplicate.document_number) + ' (' + esc(d.duplicate.date) + ' ' + esc(d.duplicate.time) + ' · ' + esc(d.duplicate.status) + ')';
+          elDupBox.classList.remove('d-none');
+        }
+        if (Array.isArray(d.missing) && d.missing.length && elMissBox) {
+          elMissBox.textContent = 'Mohon lengkapi dulu sebelum simpan: ' + d.missing.join('; ');
+          elMissBox.classList.remove('d-none');
+        }
+        var fbLink = document.getElementById('waImpFallbackLink');
+        if (fbLink && d.fallback_form_url) fbLink.href = d.fallback_form_url;
+      })
+      .catch(function () {
+        if (elLoad) elLoad.classList.add('d-none');
+        if (elErr) {
+          elErr.textContent = 'Gagal terhubung ke server parsing form.';
+          elErr.classList.remove('d-none');
+        }
+      });
+  }
+
+  var elImpForm = document.getElementById('waImportFormEl');
+  if (elImpForm) {
+    elImpForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (!state.activeImportCtx) return;
+      var elErr = document.getElementById('waImpErr');
+      var elDupBox = document.getElementById('waImpDupBox');
+      var elSubmit = document.getElementById('waImpSubmitBtn');
+      if (elErr) { elErr.classList.add('d-none'); elErr.textContent = ''; }
+      if (elSubmit) elSubmit.disabled = true;
+
+      fetch(IMPORT_FORM_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          csrf_token: CSRF,
+          action: 'commit',
+          conv_id: state.activeImportCtx.convId,
+          msg_id: state.activeImportCtx.msgId,
+          passenger_name: document.getElementById('waImpName').value.trim(),
+          passenger_phone: document.getElementById('waImpPhone').value.trim(),
+          date: document.getElementById('waImpDate').value.trim(),
+          time: document.getElementById('waImpTime').value.trim(),
+          category_code: document.getElementById('waImpCat').value,
+          seats: Number(document.getElementById('waImpSeats').value || 1),
+          pickup_address: document.getElementById('waImpPickup').value.trim(),
+          delivery_address: document.getElementById('waImpDelivery').value.trim(),
+          total_price: Number(document.getElementById('waImpPrice').value || 0),
+          note: document.getElementById('waImpNote').value.trim(),
+          force_duplicate: document.getElementById('waImpForceDup').checked ? 1 : 0
+        })
+      }).then(function (r) {
+        return r.text().then(function (t) {
+          try { return JSON.parse(t); } catch (e) { return { ok: false, error: 'Respons server tidak valid (HTTP ' + r.status + ')' }; }
+        });
+      }).then(function (res) {
+        if (elSubmit) elSubmit.disabled = false;
+        if (!res || !res.ok) {
+          if (res && res.duplicate && elDupBox) {
+            document.getElementById('waImpDupText').innerHTML = '#' + esc(res.duplicate.document_number) + ' (' + esc(res.duplicate.date) + ' ' + esc(res.duplicate.time) + ')';
+            elDupBox.classList.remove('d-none');
+          }
+          if (elErr) {
+            elErr.textContent = (res && res.error) || 'Gagal menyimpan booking.';
+            elErr.classList.remove('d-none');
+          }
+          return;
+        }
+        hideBsModal(elImportModalEl);
+        pollNow(false, true, false);
+        showJumpToast('Booking Travel #' + (res.document_number || '') + ' berhasil disimpan!', 3500);
+        if (res.detail_url && confirm('Booking Travel #' + res.document_number + ' berhasil disimpan.\nBuka detail booking sekarang?')) {
+          window.open(res.detail_url, '_blank');
+        }
+      }).catch(function () {
+        if (elSubmit) elSubmit.disabled = false;
+        if (elErr) {
+          elErr.textContent = 'Koneksi gagal saat menyimpan booking.';
+          elErr.classList.remove('d-none');
+        }
+      });
+    });
+  }
   document.getElementById('waFilterSelect').addEventListener('change', function (e) {
     state.filter = e.target.value;
     pollNow(false, false, false);

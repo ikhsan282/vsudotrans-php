@@ -507,6 +507,7 @@ if ($openQrisNow) {
     $activeTab = 'payment';
 }
 require __DIR__ . '/../../../includes/header.php';
+require_once __DIR__ . '/../../../includes/driver_wa_btn.php';
 ?>
 <main class="p-2 p-md-3">
     <!-- Top Action Toolbar -->
@@ -528,6 +529,7 @@ require __DIR__ . '/../../../includes/header.php';
             <a class="btn btn-outline-dark btn-sm" target="_blank" href="<?= e(APP_URL) ?>/pages/dispatch/manifest.php?type=travel&booking_id=<?= (int) $id ?>&print=1">
                 <i class="bi bi-file-earmark-text me-1"></i>Cetak Surat Jalan
             </a>
+            <?= render_driver_wa_button('travel', (int) $id, (string) $status) ?>
             <a class="btn btn-dark btn-sm" target="_blank" href="<?= e(APP_URL) ?>/tiket.php?no=<?= urlencode((string) $b['document_number']) ?>&print=1">
                 <i class="bi bi-printer me-1"></i>Cetak E-Tiket
             </a>

@@ -559,6 +559,7 @@ if ($openQrisNow) {
 $active = 'tour_bookings';
 $title  = $isEdit ? ('Pemesanan Paket Wisata - ' . $existing['document_number']) : 'Buat Pemesanan Paket Wisata';
 require __DIR__ . '/../../../includes/header.php';
+require_once __DIR__ . '/../../../includes/driver_wa_btn.php';
 ?>
 <main class="p-2 p-md-3 w-100 flex-grow-1">
     <!-- Top Action Toolbar -->
@@ -583,6 +584,7 @@ require __DIR__ . '/../../../includes/header.php';
                 </button>
             <?php endif; ?>
             <?php if ($isEdit): ?>
+                <?= render_driver_wa_button('tour', (int) $id, (string) $bookingStatus) ?>
                 <a class="btn btn-danger btn-sm" target="_blank" href="<?= e(APP_URL) ?>/tiket.php?no=<?= urlencode((string) $existing['document_number']) ?>&amp;format=pdf">
                     <i class="bi bi-file-earmark-pdf me-1"></i>Voucher PDF
                 </a>
