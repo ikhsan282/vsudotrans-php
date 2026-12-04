@@ -151,7 +151,14 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-imp-section { background: rgba(15, 23, 42, .025); border: 1px solid var(--bs-border-color); border-radius: 10px; padding: .6rem .75rem; margin-bottom: .65rem; }
 [data-bs-theme="dark"] .wa-imp-section { background: rgba(255, 255, 255, .03); }
 .wa-imp-sec-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); margin-bottom: .45rem; display: flex; align-items: center; gap: 5px; }
-.wa-imp-geo-pill { display: inline-flex; align-items: center; gap: 4px; font-size: .71rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; margin-top: 5px; max-width: 100%; line-height: 1.3; word-break: break-word; }
+.wa-imp-geo-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-top: 5px; }
+.wa-imp-geo-pill { display: inline-flex; align-items: center; gap: 4px; font-size: .71rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; max-width: 100%; line-height: 1.3; word-break: break-word; }
+.wa-imp-geo-edit-btn { font-size: .72rem; font-weight: 600; white-space: nowrap; flex-shrink: 0; padding-top: 2px !important; }
+.wa-imp-geo-picker { margin-top: 6px; border: 1px solid var(--bs-border-color); border-radius: 8px; padding: .45rem .5rem; background: var(--bs-body-bg); }
+.wa-imp-geo-results { max-height: 155px; overflow-y: auto; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.wa-imp-geo-item { border: 0; background: transparent; text-align: left; padding: .3rem .45rem; border-radius: 6px; width: 100%; font-size: .74rem; line-height: 1.3; cursor: pointer; color: var(--bs-body-color); }
+.wa-imp-geo-item:hover, .wa-imp-geo-item:focus-visible { background: rgba(13,110,253,.1); outline: none; }
+[data-bs-theme="dark"] .wa-imp-geo-item:hover { background: rgba(110,168,254,.16); }
 .wa-imp-raw-details { border: 1px dashed var(--bs-border-color); border-radius: 8px; padding: .35rem .6rem; background: var(--bs-tertiary-bg); }
 .wa-imp-raw-details > summary { cursor: pointer; font-size: .75rem; font-weight: 600; color: var(--bs-secondary-color); user-select: none; }
 .wa-imp-raw-pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: .74rem; line-height: 1.4; max-height: 150px; overflow-y: auto; margin-top: .4rem; color: var(--bs-body-color); }
@@ -713,12 +720,34 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                                 <div class="col-12 col-md-6">
                                     <label class="form-label mb-1 fw-semibold" for="waImpPickup">Alamat Jemput <span class="text-danger">*</span></label>
                                     <textarea class="form-control form-control-sm" id="waImpPickup" rows="2" placeholder="Jalan, gedung/patokan, kecamatan, kota" required></textarea>
-                                    <div id="waImpPkBadge" class="wa-imp-geo-pill bg-body-secondary text-body-secondary"></div>
+                                    <div id="waImpPkGeoBar" class="wa-imp-geo-bar">
+                                        <div id="waImpPkBadge" class="wa-imp-geo-pill bg-body-secondary text-body-secondary"></div>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none wa-imp-geo-edit-btn" id="waImpPkEditBtn" data-geo-side="pk" title="Ubah kecamatan/kota penjemputan secara manual"><i class="bi bi-pencil-square me-1"></i>Ubah</button>
+                                    </div>
+                                    <div id="waImpPkPicker" class="wa-imp-geo-picker d-none">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                            <input type="text" class="form-control form-control-sm" id="waImpPkSearch" placeholder="Cari kecamatan / kota jemput...">
+                                            <button type="button" class="btn btn-outline-secondary" data-geo-auto="pk" title="Deteksi ulang otomatis dari teks alamat">Auto</button>
+                                        </div>
+                                        <div id="waImpPkResults" class="wa-imp-geo-results"></div>
+                                    </div>
                                 </div>
                                 <div class="col-12 col-md-6">
                                     <label class="form-label mb-1 fw-semibold" for="waImpDelivery">Alamat Tujuan <span class="text-danger">*</span></label>
                                     <textarea class="form-control form-control-sm" id="waImpDelivery" rows="2" placeholder="Jalan, tujuan, kecamatan, kota" required></textarea>
-                                    <div id="waImpDlBadge" class="wa-imp-geo-pill bg-body-secondary text-body-secondary"></div>
+                                    <div id="waImpDlGeoBar" class="wa-imp-geo-bar">
+                                        <div id="waImpDlBadge" class="wa-imp-geo-pill bg-body-secondary text-body-secondary"></div>
+                                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none wa-imp-geo-edit-btn" id="waImpDlEditBtn" data-geo-side="dl" title="Ubah kecamatan/kota tujuan secara manual"><i class="bi bi-pencil-square me-1"></i>Ubah</button>
+                                    </div>
+                                    <div id="waImpDlPicker" class="wa-imp-geo-picker d-none">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                            <input type="text" class="form-control form-control-sm" id="waImpDlSearch" placeholder="Cari kecamatan / kota tujuan...">
+                                            <button type="button" class="btn btn-outline-secondary" data-geo-auto="dl" title="Deteksi ulang otomatis dari teks alamat">Auto</button>
+                                        </div>
+                                        <div id="waImpDlResults" class="wa-imp-geo-results"></div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -3823,7 +3852,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   function syncImpStatusBadge() {
     var stBadge = document.getElementById('waImpStatusBadge');
     if (!stBadge) return;
-    var okGeo = Boolean(state.activeImportGeo && state.activeImportGeo.pkOk && state.activeImportGeo.dlOk);
+    var g = state.activeImportGeo || {};
+    var okGeo = Boolean(Number(g.pkId || 0) > 0 && Number(g.dlId || 0) > 0);
     var hasNameOrPhone = Boolean(
       (document.getElementById('waImpName') && document.getElementById('waImpName').value.trim()) ||
       (document.getElementById('waImpPhone') && document.getElementById('waImpPhone').value.trim())
@@ -3833,25 +3863,46 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     stBadge.className = 'badge ' + (ready ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis');
   }
 
-  function renderImpGeoPill(el, distId, label) {
+  function renderImpGeoPill(el, distId, label, isManual) {
     if (!el) return;
     if (Number(distId || 0) > 0 && label) {
-      el.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>' + esc(label) + '</span>';
+      el.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>' + esc(label) + '</span>'
+        + (isManual ? '<span class="badge bg-primary-subtle text-primary-emphasis ms-1" style="font-size:.63rem">Manual</span>' : '');
       el.className = 'wa-imp-geo-pill bg-success-subtle text-success-emphasis';
     } else {
-      el.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i><span>Kecamatan belum terdeteksi — tambahkan nama kecamatan/kota</span>';
+      el.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i><span>Kecamatan belum terdeteksi — klik Ubah atau lengkapi alamat</span>';
       el.className = 'wa-imp-geo-pill bg-warning-subtle text-warning-emphasis';
     }
   }
 
-  function refreshImportGeoLive() {
+  function syncImpMissingBox() {
+    var elMissBox = document.getElementById('waImpMissBox');
+    if (!elMissBox) return;
+    var g = state.activeImportGeo || {};
+    var miss = [];
+    if (Number(g.pkId || 0) <= 0) miss.push('Kecamatan titik jemput (klik Ubah atau lengkapi alamat)');
+    if (Number(g.dlId || 0) <= 0) miss.push('Kecamatan titik tujuan (klik Ubah atau lengkapi alamat)');
+    if (miss.length) {
+      elMissBox.textContent = 'Mohon lengkapi dulu sebelum simpan: ' + miss.join('; ');
+      elMissBox.classList.remove('d-none');
+    } else {
+      elMissBox.textContent = '';
+      elMissBox.classList.add('d-none');
+    }
+  }
+
+  function refreshImportGeoLive(forceSide) {
     if (!state.activeImportCtx) return;
     var pkEl = document.getElementById('waImpPickup');
     var dlEl = document.getElementById('waImpDelivery');
     var pkB = document.getElementById('waImpPkBadge');
     var dlB = document.getElementById('waImpDlBadge');
-    var elMissBox = document.getElementById('waImpMissBox');
     if (!pkEl || !dlEl) return;
+    var g = state.activeImportGeo || { pkId: 0, pkLabel: '', pkManual: false, dlId: 0, dlLabel: '', dlManual: false };
+    var updatePk = forceSide === 'pk' || (!forceSide && !g.pkManual);
+    var updateDl = forceSide === 'dl' || (!forceSide && !g.dlManual);
+    if (!updatePk && !updateDl) return;
+
     var reqSeq = ++state.importGeoSeq;
     fetch(IMPORT_FORM_URL, {
       method: 'POST',
@@ -3867,27 +3918,76 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }).then(function (r) { return r.json(); })
       .then(function (d) {
         if (reqSeq !== state.importGeoSeq || !d || !d.ok) return;
-        state.activeImportGeo = {
-          pkOk: Number(d.pickup_dist_id || 0) > 0,
-          dlOk: Number(d.delivery_dist_id || 0) > 0
-        };
-        renderImpGeoPill(pkB, d.pickup_dist_id, d.pickup_geo_label);
-        renderImpGeoPill(dlB, d.delivery_dist_id, d.delivery_geo_label);
-        if (elMissBox) {
-          if (Array.isArray(d.missing) && d.missing.length) {
-            elMissBox.textContent = 'Mohon lengkapi dulu sebelum simpan: ' + d.missing.join('; ');
-            elMissBox.classList.remove('d-none');
-          } else {
-            elMissBox.textContent = '';
-            elMissBox.classList.add('d-none');
-          }
+        var cur = state.activeImportGeo || { pkId: 0, pkLabel: '', pkManual: false, dlId: 0, dlLabel: '', dlManual: false };
+        if (updatePk) {
+          cur.pkId = Number(d.pickup_dist_id || 0);
+          cur.pkLabel = String(d.pickup_geo_label || '');
+          cur.pkManual = false;
+          renderImpGeoPill(pkB, cur.pkId, cur.pkLabel, false);
         }
+        if (updateDl) {
+          cur.dlId = Number(d.delivery_dist_id || 0);
+          cur.dlLabel = String(d.delivery_geo_label || '');
+          cur.dlManual = false;
+          renderImpGeoPill(dlB, cur.dlId, cur.dlLabel, false);
+        }
+        state.activeImportGeo = cur;
+        syncImpMissingBox();
         syncImpStatusBadge();
       }).catch(function () {});
   }
 
+  function runImpDistrictSearch(side) {
+    if (!state.activeImportCtx) return;
+    var searchEl = document.getElementById(side === 'pk' ? 'waImpPkSearch' : 'waImpDlSearch');
+    var resEl = document.getElementById(side === 'pk' ? 'waImpPkResults' : 'waImpDlResults');
+    if (!searchEl || !resEl) return;
+    var q = searchEl.value.trim();
+    if (q.length < 2) {
+      resEl.innerHTML = '<div class="text-muted px-1 py-1" style="font-size:.72rem">Ketik minimal 2 huruf nama kecamatan atau kota...</div>';
+      return;
+    }
+    resEl.innerHTML = '<div class="text-muted px-1 py-1" style="font-size:.72rem">Mencari wilayah...</div>';
+    var seqKey = side === 'pk' ? 'pkSearchSeq' : 'dlSearchSeq';
+    var mySeq = Number(state[seqKey] || 0) + 1;
+    state[seqKey] = mySeq;
+
+    fetch(IMPORT_FORM_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        csrf_token: CSRF,
+        action: 'search_district',
+        conv_id: state.activeImportCtx.convId,
+        msg_id: state.activeImportCtx.msgId,
+        q: q
+      })
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (mySeq !== state[seqKey] || !d || !d.ok) return;
+        var items = Array.isArray(d.items) ? d.items : [];
+        if (!items.length) {
+          resEl.innerHTML = '<div class="text-muted px-1 py-1" style="font-size:.72rem">Wilayah tidak ditemukan.</div>';
+          return;
+        }
+        var html = '';
+        items.forEach(function (it) {
+          html += '<button type="button" class="wa-imp-geo-item" data-geo-pick-side="' + side + '" data-dist-id="' + Number(it.id || 0) + '" data-dist-label="' + esc(it.label || '') + '">'
+            + '<div class="fw-semibold">' + esc(it.district_name || '') + '</div>'
+            + '<div class="text-muted" style="font-size:.69rem">' + esc([it.city_name, it.province_name].filter(Boolean).join(' · ')) + '</div>'
+            + '</button>';
+        });
+        resEl.innerHTML = html;
+      }).catch(function () {
+        if (mySeq === state[seqKey]) {
+          resEl.innerHTML = '<div class="text-danger px-1 py-1" style="font-size:.72rem">Gagal memuat daftar wilayah.</div>';
+        }
+      });
+  }
+
   function buildImportFormPrefillText() {
     var lines = ['*FORM PESANAN — TRAVEL*'];
+    var g = state.activeImportGeo || {};
     var nm = document.getElementById('waImpName') ? document.getElementById('waImpName').value.trim() : '';
     var ph = document.getElementById('waImpPhone') ? document.getElementById('waImpPhone').value.trim() : '';
     var dt = document.getElementById('waImpDate') ? document.getElementById('waImpDate').value.trim() : '';
@@ -3897,6 +3997,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var dl = document.getElementById('waImpDelivery') ? document.getElementById('waImpDelivery').value.trim() : '';
     var pr = document.getElementById('waImpPrice') ? parseImpRupiah(document.getElementById('waImpPrice').value) : 0;
     var nt = document.getElementById('waImpNote') ? document.getElementById('waImpNote').value.trim() : '';
+    if (g.pkLabel && pk && pk.toLowerCase().indexOf(g.pkLabel.split(',')[0].trim().toLowerCase()) === -1) {
+      pk += ', ' + g.pkLabel;
+    }
+    if (g.dlLabel && dl && dl.toLowerCase().indexOf(g.dlLabel.split(',')[0].trim().toLowerCase()) === -1) {
+      dl += ', ' + g.dlLabel;
+    }
     if (nm) lines.push('Nama: ' + nm);
     if (ph) lines.push('No. HP: ' + ph);
     if (dt || tm) lines.push('Tanggal / Jam: ' + [dt, tm].filter(Boolean).join(' '));
@@ -3911,7 +4017,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   function openImportFormModal(msgId) {
     if (!elImportModalEl || !state.convId || !msgId) return;
     state.activeImportCtx = { convId: state.convId, msgId: msgId, fallbackUrl: APP + '/pages/travel/bookings/form.php' };
-    state.activeImportGeo = { pkOk: false, dlOk: false };
+    state.activeImportGeo = { pkId: 0, pkLabel: '', pkManual: false, dlId: 0, dlLabel: '', dlManual: false };
     state.importGeoSeq = Number(state.importGeoSeq || 0) + 1;
 
     var elLoad = document.getElementById('waImpLoading');
@@ -3927,6 +4033,19 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var elForceDup = document.getElementById('waImpForceDup');
     var elSubmit = document.getElementById('waImpSubmitBtn');
     var elBadge = document.getElementById('waImpStatusBadge');
+
+    ['waImpPkPicker', 'waImpDlPicker'].forEach(function (pid) {
+      var pe = document.getElementById(pid);
+      if (pe) pe.classList.add('d-none');
+    });
+    ['waImpPkSearch', 'waImpDlSearch'].forEach(function (sid) {
+      var se = document.getElementById(sid);
+      if (se) se.value = '';
+    });
+    ['waImpPkResults', 'waImpDlResults'].forEach(function (rid) {
+      var re = document.getElementById(rid);
+      if (re) re.innerHTML = '';
+    });
 
     if (elErr) { elErr.classList.add('d-none'); elErr.textContent = ''; }
     if (elDupBox) elDupBox.classList.add('d-none');
@@ -3986,11 +4105,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         document.getElementById('waImpNote').value = p.note || '';
 
         state.activeImportGeo = {
-          pkOk: Number(p.pickup_dist_id || 0) > 0,
-          dlOk: Number(p.delivery_dist_id || 0) > 0
+          pkId: Number(p.pickup_dist_id || 0),
+          pkLabel: String(p.pickup_geo_label || ''),
+          pkManual: false,
+          dlId: Number(p.delivery_dist_id || 0),
+          dlLabel: String(p.delivery_geo_label || ''),
+          dlManual: false
         };
-        renderImpGeoPill(document.getElementById('waImpPkBadge'), p.pickup_dist_id, p.pickup_geo_label);
-        renderImpGeoPill(document.getElementById('waImpDlBadge'), p.delivery_dist_id, p.delivery_geo_label);
+        renderImpGeoPill(document.getElementById('waImpPkBadge'), p.pickup_dist_id, p.pickup_geo_label, false);
+        renderImpGeoPill(document.getElementById('waImpDlBadge'), p.delivery_dist_id, p.delivery_geo_label, false);
         syncImpStatusBadge();
 
         if (d.duplicate && elDupBox) {
@@ -4015,6 +4138,70 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         }
       });
   }
+
+  ['pk', 'dl'].forEach(function (side) {
+    var editBtn = document.getElementById(side === 'pk' ? 'waImpPkEditBtn' : 'waImpDlEditBtn');
+    var pickerEl = document.getElementById(side === 'pk' ? 'waImpPkPicker' : 'waImpDlPicker');
+    var searchEl = document.getElementById(side === 'pk' ? 'waImpPkSearch' : 'waImpDlSearch');
+    var resEl = document.getElementById(side === 'pk' ? 'waImpPkResults' : 'waImpDlResults');
+    var autoBtn = pickerEl ? pickerEl.querySelector('[data-geo-auto]') : null;
+    var sTimer = null;
+
+    if (editBtn && pickerEl) {
+      editBtn.addEventListener('click', function () {
+        var isHidden = pickerEl.classList.contains('d-none');
+        pickerEl.classList.toggle('d-none', !isHidden);
+        if (isHidden && searchEl) {
+          var g = state.activeImportGeo || {};
+          var curLbl = side === 'pk' ? (g.pkLabel || '') : (g.dlLabel || '');
+          if (!searchEl.value.trim() && curLbl) {
+            searchEl.value = curLbl.split(',')[0].trim();
+          }
+          searchEl.focus();
+          searchEl.select();
+          if (searchEl.value.trim().length >= 2) {
+            runImpDistrictSearch(side);
+          }
+        }
+      });
+    }
+    if (searchEl) {
+      searchEl.addEventListener('input', function () {
+        clearTimeout(sTimer);
+        sTimer = setTimeout(function () { runImpDistrictSearch(side); }, 250);
+      });
+    }
+    if (autoBtn && pickerEl) {
+      autoBtn.addEventListener('click', function () {
+        pickerEl.classList.add('d-none');
+        refreshImportGeoLive(side);
+      });
+    }
+    if (resEl && pickerEl) {
+      resEl.addEventListener('click', function (ev) {
+        var itemBtn = ev.target && ev.target.closest ? ev.target.closest('[data-geo-pick-side]') : null;
+        if (!itemBtn) return;
+        var distId = Number(itemBtn.getAttribute('data-dist-id') || 0);
+        var distLabel = String(itemBtn.getAttribute('data-dist-label') || '');
+        var cur = state.activeImportGeo || { pkId: 0, pkLabel: '', pkManual: false, dlId: 0, dlLabel: '', dlManual: false };
+        if (side === 'pk') {
+          cur.pkId = distId;
+          cur.pkLabel = distLabel;
+          cur.pkManual = true;
+          renderImpGeoPill(document.getElementById('waImpPkBadge'), cur.pkId, cur.pkLabel, true);
+        } else {
+          cur.dlId = distId;
+          cur.dlLabel = distLabel;
+          cur.dlManual = true;
+          renderImpGeoPill(document.getElementById('waImpDlBadge'), cur.dlId, cur.dlLabel, true);
+        }
+        state.activeImportGeo = cur;
+        pickerEl.classList.add('d-none');
+        syncImpMissingBox();
+        syncImpStatusBadge();
+      });
+    }
+  });
 
   var elImpPriceInput = document.getElementById('waImpPrice');
   if (elImpPriceInput) {
@@ -4078,6 +4265,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       var pkAddr = document.getElementById('waImpPickup').value.trim();
       var dlAddr = document.getElementById('waImpDelivery').value.trim();
       var priceNum = parseImpRupiah(document.getElementById('waImpPrice').value);
+      var geoState = state.activeImportGeo || {};
 
       fetch(IMPORT_FORM_URL, {
         method: 'POST',
@@ -4095,6 +4283,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           seats: Number(document.getElementById('waImpSeats').value || 1),
           pickup_address: pkAddr,
           delivery_address: dlAddr,
+          pickup_district_id: Number(geoState.pkId || 0),
+          delivery_district_id: Number(geoState.dlId || 0),
           total_price: priceNum,
           note: document.getElementById('waImpNote').value.trim(),
           force_duplicate: document.getElementById('waImpForceDup').checked ? 1 : 0

@@ -31,7 +31,7 @@ verify_csrf();
 $action = trim((string) ($_POST['action'] ?? 'preview'));
 $convId = (int) ($_POST['conv_id'] ?? 0);
 $msgId  = (int) ($_POST['msg_id'] ?? 0);
-if (!in_array($action, ['preview', 'resolve_geo', 'commit'], true) || $convId <= 0 || $msgId <= 0) {
+if (!in_array($action, ['preview', 'resolve_geo', 'search_district', 'commit'], true) || $convId <= 0 || $msgId <= 0) {
     http_response_code(422);
     echo json_encode(['ok' => false, 'error' => 'Parameter percakapan / pesan tidak valid.']);
     exit;
@@ -87,6 +87,102 @@ $resolveCategory = static function (mysqli $db, int $cid, string $codeHint): ?ar
     $st->close();
     return $cat ?: null;
 };
+
+/** Helper lookup detail lengkap kecamatan -> kota -> provinsi berdasarkan district_id. */
+$loadDistrictFull = static function (mysqli $db, int $distId): ?array {
+    if ($distId <= 0) {
+        return null;
+    }
+    $st = $db->prepare('SELECT d.id AS district_id, d.name AS district_name,
+            d.city_id, c.name AS city_name, COALESCE(d.province_id, c.province_id, 0) AS province_id
+        FROM districts d
+        JOIN cities c ON c.id = d.city_id
+        WHERE d.id = ? LIMIT 1');
+    $st->bind_param('i', $distId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$row) {
+        return null;
+    }
+    return [
+        'district_id'   => (int) $row['district_id'],
+        'city_id'       => (int) $row['city_id'],
+        'province_id'   => (int) $row['province_id'],
+        'district_name' => (string) $row['district_name'],
+        'city_name'     => (string) $row['city_name'],
+    ];
+};
+
+if ($action === 'search_district') {
+    $q = trim((string) (preg_replace('/\s+/', ' ', (string) ($_POST['q'] ?? '')) ?? ''));
+    if (mb_strlen($q, 'UTF-8') < 2) {
+        echo json_encode(['ok' => true, 'items' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    $tokens = array_values(array_filter(
+        array_slice(preg_split('/[\s,]+/u', $q) ?: [], 0, 4),
+        static fn(string $t): bool => $t !== ''
+    ));
+    if (!$tokens) {
+        echo json_encode(['ok' => true, 'items' => []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    $whereParts = [];
+    $types      = '';
+    $params     = [];
+    foreach ($tokens as $tok) {
+        $whereParts[] = "CONCAT_WS(' ', d.name, c.name, COALESCE(p.name, '')) LIKE ?";
+        $types       .= 's';
+        $params[]     = '%' . $tok . '%';
+    }
+    $likePrefix = $q . '%';
+    $types     .= 'is';
+    $params[]   = $cid;
+    $params[]   = $likePrefix;
+
+    $sql = "SELECT d.id, d.name AS district_name, c.name AS city_name, COALESCE(p.name, '') AS province_name,
+                EXISTS(SELECT 1 FROM rutes r WHERE r.company_id = ? AND r.is_active = 1
+                       AND (r.pickup_point_city_id = c.id OR r.delivery_point_city_id = c.id)) AS in_rute
+            FROM districts d
+            JOIN cities c ON c.id = d.city_id
+            LEFT JOIN provinces p ON p.id = COALESCE(d.province_id, c.province_id)
+            WHERE " . implode(' AND ', $whereParts) . "
+            ORDER BY in_rute DESC, (d.name LIKE ?) DESC, d.name ASC
+            LIMIT 15";
+
+    // Urutan parameter placeholder: in_rute ($cid) di SELECT dulu -> WHERE tokens -> ORDER BY prefix
+    $typesOrdered  = 'i' . str_repeat('s', count($tokens)) . 's';
+    $paramsOrdered = [$cid];
+    foreach ($tokens as $tok) {
+        $paramsOrdered[] = '%' . $tok . '%';
+    }
+    $paramsOrdered[] = $likePrefix;
+
+    $st = $db->prepare($sql);
+    $st->bind_param($typesOrdered, ...$paramsOrdered);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+
+    $items = [];
+    foreach ($rows as $row) {
+        $dist = trim((string) ($row['district_name'] ?? ''));
+        $city = trim((string) ($row['city_name'] ?? ''));
+        $prov = trim((string) ($row['province_name'] ?? ''));
+        $items[] = [
+            'id'            => (int) $row['id'],
+            'district_name' => $dist,
+            'city_name'     => $city,
+            'province_name' => $prov,
+            'label'         => implode(', ', array_filter([$dist, $city])),
+        ];
+    }
+
+    echo json_encode(['ok' => true, 'items' => $items], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
 
 if ($action === 'resolve_geo') {
     $pkAddr = trim((string) ($_POST['pickup_address'] ?? ''));
@@ -231,11 +327,13 @@ $date     = trim((string) ($_POST['date'] ?? ''));
 $timeRaw  = trim((string) ($_POST['time'] ?? '08:00'));
 $seats    = max(1, min(20, (int) ($_POST['seats'] ?? 1)));
 $catCode  = strtoupper(trim((string) ($_POST['category_code'] ?? 'REG'))) ?: 'REG';
-$pkAddr   = trim((string) ($_POST['pickup_address'] ?? ''));
-$dlAddr   = trim((string) ($_POST['delivery_address'] ?? ''));
-$price    = max(0.0, (float) ($_POST['total_price'] ?? 0));
-$note     = trim((string) ($_POST['note'] ?? ''));
-$forceDup = !empty($_POST['force_duplicate']);
+$pkAddr    = trim((string) ($_POST['pickup_address'] ?? ''));
+$dlAddr    = trim((string) ($_POST['delivery_address'] ?? ''));
+$pkDistIn  = (int) ($_POST['pickup_district_id'] ?? 0);
+$dlDistIn  = (int) ($_POST['delivery_district_id'] ?? 0);
+$price     = max(0.0, (float) ($_POST['total_price'] ?? 0));
+$note      = trim((string) ($_POST['note'] ?? ''));
+$forceDup  = !empty($_POST['force_duplicate']);
 
 if ($paxName === '' && $paxPhone === '') {
     http_response_code(422);
@@ -251,8 +349,14 @@ $time = preg_match('/^\d{1,2}:\d{2}/', $timeRaw, $tm)
     ? sprintf('%02d:%02d:00', min(23, (int) explode(':', $tm[0])[0]), min(59, (int) explode(':', $tm[0])[1]))
     : '08:00:00';
 
-$pkGeo = $pkAddr !== '' ? bot_staff_resolve_address_geo($db, $pkAddr, $cid) : ['district_id' => 0, 'city_id' => 0, 'province_id' => 0];
-$dlGeo = $dlAddr !== '' ? bot_staff_resolve_address_geo($db, $dlAddr, $cid) : ['district_id' => 0, 'city_id' => 0, 'province_id' => 0];
+$pkGeo = $pkDistIn > 0 ? $loadDistrictFull($db, $pkDistIn) : null;
+if ($pkGeo === null) {
+    $pkGeo = $pkAddr !== '' ? bot_staff_resolve_address_geo($db, $pkAddr, $cid) : ['district_id' => 0, 'city_id' => 0, 'province_id' => 0];
+}
+$dlGeo = $dlDistIn > 0 ? $loadDistrictFull($db, $dlDistIn) : null;
+if ($dlGeo === null) {
+    $dlGeo = $dlAddr !== '' ? bot_staff_resolve_address_geo($db, $dlAddr, $cid) : ['district_id' => 0, 'city_id' => 0, 'province_id' => 0];
+}
 
 if (empty($pkGeo['district_id']) || empty($dlGeo['district_id'])) {
     http_response_code(422);
