@@ -244,6 +244,46 @@ try {
         && stripos((string) ($dlBoldGeo['district_name'] ?? ''), 'Ciawi') !== false,
         'Parser B4 (Import Form WA) membaca label bold WA (*Nama* :, barang bawaan, & geo Cengkareng -> Ciawi)'
     );
+
+    echo "=== 5. Mini-Map Preview Google Maps Helper ===\n";
+    require_once __DIR__ . '/../includes/wa_map_preview.php';
+    ab_ok(
+        wa_map_is_allowed_url('https://maps.google.com/?q=-7.15066,108.14747')
+        && wa_map_is_allowed_url('https://maps.app.goo.gl/WmArsKrydtC4nFCZ6')
+        && wa_map_is_allowed_url('https://www.google.com/maps/place/Salatiga/@-7.308,110.496,12z')
+        && !wa_map_is_allowed_url('http://127.0.0.1/admin')
+        && !wa_map_is_allowed_url('https://evil.com/maps.google.com')
+        && !wa_map_is_allowed_url('file:///etc/passwd'),
+        'Validasi allowlist URL Google Maps mengizinkan Maps & shortlink serta menolak SSRF'
+    );
+    $extQ = wa_map_extract_from_url('https://maps.google.com/?q=-7.150668,108.147476');
+    $extP = wa_map_extract_from_url('https://www.google.com/maps/place/Salatiga,+Salatiga+City/@-7.3087,110.4967,13z/data=!8m2!3d-7.330523!4d110.508436');
+    ab_ok(
+        abs((float) ($extQ['lat'] ?? 0) - (-7.150668)) < 0.0001
+        && abs((float) ($extQ['lng'] ?? 0) - 108.147476) < 0.0001
+        && abs((float) ($extP['lat'] ?? 0) - (-7.330523)) < 0.0001
+        && abs((float) ($extP['lng'] ?? 0) - 110.508436) < 0.0001
+        && str_contains((string) ($extP['place_name'] ?? ''), 'Salatiga')
+        && (int) ($extP['zoom'] ?? 0) === 13,
+        'Ekstraksi koordinat pin (!3d!4d / ?q=), nama tempat, dan zoom Google Maps akurat'
+    );
+    $mapTileTest = wa_map_fetch_tiles_multi(15, [['x' => 26227, 'y' => 17037, 'dx' => 0, 'dy' => 0]]);
+    ab_ok(
+        !empty($mapTileTest[0]) && str_starts_with((string) $mapTileTest[0], "\x89PNG"),
+        'wa_map_fetch_tiles_multi mengambil tile peta PNG valid secara paralel'
+    );
+    if (extension_loaded('gd')) {
+        $mapCacheTmp = sys_get_temp_dir() . '/vst_map_test_' . bin2hex(random_bytes(4));
+        $pngBin = wa_map_render_preview_png(-7.150668, 108.147476, 15, $mapCacheTmp);
+        $pngSz  = is_string($pngBin) ? @getimagesizefromstring($pngBin) : false;
+        foreach (glob($mapCacheTmp . '/*') ?: [] as $mf) { @unlink($mf); }
+        @unlink($mapCacheTmp . '/.htaccess');
+        @rmdir($mapCacheTmp);
+        ab_ok(
+            is_string($pngBin) && str_starts_with($pngBin, "\x89PNG") && $pngSz && (int) $pngSz[0] === 320 && (int) $pngSz[1] === 140,
+            'wa_map_render_preview_png menghasilkan PNG 320x140 valid dengan pin lokasi'
+        );
+    }
 } catch (Throwable $e) {
     $fails++;
     echo '  ERROR ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n";

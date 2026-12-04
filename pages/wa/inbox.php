@@ -200,8 +200,17 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-file-preview-thumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--bs-border-color); }
 .wa-conv-item.is-pinned { border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, .05); }
 .wa-conv-item.is-pinned.active { background: rgba(13, 110, 253, .12); }
-.wa-loc-card { border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.04); border-radius: 10px; padding: .48rem .62rem; margin-top: .25rem; max-width: 100%; }
+.wa-loc-card { width: 286px; max-width: 100%; border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); border-radius: 10px; overflow: hidden; margin-top: .32rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 [data-bs-theme="dark"] .wa-loc-card { background: rgba(255,255,255,.06); }
+.wa-loc-map-wrap { position: relative; display: block; width: 100%; height: 128px; background: linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 100%); overflow: hidden; text-decoration: none; border-bottom: 1px solid var(--bs-border-color-translucent); }
+[data-bs-theme="dark"] .wa-loc-map-wrap { background: linear-gradient(135deg, #1f2933 0%, #2a3942 100%); }
+.wa-loc-map-img { width: 100%; height: 128px; object-fit: cover; display: block; transition: transform .2s ease; }
+.wa-loc-map-wrap:hover .wa-loc-map-img { transform: scale(1.03); }
+.wa-loc-map-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--bs-secondary-color); font-size: .73rem; }
+.wa-loc-map-badge { position: absolute; top: 6px; right: 6px; background: rgba(15, 23, 42, .72); color: #fff; font-size: .64rem; font-weight: 600; padding: 2px 7px; border-radius: 999px; backdrop-filter: blur(2px); }
+.wa-loc-body { padding: .48rem .6rem; }
+.wa-loc-title { font-weight: 600; font-size: .8rem; line-height: 1.25; color: var(--bs-body-color); word-break: break-word; }
+.wa-loc-addr { font-size: .71rem; line-height: 1.32; color: var(--bs-secondary-color); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .wa-img-zoom { cursor: zoom-in; }
 .wa-composer-shell { flex: 0 0 auto; padding: .45rem .75rem .55rem; background: transparent; position: relative; min-width: 0; max-width: 100%; }
 .wa-composer-box { background: var(--surface, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 16px; padding: .32rem .48rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; min-width: 0; max-width: 100%; overflow: hidden; }
@@ -804,6 +813,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var AI_SUMMARY_URL = APP + '/api/wa/ai_summary.php';
   var AI_FOLLOWUP_URL = APP + '/api/wa/ai_followup_draft.php';
   var IMPORT_FORM_URL = APP + '/api/wa/import_form_booking.php';
+  var MAP_PREVIEW_URL = APP + '/api/wa/map_preview.php';
 
   var state = {
     sessionId: 0,
@@ -868,7 +878,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     aiSummaryCtrl: null,
     activeFollowupId: 0,
     aiFollowupSeq: 0,
-    aiFollowupCtrl: null
+    aiFollowupCtrl: null,
+    mapPreviewCache: {},
+    mapPreviewInflight: {}
   };
 
   var elGrid = document.getElementById('waOmniGrid');
@@ -1588,21 +1600,142 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted text-decoration-none wa-btn-delete" data-mid="' + msgId + '" title="Hapus pesan"><i class="bi bi-trash"></i></button>';
   }
 
+  function extractCoordsFromMapUrl(url) {
+    var s = String(url || '');
+    var m = s.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)
+      || s.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?)[,%2C]+(-?\d+(?:\.\d+)?)/i)
+      || s.match(/\/search\/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)
+      || s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?)z)?/);
+    if (!m) return null;
+    var lat = parseFloat(m[1]);
+    var lng = parseFloat(m[2]);
+    if (!isFinite(lat) || !isFinite(lng) || lat < -85 || lat > 85 || lng < -180 || lng > 180) return null;
+    var mz = s.match(/,(\d+(?:\.\d+)?)z/);
+    var z = mz ? Math.round(parseFloat(mz[1])) : (m[3] ? Math.round(parseFloat(m[3])) : 15);
+    z = Math.max(12, Math.min(16, z || 15));
+    return { lat: lat, lng: lng, zoom: z };
+  }
+
+  function applyLocPreviewToCard(card, data) {
+    if (!card || !data || !data.ok) return;
+    card.removeAttribute('data-loc-hydrate');
+    var wrap = card.querySelector('.wa-loc-map-wrap');
+    if (wrap && data.img_url) {
+      var existingImg = wrap.querySelector('.wa-loc-map-img');
+      if (!existingImg) {
+        wrap.innerHTML = '<img class="wa-loc-map-img" loading="lazy" alt="Preview Lokasi" src="' + esc(data.img_url) + '">'
+          + '<span class="wa-loc-map-badge"><i class="bi bi-arrows-angle-expand me-1"></i>Lihat Peta</span>';
+      }
+      if (data.resolved_url) wrap.href = data.resolved_url;
+    }
+    var titleEl = card.querySelector('.wa-loc-title');
+    if (titleEl && data.title && (!titleEl.getAttribute('data-has-custom-title') || titleEl.textContent.trim() === 'Lokasi Google Maps')) {
+      titleEl.textContent = data.title;
+    }
+    var addrEl = card.querySelector('.wa-loc-addr');
+    var addrTxt = String(data.address || data.area || data.coords_label || '').trim();
+    if (addrEl && addrTxt) {
+      addrEl.textContent = addrTxt;
+      addrEl.title = addrTxt;
+    }
+    var openA = card.querySelector('.wa-btn-open-loc');
+    if (openA && data.resolved_url) {
+      openA.href = data.resolved_url;
+    }
+    if (data.address || data.title) {
+      var copyText = [data.title && data.title !== 'Lokasi Google Maps' ? data.title : '', data.address || ''].filter(Boolean).join(' — ');
+      var acts = card.querySelector('.wa-loc-actions');
+      if (acts && copyText && !acts.querySelector('.wa-btn-copy-addr')) {
+        var btnAddr = document.createElement('button');
+        btnAddr.type = 'button';
+        btnAddr.className = 'btn btn-sm btn-outline-success py-0 px-2 wa-btn-copy-addr';
+        btnAddr.style.fontSize = '.72rem';
+        btnAddr.setAttribute('data-loc-addr', copyText);
+        btnAddr.innerHTML = '<i class="bi bi-geo-alt me-1"></i>Salin Alamat';
+        acts.appendChild(btnAddr);
+      }
+    }
+  }
+
+  function hydrateLocCardsInDom() {
+    if (!elMsgContainer) return;
+    var cards = elMsgContainer.querySelectorAll('.wa-loc-card[data-loc-hydrate="1"]');
+    if (!cards.length) return;
+    cards.forEach(function (card) {
+      var u = card.getAttribute('data-loc-url') || '';
+      if (!u) return;
+      var cached = state.mapPreviewCache[u];
+      if (cached) {
+        if (cached.ok) {
+          applyLocPreviewToCard(card, cached);
+        } else {
+          card.removeAttribute('data-loc-hydrate');
+        }
+        return;
+      }
+      if (!state.mapPreviewInflight[u]) {
+        state.mapPreviewInflight[u] = fetch(MAP_PREVIEW_URL + '?url=' + encodeURIComponent(u))
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            state.mapPreviewCache[u] = d && d.ok ? d : { ok: false };
+            delete state.mapPreviewInflight[u];
+            return state.mapPreviewCache[u];
+          })
+          .catch(function () {
+            delete state.mapPreviewInflight[u];
+            return { ok: false };
+          });
+      }
+      state.mapPreviewInflight[u].then(function (res) {
+        if (res && res.ok) {
+          applyLocPreviewToCard(card, res);
+        } else {
+          card.removeAttribute('data-loc-hydrate');
+          var addrEl = card.querySelector('.wa-loc-addr');
+          if (addrEl && addrEl.getAttribute('data-loading') === '1') {
+            addrEl.textContent = u;
+          }
+          var wrap = card.querySelector('.wa-loc-map-wrap');
+          if (wrap && !wrap.querySelector('.wa-loc-map-img')) {
+            wrap.classList.add('d-none');
+          }
+        }
+      });
+    });
+  }
+
   function buildLocCardHtml(url, label) {
     var cleanUrl = String(url || '').trim();
     if (!cleanUrl) return '';
     var titleTxt = String(label || '').trim() || 'Lokasi Google Maps';
-    return '<div class="wa-loc-card">'
-      + '<div class="d-flex align-items-start gap-2">'
-      +   '<span class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:28px;height:28px"><i class="bi bi-geo-alt-fill"></i></span>'
-      +   '<div class="min-w-0 flex-grow-1">'
-      +     '<div class="fw-semibold small text-truncate">' + esc(titleTxt) + '</div>'
-      +     '<div class="text-muted text-truncate" style="font-size:.69rem">' + esc(cleanUrl) + '</div>'
+    var hasCustomTitle = Boolean(label && String(label).trim() && String(label).trim() !== 'Lokasi Google Maps');
+    var coords = extractCoordsFromMapUrl(cleanUrl);
+    var mapInner = '';
+    if (coords) {
+      var imgSrc = MAP_PREVIEW_URL
+        + '?mode=img&lat=' + encodeURIComponent(coords.lat.toFixed(6))
+        + '&lng=' + encodeURIComponent(coords.lng.toFixed(6))
+        + '&z=' + encodeURIComponent(String(coords.zoom));
+      mapInner = '<img class="wa-loc-map-img" loading="lazy" alt="Preview Peta Lokasi" src="' + esc(imgSrc) + '">'
+        + '<span class="wa-loc-map-badge"><i class="bi bi-arrows-angle-expand me-1"></i>Lihat Peta</span>';
+    } else {
+      mapInner = '<div class="wa-loc-map-placeholder"><i class="bi bi-map fs-5"></i><span>Memuat preview peta...</span></div>';
+    }
+    var subTxt = coords ? (coords.lat.toFixed(5) + ', ' + coords.lng.toFixed(5) + ' · Memuat alamat...') : 'Mengurai tautan Google Maps...';
+    return '<div class="wa-loc-card" data-loc-hydrate="1" data-loc-url="' + esc(cleanUrl) + '">'
+      + '<a href="' + esc(cleanUrl) + '" target="_blank" rel="noopener noreferrer" class="wa-loc-map-wrap" title="Buka di Google Maps">' + mapInner + '</a>'
+      + '<div class="wa-loc-body">'
+      +   '<div class="d-flex align-items-start gap-2">'
+      +     '<span class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:26px;height:26px"><i class="bi bi-geo-alt-fill" style="font-size:.82rem"></i></span>'
+      +     '<div class="min-w-0 flex-grow-1">'
+      +       '<div class="wa-loc-title"' + (hasCustomTitle ? ' data-has-custom-title="1"' : '') + '>' + esc(titleTxt) + '</div>'
+      +       '<div class="wa-loc-addr" data-loading="1">' + esc(subTxt) + '</div>'
+      +     '</div>'
       +   '</div>'
-      + '</div>'
-      + '<div class="d-flex flex-wrap gap-1 mt-2">'
-      +   '<a href="' + esc(cleanUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:.73rem"><i class="bi bi-map me-1"></i>Buka Maps</a>'
-      +   '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 wa-btn-copy-loc" data-loc-url="' + esc(cleanUrl) + '" style="font-size:.73rem"><i class="bi bi-copy me-1"></i>Salin Link</button>'
+      +   '<div class="d-flex flex-wrap gap-1 mt-2 wa-loc-actions">'
+      +     '<a href="' + esc(cleanUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2 wa-btn-open-loc" style="font-size:.72rem"><i class="bi bi-map me-1"></i>Buka Maps</a>'
+      +     '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 wa-btn-copy-loc" data-loc-url="' + esc(cleanUrl) + '" style="font-size:.72rem"><i class="bi bi-copy me-1"></i>Salin Link</button>'
+      +   '</div>'
       + '</div>'
       + '</div>';
   }
@@ -1930,6 +2063,16 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     if (zoomEl) {
       ev.preventDefault();
       openWaLightbox(zoomEl.getAttribute('data-wa-zoom-url') || zoomEl.getAttribute('href') || '', zoomEl.getAttribute('data-wa-zoom-title') || '');
+      return;
+    }
+    var addrBtn = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-copy-addr') : null;
+    if (addrBtn) {
+      var addrStr = addrBtn.getAttribute('data-loc-addr') || '';
+      if (addrStr) {
+        copyTextToClipboard(addrStr).then(function (ok) {
+          showJumpToast(ok ? 'Alamat lokasi tersalin ke clipboard.' : 'Gagal menyalin alamat.', 2000);
+        });
+      }
       return;
     }
     var locBtn = ev.target && ev.target.closest ? ev.target.closest('.wa-btn-copy-loc') : null;
@@ -3241,6 +3384,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           if (frag) {
             elMsgContainer.insertAdjacentHTML('beforeend', frag);
             syncDateDividers();
+            hydrateLocCardsInDom();
             if (isInitial || wasNearBottom) {
               elMsgScroll.scrollTop = elMsgScroll.scrollHeight;
             }
@@ -3284,6 +3428,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         if (frag) {
           elMsgContainer.insertAdjacentHTML('afterbegin', frag);
           syncDateDividers();
+          hydrateLocCardsInDom();
           elMsgScroll.scrollTop = elMsgScroll.scrollHeight - prevH;
         }
         state.hasOlder = Boolean(d.has_older);
