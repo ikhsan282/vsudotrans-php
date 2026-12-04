@@ -189,6 +189,46 @@ try {
 
     $dupCheck = bot_staff_check_duplicate($db, $CID, 'travel', (int) $pax['id'], (string) $parsed['date'], (string) $parsed['time']);
     ab_ok($dupCheck !== null && (int) $dupCheck['id'] === (int) $created['id'], 'Deteksi duplikasi menangkap booking yang sama bila diimport ulang');
+
+    echo "=== 4. Multi-Form Ringkas & Form AI Helper (Kasus 2 Form PP) ===\n";
+    require_once __DIR__ . '/../includes/wa_ai_summary_helper.php';
+    $convSample = ['company_id' => $CID, 'contact_name' => 'Fiii', 'phone' => '6282129643943', 'is_group' => 0];
+    $form1 = "*Form Pemesanan Tiket Travel Door to door*\n_________________________________________\n*https://mauratransmandiri.com*\n\n*👱‍♂️Nama* : Rainaldi Putra Krisnadi\n*📱No Hp* : +62 812-2037-7585\n*🏠 Alamat Penjemputan* : CBC Cengkareng Business City Jl. Atang Sanjaya\n*🚘 Alamat Tujuan* : Jl. Raya Malangbong-Ciawi Kabupaten Tasikmalaya\n*👨‍👦‍👦 Jumlah Tiket/Kursi* : 1\n*📆 Hari & Tanggal* : Jum’at 11 Des 2026\n*⏰ Jam Berangkat* : 07.00 malam\n*🛍 Barang bawaan* : Tas gendong\n*💰 Tarif* : 250k\n\n*𝙽𝙾𝚃𝙴* : \n1. Jika barang bawaan lebih dari satu harap info ke admin\n2. Jika ada keperluan kejar waktu disarankan memilih travel carter\n\nTerimakasih";
+    $form2 = "*Form Pemesanan Tiket Travel Door to door*\n_________________________________________\n*https://mauratransmandiri.com*\n\n*👱‍♂️Nama* : Rainaldi Putra Krisnadi\n*📱No Hp* : +62 812-2037-7585\n*🏠 Alamat Penjemputan* : Jl. Raya Malangbong-Ciawi Kabupaten Tasikmalaya\n*🚘 Alamat Tujuan* : CBC Cengkareng Business City Jl.Atang Sanjaya\n*👨‍👦‍👦 Jumlah Tiket/Kursi* : 1\n*📆 Hari & Tanggal* : Minggu 13 Des 2026\n*⏰ Jam Berangkat* : 9 malam\n*🛍 Barang bawaan* : Tas gendong\n*💰 Tarif* : 250k\n\n*𝙽𝙾𝚃𝙴* : \n1. Jika barang bawaan lebih dari satu harap info ke admin";
+    $rowsSample = [
+        ['direction' => 'in',  'msg_type' => 'text', 'body' => 'kak travel carter itu apa', 'wa_timestamp' => '2026-12-04 20:59:46'],
+        ['direction' => 'out', 'msg_type' => 'text', 'body' => 'travel private = carter 1 mobil kak', 'wa_timestamp' => '2026-12-04 21:00:24', 'sender_name' => 'Admin'],
+        ['direction' => 'in',  'msg_type' => 'text', 'body' => $form1, 'wa_timestamp' => '2026-12-04 21:08:53'],
+        ['direction' => 'in',  'msg_type' => 'text', 'body' => $form2, 'wa_timestamp' => '2026-12-04 21:13:02'],
+        ['direction' => 'in',  'msg_type' => 'text', 'body' => 'ini untuk pulangnya kak', 'wa_timestamp' => '2026-12-04 21:13:12'],
+        ['direction' => 'out', 'msg_type' => 'text', 'body' => 'mobilnya avanza kak', 'wa_timestamp' => '2026-12-04 21:28:49', 'sender_name' => 'Admin'],
+    ];
+    $trTxt = wa_ai_summary_build_transcript($convSample, $rowsSample, 6000);
+    ab_ok(
+        str_contains($trTxt, '11 Des 2026')
+        && str_contains($trTxt, '13 Des 2026')
+        && str_contains($trTxt, '250k')
+        && str_contains($trTxt, 'Malangbong-Ciawi Kabupaten Tasikmalaya')
+        && !str_contains($trTxt, 'disarankan memilih travel carter'),
+        'Transkrip AI menjaga seluruh isi 2 form PP tanpa terpotong 190 karakter & membuang boilerplate NOTE'
+    );
+    $fbMulti = wa_ai_summary_fallback_data($convSample, $rowsSample, wa_ai_summary_default_form($convSample));
+    $fList   = $fbMulti['forms'] ?? [];
+    ab_ok(
+        count($fList) === 2
+        && ($fList[0]['service_type'] ?? '') === 'travel'
+        && ($fList[1]['service_type'] ?? '') === 'travel'
+        && ($fList[0]['customer_name'] ?? '') === 'Rainaldi Putra Krisnadi'
+        && str_contains((string) ($fList[0]['travel_date'] ?? ''), '11 Desember 2026')
+        && str_contains((string) ($fList[1]['travel_date'] ?? ''), '13 Desember 2026')
+        && str_contains((string) ($fList[0]['departure_time'] ?? ''), '19:00')
+        && str_contains((string) ($fList[1]['departure_time'] ?? ''), '21:00')
+        && str_contains((string) ($fList[0]['price_or_dp'] ?? ''), 'Rp 250.000')
+        && str_contains((string) ($fList[0]['pickup_address'] ?? ''), 'Cengkareng')
+        && str_contains((string) ($fList[1]['pickup_address'] ?? ''), 'Tasikmalaya')
+        && !str_contains((string) ($fList[0]['route_or_package'] ?? ''), 'carter itu apa'),
+        'Fallback deterministik mengekstrak tepat 2 form Travel PP lengkap (Berangkat 11 Des & Pulang 13 Des)'
+    );
 } catch (Throwable $e) {
     $fails++;
     echo '  ERROR ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n";

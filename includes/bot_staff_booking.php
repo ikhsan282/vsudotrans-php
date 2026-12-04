@@ -127,19 +127,20 @@ function bot_staff_strip_boilerplate(string $text): string
         if ($trimmed === '') {
             continue;
         }
-        if (preg_match('/^[_=\-\*~─═]{3,}$/u', $trimmed)) {
+        $plain = trim((string) preg_replace('/[*_~]+/u', '', $trimmed));
+        if ($plain === '' || preg_match('/^[_=\-\*~─═]{3,}$/u', $trimmed)) {
             continue;
         }
-        if (preg_match('/^https?:\/\/\S+$/i', $trimmed)) {
+        if (preg_match('/^https?:\/\/\S+$/i', $plain)) {
             continue;
         }
-        if (preg_match('/^(?:form\s+pemesanan\b|note\b\s*[:\-]|catatan\s+umum\s*[:\-]|terima\s*kasih\b)/i', $trimmed)) {
-            if (preg_match('/^(?:note\b|catatan\s+umum)\s*[:\-]/i', $trimmed)) {
+        if (preg_match('/^(?:form\s+pemesanan\b|note\b\s*[:\-]|catatan\s+umum\s*[:\-]|terima\s*kasih\b)/i', $plain)) {
+            if (preg_match('/^(?:note\b|catatan\s+umum)\s*[:\-]/i', $plain)) {
                 break; // Blok NOTE template & seterusnya di bagian bawah form
             }
             continue;
         }
-        if (preg_match('/^\d+\.\s*jika\s+(?:barang\s+bawaan|ada\s+keperluan)/i', $trimmed)) {
+        if (preg_match('/^\d+\.\s*jika\s+(?:barang\s+bawaan|ada\s+keperluan)/i', $plain)) {
             continue;
         }
         $kept[] = $line;
@@ -756,10 +757,13 @@ function bot_staff_parse_form_text(mysqli $db, int $cid, string $rawText, string
             continue;
         }
 
-        if (preg_match('/^([a-zA-Z0-9\s\/&().\-]{2,45}?)\s*:\s*(.*)$/u', $stripped, $kv)) {
+        if (preg_match('/^([a-zA-Z0-9\s\/&().\-]{2,45}?)[*_~\s]*:\s*(.*)$/u', $stripped, $kv)) {
             $lbl = mb_strtolower(trim($kv[1]), 'UTF-8');
             $lbl = (string) preg_replace('/\s+/', ' ', $lbl);
-            $val = trim($kv[2]);
+            $val = trim($kv[2], " \t\r\n");
+            if (strlen($val) >= 2 && str_starts_with($val, '*') && str_ends_with($val, '*')) {
+                $val = trim($val, "* \t\r\n");
+            }
             $lastKey = null;
 
             if (preg_match('/^(?:nama(?:\s+lengkap|\s+penumpang|\s+pelanggan|\s+pemesan)?|atas\s+nama|a\.?\s*n\.?|pemesan|penumpang)$/i', $lbl)) {

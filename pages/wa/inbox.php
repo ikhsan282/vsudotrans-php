@@ -142,6 +142,12 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-ai-form-cell { min-width: 0; }
 .wa-ai-form-lbl { display: block; font-size: .67rem; font-weight: 600; color: var(--bs-secondary-color); margin-bottom: 1px; }
 .wa-ai-form-ctrl { width: 100%; min-width: 0; font-size: .75rem !important; padding: .2rem .4rem !important; line-height: 1.3 !important; }
+.wa-ai-form-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: .45rem; }
+.wa-ai-form-pill { border: 1px solid rgba(13,110,253,.3); background: var(--bs-body-bg); color: var(--bs-primary); border-radius: 999px; font-size: .68rem; font-weight: 600; padding: 2px 8px; cursor: pointer; line-height: 1.3; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-ai-form-pill:hover { background: rgba(13,110,253,.09); }
+.wa-ai-form-pill.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
+[data-bs-theme="dark"] .wa-ai-form-pill { background: #1c272e; border-color: rgba(110,168,254,.35); color: #8bb9fe; }
+[data-bs-theme="dark"] .wa-ai-form-pill.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
 .wa-quote-box { display: flex; align-items: flex-start; gap: .32rem; border-left: 3px solid var(--bs-primary); padding: .3rem .55rem; margin-bottom: .35rem; font-size: .75rem; line-height: 1.35; max-width: 100%; min-width: 0; overflow: hidden; background: rgba(0,0,0,.06); border-radius: 5px; }
 .wa-quote-box-txt { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
 .wa-quote-box.wa-quote-jump { cursor: pointer; transition: background-color .15s, transform .1s; user-select: none; }
@@ -2149,6 +2155,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     var ac = state.activeConv || {};
     var isGrp = Number(ac.is_group || 0) === 1;
     return {
+      label: '',
       service_type: 'travel',
       customer_name: !isGrp ? String(ac.contact_name || '') : String(ac.contact_name || ''),
       phone: !isGrp ? String(ac.phone || '') : '',
@@ -2165,21 +2172,64 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     };
   }
 
-  function readAiSummaryForm() {
+  function normalizeAiFormsFromResponse(d) {
+    var arr = [];
+    if (d && Array.isArray(d.forms) && d.forms.length) {
+      d.forms.forEach(function (item) {
+        if (item && typeof item === 'object') {
+          arr.push(Object.assign(defaultAiFormObj(), item));
+        }
+      });
+    } else if (d && d.form && typeof d.form === 'object') {
+      arr.push(Object.assign(defaultAiFormObj(), d.form));
+    }
+    return arr.length ? arr : [defaultAiFormObj()];
+  }
+
+  function renderAiFormPillsHtml(forms, activeIdx) {
+    if (!Array.isArray(forms) || forms.length <= 1) return '';
+    var idx = Math.max(0, Math.min(forms.length - 1, Number(activeIdx || 0)));
+    var html = '<span class="badge bg-info-subtle text-info-emphasis border me-1" style="font-size:.66rem">' + forms.length + ' Form</span>';
+    forms.forEach(function (fm, i) {
+      var lbl = String((fm && fm.label) || '').trim() || ('Form ' + (i + 1) + (fm && fm.travel_date ? (' · ' + fm.travel_date) : ''));
+      html += '<button type="button" class="wa-ai-form-pill' + (i === idx ? ' active' : '') + '" data-ai-fidx="' + i + '" title="' + esc(lbl) + '">' + esc(lbl) + '</button>';
+    });
+    return html;
+  }
+
+  function readAiSummaryForm(existingLabel) {
     var wrap = document.getElementById('waAiFormWrap');
     var f = defaultAiFormObj();
+    if (typeof existingLabel === 'string') f.label = existingLabel;
     if (!wrap) return f;
     Object.keys(f).forEach(function (k) {
+      if (k === 'label') return;
       var el = wrap.querySelector('[data-ai-f="' + k + '"]');
       if (el) f[k] = String(el.value || '').trim();
     });
     return f;
   }
 
+  function syncActiveAiFormToCache() {
+    var cid = state.convId;
+    var c = cid && state.aiSummaryCache && state.aiSummaryCache[String(cid)];
+    if (!c) return null;
+    if (!Array.isArray(c.forms) || !c.forms.length) {
+      c.forms = [Object.assign(defaultAiFormObj(), c.form || {})];
+    }
+    var idx = Math.max(0, Math.min(c.forms.length - 1, Number(c.activeFormIdx || 0)));
+    var prevLabel = (c.forms[idx] && c.forms[idx].label) || '';
+    var cur = readAiSummaryForm(prevLabel);
+    c.forms[idx] = cur;
+    c.form = cur;
+    return cur;
+  }
+
   function applyAiSummaryFormToDom(formObj) {
     var wrap = document.getElementById('waAiFormWrap');
     if (!wrap || !formObj) return;
     Object.keys(formObj).forEach(function (k) {
+      if (k === 'label') return;
       var el = wrap.querySelector('[data-ai-f="' + k + '"]');
       if (el) el.value = String(formObj[k] || '');
     });
@@ -2205,14 +2255,20 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       bBtn.classList.add('d-none');
       return;
     }
-    bBtn.innerHTML = '<i class="bi bi-box-arrow-up-right me-1"></i>' + esc(target.label);
+    bBtn.classList.remove('d-none');
+    var c = state.convId && state.aiSummaryCache && state.aiSummaryCache[String(state.convId)];
+    var multiSuffix = (c && Array.isArray(c.forms) && c.forms.length > 1)
+      ? (' (Form ' + (Number(c.activeFormIdx || 0) + 1) + ')')
+      : '';
+    bBtn.innerHTML = '<i class="bi bi-box-arrow-up-right me-1"></i>' + esc(target.label + multiSuffix);
   }
 
-  function formatAiFormAsText(f) {
+  function formatAiFormAsText(f, customTitle) {
     if (!f) f = readAiSummaryForm();
     var svcMap = { travel: 'TRAVEL', rental: 'RENTAL / CHARTER', tour: 'PAKET WISATA', other: 'LAYANAN UMUM' };
     var payMap = { belum_bayar: 'Belum Bayar', dp: 'Proses DP / Transfer', lunas: 'Lunas', negosiasi: 'Penawaran / Nego' };
-    var lines = ['*FORM PESANAN — ' + (svcMap[f.service_type] || 'TRAVEL') + '*'];
+    var headTitle = customTitle ? String(customTitle) : ('FORM PESANAN — ' + (svcMap[f.service_type] || 'TRAVEL'));
+    var lines = ['*' + headTitle + '*'];
     if (f.customer_name) lines.push('Nama: ' + f.customer_name);
     if (f.phone) lines.push('No. HP: ' + f.phone);
     if (f.route_or_package) lines.push('Rute / Paket: ' + f.route_or_package);
@@ -2228,23 +2284,41 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return lines.join('\n');
   }
 
+  function formatAllAiFormsAsText(c) {
+    syncActiveAiFormToCache();
+    var entry = c || (state.convId && state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]);
+    if (entry && Array.isArray(entry.forms) && entry.forms.length > 1) {
+      return entry.forms.map(function (fm, idx) {
+        var title = (fm && fm.label) ? fm.label : ('Form ' + (idx + 1));
+        return formatAiFormAsText(fm, title);
+      }).join('\n\n');
+    }
+    return formatAiFormAsText(readAiSummaryForm());
+  }
+
   function formatAiMetaBadge(c) {
     if (!c) return '';
     var src = c.cached ? 'Cache' : (c.source === 'ai' ? 'AI' : 'Otomatis');
     var sec = (typeof c.elapsed_ms === 'number' && c.elapsed_ms >= 0)
       ? ((c.elapsed_ms / 1000).toFixed(c.elapsed_ms < 1000 ? 2 : 1) + 'd')
       : '';
-    return [src, sec, (c.msg_count ? (c.msg_count + ' pesan') : '')].filter(Boolean).join(' · ');
+    var fc = (Array.isArray(c.forms) && c.forms.length > 1) ? (c.forms.length + ' form') : '';
+    return [src, sec, fc, (c.msg_count ? (c.msg_count + ' pesan') : '')].filter(Boolean).join(' · ');
   }
 
   function buildAiSummaryCardHtml(convId, canReplyCur) {
     var cached = (state.aiSummaryCache && state.aiSummaryCache[String(convId)]) || null;
-    var f = (cached && cached.form) ? cached.form : defaultAiFormObj();
+    var forms = cached ? normalizeAiFormsFromResponse(cached) : [defaultAiFormObj()];
+    var activeFIdx = cached ? Math.max(0, Math.min(forms.length - 1, Number(cached.activeFormIdx || 0))) : 0;
+    var f = forms[activeFIdx] || defaultAiFormObj();
     var activeTab = (cached && cached.tab === 'summary') ? 'summary' : 'form';
     var metaTxt = cached ? formatAiMetaBadge(cached) : '';
     var actCls = cached ? '' : ' d-none';
     var canAnyBooking = (CAN_TRAVEL_FORM || CAN_RENTAL_FORM || CAN_TOUR_FORM);
     var bTarget = aiBookingTypeFromForm(f);
+    var bMultiSuffix = (cached && forms.length > 1) ? (' (Form ' + (activeFIdx + 1) + ')') : '';
+    var pillsInner = cached ? renderAiFormPillsHtml(forms, activeFIdx) : '';
+    var pillsCls = (cached && activeTab === 'form' && pillsInner) ? '' : ' d-none';
     var bodyHtml = cached
       ? ('<div class="wa-ai-summary-txt mt-2' + (activeTab === 'summary' ? '' : ' d-none') + '" id="waAiSummaryBody">' + formatWaText(cached.summary, { isNote: false }) + '</div>')
       : '<div class="wa-ai-summary-txt text-muted mt-2' + (activeTab === 'summary' ? '' : ' d-none') + '" id="waAiSummaryBody">Klik "Ringkas &amp; Isi Form" untuk mengekstrak chat menjadi form terstruktur &amp; poin ringkasan.</div>';
@@ -2331,13 +2405,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       + '</div>'
       + (!cached ? '<div class="text-muted mt-2" id="waAiEmptyHint" style="font-size:.75rem">Otomatis ekstrak pesan chat menjadi Form Pesanan siap edit + ringkasan singkat.</div>' : '')
       + '<div class="alert alert-danger py-1 px-2 small mt-2 mb-0 d-none" id="waAiErrBox"></div>'
+      + '<div id="waAiFormPills" class="wa-ai-form-pills' + pillsCls + '">' + pillsInner + '</div>'
       + formHtml
       + bodyHtml
       + '<div class="d-flex flex-wrap gap-1 mt-2' + actCls + '" id="waAiActionRow">'
       +   '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="waAiSummaryCopyBtn" title="Salin teks form/ringkasan"><i class="bi bi-copy me-1"></i>Salin</button>'
       +   (canReplyCur ? '<button type="button" class="btn btn-sm btn-outline-success py-0 px-2" id="waAiSummaryToChatBtn" title="Masukkan form ke kolom ketik chat"><i class="bi bi-chat-left-text me-1"></i>Ke Chat</button>' : '')
       +   (canReplyCur ? '<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" id="waAiSummarySaveNoteBtn" title="Simpan ke Catatan Internal"><i class="bi bi-journal-plus me-1"></i>Simpan Catatan</button>' : '')
-      +   (canAnyBooking && bTarget ? ('<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="waAiSummaryBookingBtn" title="Buka Form Booking ERP &amp; isi otomatis"><i class="bi bi-box-arrow-up-right me-1"></i>' + esc(bTarget.label) + '</button>') : '')
+      +   (canAnyBooking && bTarget ? ('<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="waAiSummaryBookingBtn" title="Buka Form Booking ERP &amp; isi otomatis"><i class="bi bi-box-arrow-up-right me-1"></i>' + esc(bTarget.label + bMultiSuffix) + '</button>') : '')
       + '</div>'
       + '</div>';
   }
@@ -2413,9 +2488,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           return;
         }
         if (hintEl) hintEl.classList.add('d-none');
+        var formsList = normalizeAiFormsFromResponse(d);
         var cacheEntry = {
           summary: String(d.summary || ''),
-          form: Object.assign(defaultAiFormObj(), d.form || {}),
+          form: formsList[0],
+          forms: formsList,
+          activeFormIdx: 0,
           source: String(d.source || 'fallback'),
           cached: Boolean(d.cached),
           elapsed_ms: Number(d.elapsed_ms || 0),
@@ -2426,6 +2504,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         };
         state.aiSummaryCache[String(cid)] = cacheEntry;
         applyAiSummaryFormToDom(cacheEntry.form);
+        var pillsEl = document.getElementById('waAiFormPills');
+        if (pillsEl) {
+          var pHtml = renderAiFormPillsHtml(cacheEntry.forms, 0);
+          pillsEl.innerHTML = pHtml;
+          pillsEl.classList.toggle('d-none', !pHtml || cacheEntry.tab === 'summary');
+        }
         if (bodyEl) {
           bodyEl.classList.remove('text-danger', 'text-muted');
           bodyEl.innerHTML = formatWaText(cacheEntry.summary, { isNote: false });
@@ -2480,6 +2564,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         openChatByPhone(f.phone, f.customer_name || '');
       });
     }
+    var pillsEl = document.getElementById('waAiFormPills');
     if (tabsEl) {
       tabsEl.querySelectorAll('.wa-ai-tab-btn').forEach(function (tb) {
         tb.addEventListener('click', function () {
@@ -2490,31 +2575,42 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           tabsEl.querySelectorAll('.wa-ai-tab-btn').forEach(function (b) {
             b.classList.toggle('active', b === tb);
           });
+          if (pillsEl) {
+            pillsEl.classList.toggle('d-none', nextTab !== 'form' || !pillsEl.innerHTML.trim());
+          }
           if (formWrap) formWrap.classList.toggle('d-none', nextTab !== 'form');
           if (bodyEl) bodyEl.classList.toggle('d-none', nextTab !== 'summary');
         });
       });
     }
+    if (pillsEl) {
+      pillsEl.addEventListener('click', function (ev) {
+        var pill = ev.target && ev.target.closest ? ev.target.closest('[data-ai-fidx]') : null;
+        if (!pill) return;
+        var c = state.convId && state.aiSummaryCache && state.aiSummaryCache[String(state.convId)];
+        if (!c || !Array.isArray(c.forms) || !c.forms.length) return;
+        syncActiveAiFormToCache();
+        var nextIdx = Math.max(0, Math.min(c.forms.length - 1, Number(pill.getAttribute('data-ai-fidx') || 0)));
+        c.activeFormIdx = nextIdx;
+        c.form = c.forms[nextIdx];
+        pillsEl.innerHTML = renderAiFormPillsHtml(c.forms, nextIdx);
+        applyAiSummaryFormToDom(c.form);
+      });
+    }
     if (formWrap) {
       formWrap.addEventListener('input', function () {
-        var cur = readAiSummaryForm();
-        if (state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]) {
-          state.aiSummaryCache[String(state.convId)].form = cur;
-        }
+        syncActiveAiFormToCache();
         syncAiBookingBtnLabel();
       });
       formWrap.addEventListener('change', function () {
-        var cur = readAiSummaryForm();
-        if (state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]) {
-          state.aiSummaryCache[String(state.convId)].form = cur;
-        }
+        syncActiveAiFormToCache();
         syncAiBookingBtnLabel();
       });
     }
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
         var c = state.aiSummaryCache && state.aiSummaryCache[String(state.convId)];
-        var txt = (c && c.tab === 'summary' && c.summary) ? c.summary : formatAiFormAsText();
+        var txt = (c && c.tab === 'summary' && c.summary) ? c.summary : formatAllAiFormsAsText(c);
         if (!txt) return;
         copyTextToClipboard(txt).then(function (ok) {
           if (!ok) return;
@@ -2528,7 +2624,8 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }
     if (toChatBtn && elMsgInput) {
       toChatBtn.addEventListener('click', function () {
-        var txt = formatAiFormAsText();
+        var c = state.aiSummaryCache && state.aiSummaryCache[String(state.convId)];
+        var txt = formatAllAiFormsAsText(c);
         if (!txt) return;
         elMsgInput.value = txt;
         elMsgInput.dispatchEvent(new Event('input'));
@@ -2542,7 +2639,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         var c = state.aiSummaryCache && state.aiSummaryCache[String(cid)];
         if (!cid || !c || saveBtn.disabled) return;
         saveBtn.disabled = true;
-        var noteBody = '[Form Ringkasan AI]\n' + formatAiFormAsText() + (c.summary ? ('\n\n' + c.summary) : '');
+        var noteBody = '[Form Ringkasan AI]\n' + formatAllAiFormsAsText(c) + (c.summary ? ('\n\n' + c.summary) : '');
         var fd = new FormData();
         fd.append('csrf_token', CSRF);
         fd.append('conv_id', String(cid));
