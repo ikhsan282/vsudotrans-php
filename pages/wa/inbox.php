@@ -168,6 +168,9 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 [data-bs-theme="dark"] .wa-msg-body .wa-md-quote { background: rgba(255,255,255,.06); border-left-color: #6ea8fe; }
 [data-bs-theme="dark"] .wa-bubble.out .wa-msg-body a { color: #8ef5c8; }
 [data-bs-theme="dark"] .wa-bubble.in .wa-msg-body a { color: #6ea8fe; }
+.wa-phone-link { color: #157347 !important; font-weight: 500; text-decoration: underline dotted !important; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; word-break: normal !important; }
+.wa-phone-link:hover { text-decoration: underline solid !important; }
+[data-bs-theme="dark"] .wa-phone-link { color: #75e8a8 !important; }
 .wa-composer-shell { flex: 0 0 auto; padding: .45rem .75rem .55rem; background: transparent; position: relative; }
 .wa-composer-box { background: var(--surface, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 16px; padding: .32rem .48rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; }
 html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; border-color: #2a3942 !important; }
@@ -588,6 +591,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     quotedWamid: '',
     isSending: false,
     isLoadingOlder: false,
+    isOpeningPhoneChat: false,
     jumpToastTimer: null,
     pollTimer: null,
     pollSeq: 0,
@@ -736,6 +740,18 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     return d.innerHTML;
   }
 
+  function normalizeWaPhone62(raw) {
+    var d = String(raw == null ? '' : raw).replace(/\D+/g, '');
+    if (!d) return '';
+    if (d.indexOf('08') === 0 && d.length >= 10 && d.length <= 14) {
+      d = '62' + d.slice(1);
+    }
+    if (d.indexOf('628') === 0 && d.length >= 11 && d.length <= 15) {
+      return d;
+    }
+    return '';
+  }
+
   function formatWaText(raw, opts) {
     var isNote = Boolean(opts && opts.isNote);
     var src = String(raw == null ? '' : raw);
@@ -815,6 +831,16 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       });
     }
 
+    var phones = [];
+    safe = safe.replace(/(^|[\s(>\[,:;\/])((?:\+?62[\s.-]?8|08)(?:[\d\s.-]{7,16}\d))(?=$|[\s.,!?:;)\]<\/])/g, function (full, lead, rawPh) {
+      if (/[\s.-]{2,}/.test(rawPh)) return full;
+      var p62 = normalizeWaPhone62(rawPh);
+      if (!p62) return full;
+      var idx = phones.length;
+      phones.push('<a href="#" class="wa-phone-link" data-wa-phone="' + esc(p62) + '" title="Buka chat WhatsApp ' + esc(p62) + '"><i class="bi bi-whatsapp me-1" style="font-size:.78em"></i>' + rawPh + '</a>');
+      return lead + '%%WAPHONE' + idx + '%%';
+    });
+
     var lines = safe.split(/\r?\n/);
     var outLines = lines.map(function (ln) {
       var trimLn = ln.trim();
@@ -837,6 +863,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     });
 
     var html = outLines.join('');
+    html = html.replace(/%%WAPHONE(\d+)%%/g, function (_m, i) { return phones[Number(i)] || ''; });
     html = html.replace(/%%WAMENTION(\d+)%%/g, function (_m, i) { return mentions[Number(i)] || ''; });
     html = html.replace(/%%WAURL(\d+)%%/g, function (_m, i) { return urls[Number(i)] || ''; });
     html = html.replace(/%%WACODE(\d+)%%/g, function (_m, i) { return codes[Number(i)] || ''; });
@@ -2027,7 +2054,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       + '</div>'
       + '<div class="wa-ai-form-cell">'
       +   '<label class="wa-ai-form-lbl">No. HP / WA</label>'
-      +   '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="phone" value="' + esc(f.phone) + '" placeholder="628xxx">'
+      +   '<div class="input-group input-group-sm">'
+      +     '<input type="text" class="form-control form-control-sm wa-ai-form-ctrl" data-ai-f="phone" value="' + esc(f.phone) + '" placeholder="628xxx">'
+      +     '<button type="button" class="btn btn-outline-success px-2" id="waAiSummaryChatPhoneBtn" title="Buka ruang chat WA nomor ini" aria-label="Buka chat nomor ini"><i class="bi bi-whatsapp"></i></button>'
+      +   '</div>'
       + '</div>'
       + '<div class="wa-ai-form-full">'
       +   '<label class="wa-ai-form-lbl">Rute / Paket / Armada</label>'
@@ -2205,6 +2235,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
 
   function bindAiSummaryHandlers() {
     var btn = document.getElementById('waAiSummaryBtn');
+    var chatPhoneBtn = document.getElementById('waAiSummaryChatPhoneBtn');
     var copyBtn = document.getElementById('waAiSummaryCopyBtn');
     var toChatBtn = document.getElementById('waAiSummaryToChatBtn');
     var saveBtn = document.getElementById('waAiSummarySaveNoteBtn');
@@ -2217,6 +2248,16 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       btn.addEventListener('click', function () {
         var hasCached = Boolean(state.aiSummaryCache && state.aiSummaryCache[String(state.convId)]);
         runAiSummary(hasCached);
+      });
+    }
+    if (chatPhoneBtn) {
+      chatPhoneBtn.addEventListener('click', function () {
+        var f = readAiSummaryForm();
+        if (!f || !normalizeWaPhone62(f.phone)) {
+          showJumpToast('Masukkan nomor WhatsApp yang valid terlebih dahulu (contoh: 0812xxxx / 62812xxxx).', 2600);
+          return;
+        }
+        openChatByPhone(f.phone, f.customer_name || '');
       });
     }
     if (tabsEl) {
@@ -2365,9 +2406,14 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         + '<div class="mt-2"><a href="' + esc(APP + '/pages/transport/passengers/form.php') + '" target="_blank" class="btn btn-sm btn-success py-0 px-2"><i class="bi bi-person-plus me-1"></i>Tambah Penumpang</a></div>'
         + '</div>';
     } else {
+      var paxPhoneRaw = String(pax.phone_number || '');
+      var paxPhone62 = normalizeWaPhone62(paxPhoneRaw);
+      var paxPhoneHtml = paxPhone62
+        ? '<a href="#" class="wa-phone-link" data-wa-phone="' + esc(paxPhone62) + '" data-wa-name="' + esc(pax.name || '') + '" title="Buka chat WhatsApp ' + esc(paxPhone62) + '"><i class="bi bi-whatsapp me-1" style="font-size:.82em"></i>' + esc(paxPhoneRaw) + '</a>'
+        : esc(paxPhoneRaw);
       html += '<div class="card border mb-3"><div class="card-body p-2">'
         + '<div class="fw-bold">' + esc(pax.name) + '</div>'
-        + '<div class="text-muted small">' + esc(pax.code || '') + ' · ' + esc(pax.phone_number || '') + '</div>'
+        + '<div class="text-muted small">' + esc(pax.code || '') + (paxPhoneRaw ? (' · ' + paxPhoneHtml) : '') + '</div>'
         + (pax.note ? '<div class="text-muted small mt-1">' + esc(pax.note) + '</div>' : '')
         + '</div></div>';
     }
@@ -3803,46 +3849,154 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elNewChatErr = document.getElementById('waNewChatErr');
   var elNewChatSubmit = document.getElementById('waNewChatSubmit');
 
+  function openNewChatModal(prefillPhone, prefillName) {
+    if (!elNewChatModalEl) return;
+    if (elNewChatErr) { elNewChatErr.textContent = ''; elNewChatErr.classList.add('d-none'); }
+    if (elNewChatPhone) elNewChatPhone.value = prefillPhone ? String(prefillPhone) : '';
+    if (elNewChatName) elNewChatName.value = prefillName ? String(prefillName) : '';
+    if (elNewChatMsg) elNewChatMsg.value = '';
+    if (elNewChatSess) {
+      var opts = '';
+      var writableSess = (state.sessions || []).filter(function (s) {
+        return Number(s.access_can_reply === undefined ? 1 : s.access_can_reply) === 1;
+      });
+      var defaultSid = state.sessionId > 0 ? state.sessionId : 0;
+      if (!writableSess.some(function (s) { return Number(s.id) === defaultSid; })) {
+        defaultSid = 0;
+      }
+      if (!defaultSid && writableSess.length) {
+        var pref = writableSess.find(function (s) { return s.status === 'connected' && s.session_type !== 'bot_hermes'; })
+          || writableSess.find(function (s) { return s.status === 'connected'; })
+          || writableSess[0];
+        if (pref) defaultSid = Number(pref.id || 0);
+      }
+      writableSess.forEach(function (s) {
+        var sid = Number(s.id || 0);
+        opts += '<option value="' + sid + '"' + (sid === defaultSid ? ' selected' : '') + '>'
+          + esc(s.label || ('Perangkat #' + sid))
+          + (s.phone_number ? (' (' + esc(s.phone_number) + ')') : '')
+          + (s.status === 'connected' ? ' — Terhubung' : (' — ' + esc(s.status || 'Offline')))
+          + '</option>';
+      });
+      elNewChatSess.innerHTML = opts || '<option value="0">Tidak ada perangkat WA dengan akses kirim</option>';
+      if (elNewChatSubmit) elNewChatSubmit.disabled = (writableSess.length === 0);
+      if (!writableSess.length && elNewChatErr) {
+        elNewChatErr.textContent = 'Anda belum memiliki akses kirim pada perangkat WhatsApp mana pun.';
+        elNewChatErr.classList.remove('d-none');
+      }
+    }
+    if (window.bootstrap) {
+      window.bootstrap.Modal.getOrCreateInstance(elNewChatModalEl).show();
+    }
+    setTimeout(function () {
+      var targetEl = (prefillPhone && elNewChatMsg) ? elNewChatMsg : elNewChatPhone;
+      if (targetEl) targetEl.focus();
+    }, 180);
+  }
+
+  function openChatByPhone(rawPhone, contactName) {
+    var p62 = normalizeWaPhone62(rawPhone);
+    if (!p62) {
+      showJumpToast('Format nomor WhatsApp tidak valid.', 2400);
+      return;
+    }
+
+    var allConvs = Array.isArray(state.conversations) ? state.conversations : [];
+    var matchedConvs = allConvs.filter(function (c) {
+      return Number(c.is_group) !== 1 && normalizeWaPhone62(c.phone || '') === p62;
+    });
+
+    if (matchedConvs.length) {
+      var curSessId = (state.activeConv && Number(state.activeConv.session_id)) || Number(state.sessionId || 0);
+      var activeCompId = (state.activeConv && Number(state.activeConv.company_id)) || 0;
+      var targetConv = (curSessId > 0 && matchedConvs.find(function (c) { return Number(c.session_id) === curSessId; }))
+        || (activeCompId > 0 && matchedConvs.find(function (c) { return Number(c.company_id) === activeCompId; }))
+        || matchedConvs[0];
+      if (targetConv && Number(targetConv.id) > 0) {
+        if (Number(targetConv.id) === Number(state.convId)) {
+          showJumpToast('Anda sudah berada di ruang chat nomor ini.', 2200);
+          if (elMsgInput) elMsgInput.focus();
+          return;
+        }
+        selectConversation(Number(targetConv.id));
+        setTimeout(function () { if (elMsgInput) elMsgInput.focus(); }, 250);
+        return;
+      }
+    }
+
+    if (!CAN_REPLY_GLOBAL) {
+      showJumpToast('Akun Anda tidak memiliki izin mengirim / memulai chat WhatsApp baru.', 2800);
+      return;
+    }
+
+    var sessList = Array.isArray(state.sessions) ? state.sessions : [];
+    var isWritableCs = function (s) {
+      return s && Number(s.access_can_reply === undefined ? 1 : s.access_can_reply) === 1 && s.session_type !== 'bot_hermes';
+    };
+    var chosenSid = 0;
+
+    if (state.activeConv && Number(state.activeConv.session_id) > 0) {
+      var actSessObj = sessList.find(function (s) { return Number(s.id) === Number(state.activeConv.session_id); });
+      if (isWritableCs(actSessObj)) {
+        chosenSid = Number(actSessObj.id);
+      }
+    }
+    if (!chosenSid && state.sessionId > 0) {
+      var filtSessObj = sessList.find(function (s) { return Number(s.id) === Number(state.sessionId); });
+      if (isWritableCs(filtSessObj)) {
+        chosenSid = Number(filtSessObj.id);
+      }
+    }
+    if (!chosenSid) {
+      var compFilter = (state.activeConv && Number(state.activeConv.company_id)) || 0;
+      var writableCs = sessList.filter(function (s) {
+        return isWritableCs(s) && (!compFilter || Number(s.company_id) === compFilter);
+      });
+      if (writableCs.length === 1) {
+        chosenSid = Number(writableCs[0].id);
+      } else {
+        openNewChatModal(p62, contactName || '');
+        return;
+      }
+    }
+
+    if (state.isOpeningPhoneChat) return;
+    state.isOpeningPhoneChat = true;
+    showJumpToast('Membuka ruang chat ' + p62 + '...', 2500);
+
+    postAction({
+      action: 'start_chat',
+      session_id: chosenSid,
+      phone: p62,
+      contact_name: contactName || '',
+      body: ''
+    }).then(function (r) {
+      state.isOpeningPhoneChat = false;
+      if (!r || !r.ok || !r.conv_id) {
+        showJumpToast((r && r.error) ? r.error : 'Gagal membuka chat untuk nomor tersebut.', 3000);
+        return;
+      }
+      selectConversation(Number(r.conv_id));
+      setTimeout(function () { if (elMsgInput) elMsgInput.focus(); }, 250);
+    }).catch(function () {
+      state.isOpeningPhoneChat = false;
+      showJumpToast('Koneksi server terganggu saat membuka ruang chat.', 3000);
+    });
+  }
+
+  if (elGrid) {
+    elGrid.addEventListener('click', function (ev) {
+      var phoneEl = ev.target && ev.target.closest ? ev.target.closest('.wa-phone-link') : null;
+      if (!phoneEl) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      openChatByPhone(phoneEl.getAttribute('data-wa-phone') || phoneEl.textContent || '', phoneEl.getAttribute('data-wa-name') || '');
+    });
+  }
+
   if (elNewChatBtn && elNewChatModalEl) {
     elNewChatBtn.addEventListener('click', function () {
-      if (elNewChatErr) { elNewChatErr.textContent = ''; elNewChatErr.classList.add('d-none'); }
-      if (elNewChatPhone) elNewChatPhone.value = '';
-      if (elNewChatName) elNewChatName.value = '';
-      if (elNewChatMsg) elNewChatMsg.value = '';
-      if (elNewChatSess) {
-        var opts = '';
-        var writableSess = (state.sessions || []).filter(function (s) {
-          return Number(s.access_can_reply === undefined ? 1 : s.access_can_reply) === 1;
-        });
-        var defaultSid = state.sessionId > 0 ? state.sessionId : 0;
-        if (!writableSess.some(function (s) { return Number(s.id) === defaultSid; })) {
-          defaultSid = 0;
-        }
-        if (!defaultSid && writableSess.length) {
-          var pref = writableSess.find(function (s) { return s.status === 'connected' && s.session_type !== 'bot_hermes'; })
-            || writableSess.find(function (s) { return s.status === 'connected'; })
-            || writableSess[0];
-          if (pref) defaultSid = Number(pref.id || 0);
-        }
-        writableSess.forEach(function (s) {
-          var sid = Number(s.id || 0);
-          opts += '<option value="' + sid + '"' + (sid === defaultSid ? ' selected' : '') + '>'
-            + esc(s.label || ('Perangkat #' + sid))
-            + (s.phone_number ? (' (' + esc(s.phone_number) + ')') : '')
-            + (s.status === 'connected' ? ' — Terhubung' : (' — ' + esc(s.status || 'Offline')))
-            + '</option>';
-        });
-        elNewChatSess.innerHTML = opts || '<option value="0">Tidak ada perangkat WA dengan akses kirim</option>';
-        if (elNewChatSubmit) elNewChatSubmit.disabled = (writableSess.length === 0);
-        if (!writableSess.length && elNewChatErr) {
-          elNewChatErr.textContent = 'Anda belum memiliki akses kirim pada perangkat WhatsApp mana pun.';
-          elNewChatErr.classList.remove('d-none');
-        }
-      }
-      if (window.bootstrap) {
-        window.bootstrap.Modal.getOrCreateInstance(elNewChatModalEl).show();
-      }
-      setTimeout(function () { if (elNewChatPhone) elNewChatPhone.focus(); }, 180);
+      openNewChatModal('', '');
     });
   }
   if (elNewChatForm) {
