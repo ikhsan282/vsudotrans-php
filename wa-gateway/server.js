@@ -38,6 +38,8 @@ const HISTORY_MAX_PER_CHAT = Math.max(5, Number(process.env.WA_HISTORY_MAX_PER_C
 const HISTORY_MAX_TOTAL = Math.max(50, Number(process.env.WA_HISTORY_MAX_TOTAL ?? 3000));
 const HISTORY_BATCH_SIZE = 80;
 const VERSION_CACHE_TTL_MS = Math.max(5, Number(process.env.WA_VERSION_CACHE_MINUTES || 120)) * 60 * 1000;
+const STARTUP_STAGGER_MS = Math.max(0, Number(process.env.WA_STARTUP_STAGGER_MS ?? 2000));
+let shuttingDown = false;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let BAILEYS_PKG_VERSION = 'unknown';
@@ -1682,30 +1684,48 @@ wss.on('connection', (ws, req) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[wa-gateway] Listening on http://${HOST}:${PORT} (WS /ws)`);
-  // Hangatkan cache versi WA Web saat startup + refresh berkala tiap 6 jam agar selalu siap
-  waVersionManager.getVersion({ forceRefresh: true }).catch(() => {});
   const versionRefreshTimer = setInterval(() => {
     waVersionManager.getVersion({ forceRefresh: true }).catch(() => {});
   }, 6 * 3600 * 1000);
   if (typeof versionRefreshTimer.unref === 'function') {
     versionRefreshTimer.unref();
   }
-  // Auto-restore semua session yang sudah tersimpan di AUTH_DIR
-  try {
-    for (const entry of fs.readdirSync(AUTH_DIR, { withFileTypes: true })) {
-      if (entry.isDirectory() && entry.name && hasSavedCreds(entry.name)) {
-        startSession(entry.name).catch((e) => logger.error({ err: String(e), key: entry.name }, 'Restore session failed'));
-      }
+  // Hangatkan versi WA Web sekali, lalu restore semua session tersimpan bertahap (stagger)
+  (async () => {
+    await waVersionManager.getVersion({ forceRefresh: true }).catch(() => {});
+    let savedKeys = [];
+    try {
+      savedKeys = fs.readdirSync(AUTH_DIR, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && entry.name && hasSavedCreds(entry.name))
+        .map((entry) => entry.name)
+        .sort();
+    } catch (err) {
+      logger.error({ err: String(err) }, 'Failed scanning AUTH_DIR');
+      return;
     }
-  } catch (err) {
-    logger.error({ err: String(err) }, 'Failed scanning AUTH_DIR');
-  }
+    if (savedKeys.length) {
+      console.log(`[wa-gateway] Restoring ${savedKeys.length} session(s) with ${STARTUP_STAGGER_MS}ms stagger`);
+    }
+    for (let idx = 0; idx < savedKeys.length; idx++) {
+      if (shuttingDown) break;
+      if (idx > 0 && STARTUP_STAGGER_MS > 0) {
+        await sleep(STARTUP_STAGGER_MS);
+      }
+      if (shuttingDown) break;
+      const key = savedKeys[idx];
+      startSession(key).catch((e) => logger.error({ err: String(e), key }, 'Restore session failed'));
+    }
+  })();
 });
 
 function shutdown() {
+  shuttingDown = true;
   for (const st of sessions.values()) {
     st.closing = true;
     if (st.reconnectTimer) clearTimeout(st.reconnectTimer);
+    if (st.msgStoreSaveTimer) clearTimeout(st.msgStoreSaveTimer);
+    if (st.lidCacheSaveTimer) clearTimeout(st.lidCacheSaveTimer);
+    if (st.lidSyncTimer) clearTimeout(st.lidSyncTimer);
     try { st.sock?.end(undefined); } catch {}
   }
   server.close(() => process.exit(0));
