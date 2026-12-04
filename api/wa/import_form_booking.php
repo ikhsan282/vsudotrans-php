@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../includes/wa_omni.php';
 require_once __DIR__ . '/../../includes/bot_auth.php';
 require_once __DIR__ . '/../../includes/bot_staff_booking.php';
 require_once __DIR__ . '/../../includes/booking_service.php';
+require_once __DIR__ . '/../../includes/ai.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -30,15 +31,17 @@ verify_csrf();
 $action = trim((string) ($_POST['action'] ?? 'preview'));
 $convId = (int) ($_POST['conv_id'] ?? 0);
 $msgId  = (int) ($_POST['msg_id'] ?? 0);
-if (!in_array($action, ['preview', 'commit'], true) || $convId <= 0 || $msgId <= 0) {
+if (!in_array($action, ['preview', 'resolve_geo', 'commit'], true) || $convId <= 0 || $msgId <= 0) {
     http_response_code(422);
     echo json_encode(['ok' => false, 'error' => 'Parameter percakapan / pesan tidak valid.']);
     exit;
 }
 
 $db = db();
-$stM = $db->prepare('SELECT wm.id, wm.conversation_id, wm.company_id, wm.session_id, wm.body, wm.msg_type, wm.wa_timestamp
+$stM = $db->prepare('SELECT wm.id, wm.conversation_id, wm.company_id, wm.session_id, wm.body, wm.msg_type, wm.wa_timestamp,
+        wc.contact_name, wc.phone AS conv_phone, wc.is_group
     FROM wa_messages wm
+    JOIN wa_conversations wc ON wc.id = wm.conversation_id
     WHERE wm.id = ? AND wm.conversation_id = ? LIMIT 1');
 $stM->bind_param('ii', $msgId, $convId);
 $stM->execute();
@@ -85,13 +88,45 @@ $resolveCategory = static function (mysqli $db, int $cid, string $codeHint): ?ar
     return $cat ?: null;
 };
 
+if ($action === 'resolve_geo') {
+    $pkAddr = trim((string) ($_POST['pickup_address'] ?? ''));
+    $dlAddr = trim((string) ($_POST['delivery_address'] ?? ''));
+    $pkGeo  = $pkAddr !== '' ? bot_staff_resolve_address_geo($db, $pkAddr, $cid) : ['district_id' => 0, 'city_id' => 0, 'province_id' => 0, 'district_name' => '', 'city_name' => ''];
+    $dlGeo  = $dlAddr !== '' ? bot_staff_resolve_address_geo($db, $dlAddr, $cid) : ['district_id' => 0, 'city_id' => 0, 'province_id' => 0, 'district_name' => '', 'city_name' => ''];
+    $missing = [];
+    if (empty($pkGeo['district_id'])) $missing[] = 'Kecamatan titik jemput (tambahkan nama kecamatan/kota)';
+    if (empty($dlGeo['district_id'])) $missing[] = 'Kecamatan titik tujuan (tambahkan nama kecamatan/kota)';
+    $pkLabel = implode(', ', array_filter([(string) ($pkGeo['district_name'] ?? ''), (string) ($pkGeo['city_name'] ?? '')]));
+    $dlLabel = implode(', ', array_filter([(string) ($dlGeo['district_name'] ?? ''), (string) ($dlGeo['city_name'] ?? '')]));
+    echo json_encode([
+        'ok'                 => true,
+        'pickup_dist_id'     => (int) ($pkGeo['district_id'] ?? 0),
+        'pickup_geo_label'   => $pkLabel,
+        'delivery_dist_id'   => (int) ($dlGeo['district_id'] ?? 0),
+        'delivery_geo_label' => $dlLabel,
+        'missing'            => $missing,
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 if ($action === 'preview') {
-    $parsed = bot_staff_parse_form_text($db, $cid, (string) $msg['body'], 'travel', false, $msgDate);
+    $parsed = bot_staff_parse_form_text($db, $cid, (string) $msg['body'], 'travel', true, $msgDate);
     if (($parsed['date'] ?? '') === '') {
         $parsed['date'] = $msgDate;
     }
     if (($parsed['time'] ?? '') === '') {
         $parsed['time'] = '08:00:00';
+    }
+    // Fallback identitas kontak 1-on-1 bila form tidak mencantumkan nama / HP lengkap
+    $isGrp = !empty($msg['is_group']);
+    if (!$isGrp) {
+        if (trim((string) ($parsed['passenger_phone'] ?? '')) === '' && trim((string) ($msg['conv_phone'] ?? '')) !== '') {
+            $parsed['passenger_phone'] = (string) $msg['conv_phone'];
+        }
+        $cName = trim((string) ($msg['contact_name'] ?? ''));
+        if (trim((string) ($parsed['passenger_name'] ?? '')) === '' && $cName !== '' && !preg_match('/^\+?\d{8,}$/', $cName)) {
+            $parsed['passenger_name'] = $cName;
+        }
     }
     $pkAddr = trim((string) ($parsed['pickup_address'] ?? ''));
     $dlAddr = trim((string) ($parsed['delivery_address'] ?? ''));
@@ -155,6 +190,13 @@ if ($action === 'preview') {
     $pkLabel = implode(', ', array_filter([(string) ($pkGeo['district_name'] ?? ''), (string) ($pkGeo['city_name'] ?? '')]));
     $dlLabel = implode(', ', array_filter([(string) ($dlGeo['district_name'] ?? ''), (string) ($dlGeo['city_name'] ?? '')]));
 
+    $baggageTxt = trim((string) ($parsed['baggage'] ?? ''));
+    $noteTxt    = trim((string) ($parsed['note'] ?? ''));
+    $noteMerged = implode(' | ', array_filter([
+        $baggageTxt !== '' ? ('Barang bawaan: ' . $baggageTxt) : '',
+        $noteTxt,
+    ]));
+
     echo json_encode([
         'ok' => true,
         'parsed' => [
@@ -171,8 +213,10 @@ if ($action === 'preview') {
             'delivery_dist_id'   => (int) ($dlGeo['district_id'] ?? 0),
             'delivery_geo_label' => $dlLabel,
             'total_price'        => round($price, 0),
-            'note'               => trim((string) ($parsed['note'] ?? '')),
+            'baggage'            => $baggageTxt,
+            'note'               => $noteMerged,
         ],
+        'raw_body'          => trim((string) $msg['body']),
         'duplicate'         => $dupInfo,
         'missing'           => $missing,
         'fallback_form_url' => $fallbackUrl,

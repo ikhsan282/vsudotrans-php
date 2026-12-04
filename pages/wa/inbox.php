@@ -148,6 +148,15 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-ai-form-pill.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
 [data-bs-theme="dark"] .wa-ai-form-pill { background: #1c272e; border-color: rgba(110,168,254,.35); color: #8bb9fe; }
 [data-bs-theme="dark"] .wa-ai-form-pill.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
+.wa-imp-section { background: rgba(15, 23, 42, .025); border: 1px solid var(--bs-border-color); border-radius: 10px; padding: .6rem .75rem; margin-bottom: .65rem; }
+[data-bs-theme="dark"] .wa-imp-section { background: rgba(255, 255, 255, .03); }
+.wa-imp-sec-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); margin-bottom: .45rem; display: flex; align-items: center; gap: 5px; }
+.wa-imp-geo-pill { display: inline-flex; align-items: center; gap: 4px; font-size: .71rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; margin-top: 5px; max-width: 100%; line-height: 1.3; word-break: break-word; }
+.wa-imp-raw-details { border: 1px dashed var(--bs-border-color); border-radius: 8px; padding: .35rem .6rem; background: var(--bs-tertiary-bg); }
+.wa-imp-raw-details > summary { cursor: pointer; font-size: .75rem; font-weight: 600; color: var(--bs-secondary-color); user-select: none; }
+.wa-imp-raw-pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: .74rem; line-height: 1.4; max-height: 150px; overflow-y: auto; margin-top: .4rem; color: var(--bs-body-color); }
+.wa-imp-success-box { border: 1px solid rgba(25, 135, 84, .32); background: rgba(25, 135, 84, .08); border-radius: 12px; padding: 1.15rem 1rem; text-align: center; }
+[data-bs-theme="dark"] .wa-imp-success-box { background: rgba(25, 135, 84, .14); border-color: rgba(117, 183, 152, .35); }
 .wa-quote-box { display: flex; align-items: flex-start; gap: .32rem; border-left: 3px solid var(--bs-primary); padding: .3rem .55rem; margin-bottom: .35rem; font-size: .75rem; line-height: 1.35; max-width: 100%; min-width: 0; overflow: hidden; background: rgba(0,0,0,.06); border-radius: 5px; }
 .wa-quote-box-txt { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
 .wa-quote-box.wa-quote-jump { cursor: pointer; transition: background-color .15s, transform .1s; user-select: none; }
@@ -603,85 +612,142 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
 
 <!-- Modal #5: 1-Klik Simpan ke Booking Travel dari Pesan Form WA -->
 <div class="modal fade" id="waImportFormModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header py-2">
-                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-calendar-plus me-1 text-primary"></i>Simpan ke Booking Travel (dari Chat WA)</h6>
-                <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <form id="waImportFormEl">
-                <div class="modal-body small">
-                    <div id="waImpLoading" class="text-center py-4 d-none">
-                        <span class="spinner-border spinner-border-sm me-1 text-primary"></span>Menganalisis form &amp; wilayah kecamatan...
+            <div class="modal-header py-2 px-3">
+                <div class="d-flex align-items-center gap-2 min-width-0">
+                    <span class="rounded-3 bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:32px;height:32px">
+                        <i class="bi bi-calendar-plus"></i>
+                    </span>
+                    <div class="min-width-0">
+                        <h6 class="modal-title fw-bold mb-0 lh-sm">Simpan ke Booking Travel</h6>
+                        <div class="text-muted" style="font-size:.72rem">Otomatis terisi dari form chat WA &amp; verifikasi wilayah</div>
                     </div>
-                    <div id="waImpErr" class="alert alert-danger py-2 px-3 small d-none"></div>
-                    <div id="waImpDupBox" class="alert alert-warning py-2 px-3 small d-none">
-                        <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Ditemukan pemesanan aktif mirip: <span id="waImpDupText"></span></div>
+                </div>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <span id="waImpStatusBadge" class="badge bg-secondary-subtle text-secondary-emphasis d-none">Memuat...</span>
+                    <button type="button" class="btn-close btn-sm ms-1" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+            </div>
+            <form id="waImportFormEl" autocomplete="off">
+                <div class="modal-body small p-3">
+                    <div id="waImpLoading" class="text-center py-4 d-none">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                        <span class="fw-semibold">Membaca form WA &amp; mendeteksi wilayah kecamatan...</span>
+                    </div>
+                    <div id="waImpSuccessBox" class="wa-imp-success-box d-none">
+                        <div class="text-success fs-2 lh-1 mb-2"><i class="bi bi-check-circle-fill"></i></div>
+                        <h6 class="fw-bold mb-1">Booking Travel <span id="waImpSuccDoc" class="text-primary"></span> Berhasil Disimpan</h6>
+                        <p class="text-muted small mb-3" id="waImpSuccMeta"></p>
+                        <div class="d-flex justify-content-center gap-2 flex-wrap">
+                            <a href="#" target="_blank" rel="noopener" id="waImpSuccDetailBtn" class="btn btn-sm btn-primary"><i class="bi bi-box-arrow-up-right me-1"></i>Buka Detail Booking</a>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Tutup</button>
+                        </div>
+                    </div>
+                    <div id="waImpErr" class="alert alert-danger py-2 px-3 small mb-2 d-none"></div>
+                    <div id="waImpDupBox" class="alert alert-warning py-2 px-3 small mb-2 d-none">
+                        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-1">
+                            <div class="fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>Ditemukan pemesanan aktif mirip: <span id="waImpDupText"></span></div>
+                            <a href="#" target="_blank" rel="noopener" id="waImpDupLink" class="btn btn-outline-dark btn-sm py-0 px-2 d-none" style="font-size:.72rem">Lihat Booking</a>
+                        </div>
                         <div class="form-check mb-0">
                             <input class="form-check-input" type="checkbox" id="waImpForceDup">
                             <label class="form-check-label" for="waImpForceDup">Tetap simpan sebagai pemesanan baru</label>
                         </div>
                     </div>
-                    <div id="waImpMissBox" class="alert alert-info py-2 px-3 small d-none"></div>
-                    <div id="waImpFields" class="row g-2">
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1 fw-semibold">Nama Penumpang</label>
-                            <input type="text" class="form-control form-control-sm" id="waImpName" required>
+                    <div id="waImpMissBox" class="alert alert-info py-2 px-3 small mb-2 d-none"></div>
+
+                    <div id="waImpFields">
+                        <details id="waImpRawDetails" class="wa-imp-raw-details mb-2 d-none">
+                            <summary><i class="bi bi-chat-square-text me-1"></i>Lihat pesan form WA asli</summary>
+                            <pre id="waImpRawText" class="wa-imp-raw-pre mb-0"></pre>
+                        </details>
+
+                        <div class="wa-imp-section">
+                            <div class="wa-imp-sec-title"><i class="bi bi-person-vcard text-primary"></i>Data Penumpang</div>
+                            <div class="row g-2">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpName">Nama Penumpang <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-sm" id="waImpName" placeholder="Nama lengkap penumpang" required>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpPhone">No. HP / WhatsApp</label>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text text-success"><i class="bi bi-whatsapp"></i></span>
+                                        <input type="text" class="form-control form-control-sm" id="waImpPhone" placeholder="08xx / 628xx">
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1 fw-semibold">No. HP / WhatsApp</label>
-                            <input type="text" class="form-control form-control-sm" id="waImpPhone" placeholder="08xx / 628xx">
+
+                        <div class="wa-imp-section">
+                            <div class="wa-imp-sec-title"><i class="bi bi-calendar-event text-primary"></i>Jadwal &amp; Layanan</div>
+                            <div class="row g-2">
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpDate">Tanggal <span class="text-danger">*</span></label>
+                                    <input type="date" class="form-control form-control-sm" id="waImpDate" required>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpTime">Jam Berangkat <span class="text-danger">*</span></label>
+                                    <input type="time" class="form-control form-control-sm" id="waImpTime" required>
+                                </div>
+                                <div class="col-7 col-md-4">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpCat">Kategori Armada</label>
+                                    <select class="form-select form-select-sm" id="waImpCat">
+                                        <option value="REG">Travel Reguler (REG)</option>
+                                        <option value="PKT">Paket Barang/Dok (PKT)</option>
+                                        <option value="CMB">Carter Mini Bus (CMB)</option>
+                                        <option value="CHC">Carter Hiace (CHC)</option>
+                                    </select>
+                                </div>
+                                <div class="col-5 col-md-2">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpSeats">Kursi</label>
+                                    <input type="number" min="1" max="20" class="form-control form-control-sm text-center fw-semibold" id="waImpSeats" value="1">
+                                </div>
+                            </div>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label mb-1 fw-semibold">Tanggal Berangkat</label>
-                            <input type="date" class="form-control form-control-sm" id="waImpDate" required>
+
+                        <div class="wa-imp-section">
+                            <div class="wa-imp-sec-title"><i class="bi bi-geo-alt text-primary"></i>Alamat Jemput &amp; Tujuan</div>
+                            <div class="row g-2">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpPickup">Alamat Jemput <span class="text-danger">*</span></label>
+                                    <textarea class="form-control form-control-sm" id="waImpPickup" rows="2" placeholder="Jalan, gedung/patokan, kecamatan, kota" required></textarea>
+                                    <div id="waImpPkBadge" class="wa-imp-geo-pill bg-body-secondary text-body-secondary"></div>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpDelivery">Alamat Tujuan <span class="text-danger">*</span></label>
+                                    <textarea class="form-control form-control-sm" id="waImpDelivery" rows="2" placeholder="Jalan, tujuan, kecamatan, kota" required></textarea>
+                                    <div id="waImpDlBadge" class="wa-imp-geo-pill bg-body-secondary text-body-secondary"></div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label mb-1 fw-semibold">Jam</label>
-                            <input type="time" class="form-control form-control-sm" id="waImpTime" required>
-                        </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label mb-1 fw-semibold">Kategori</label>
-                            <select class="form-select form-select-sm" id="waImpCat">
-                                <option value="REG">Travel Reguler (REG)</option>
-                                <option value="PKT">Paket Barang/Dok (PKT)</option>
-                                <option value="CMB">Carter Mini Bus (CMB)</option>
-                                <option value="CHC">Carter Hiace (CHC)</option>
-                            </select>
-                        </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label mb-1 fw-semibold">Jumlah Kursi</label>
-                            <input type="number" min="1" max="20" class="form-control form-control-sm" id="waImpSeats" value="1">
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1 fw-semibold d-flex justify-content-between">
-                                <span>Alamat Jemput</span>
-                                <span id="waImpPkBadge" class="badge bg-body-secondary text-body-secondary"></span>
-                            </label>
-                            <textarea class="form-control form-control-sm" id="waImpPickup" rows="2" required></textarea>
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <label class="form-label mb-1 fw-semibold d-flex justify-content-between">
-                                <span>Alamat Tujuan</span>
-                                <span id="waImpDlBadge" class="badge bg-body-secondary text-body-secondary"></span>
-                            </label>
-                            <textarea class="form-control form-control-sm" id="waImpDelivery" rows="2" required></textarea>
-                        </div>
-                        <div class="col-12 col-md-4">
-                            <label class="form-label mb-1 fw-semibold">Total Tarif (Rp)</label>
-                            <input type="number" min="0" step="1000" class="form-control form-control-sm" id="waImpPrice" value="0">
-                        </div>
-                        <div class="col-12 col-md-8">
-                            <label class="form-label mb-1 fw-semibold">Catatan Tambahan</label>
-                            <input type="text" class="form-control form-control-sm" id="waImpNote" placeholder="Opsional">
+
+                        <div class="wa-imp-section mb-0">
+                            <div class="wa-imp-sec-title"><i class="bi bi-cash-coin text-primary"></i>Tarif &amp; Catatan</div>
+                            <div class="row g-2">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpPrice">Total Tarif</label>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text">Rp</span>
+                                        <input type="text" inputmode="numeric" class="form-control form-control-sm text-end fw-semibold" id="waImpPrice" value="0" placeholder="0">
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-8">
+                                    <label class="form-label mb-1 fw-semibold" for="waImpNote">Catatan &amp; Barang Bawaan</label>
+                                    <input type="text" class="form-control form-control-sm" id="waImpNote" placeholder="Contoh: Barang bawaan tas gendong / catatan penjemputan">
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer py-2 justify-content-between">
-                    <a href="<?= e(APP_URL) ?>/pages/travel/bookings/form.php" target="_blank" id="waImpFallbackLink" class="btn btn-sm btn-link text-decoration-none px-0">Buka Form Lengkap Manual</a>
+                <div class="modal-footer py-2 px-3 justify-content-between" id="waImpFooter">
+                    <button type="button" id="waImpFallbackBtn" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Buka Form Lengkap
+                    </button>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-sm btn-primary" id="waImpSubmitBtn"><i class="bi bi-check2-circle me-1"></i>Simpan Booking</button>
+                        <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-sm btn-primary px-3" id="waImpSubmitBtn"><i class="bi bi-check2-circle me-1"></i>Simpan Booking</button>
                     </div>
                 </div>
             </form>
@@ -3743,24 +3809,141 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   }
 
   // B4: Modal Preview & Simpan Form Pemesanan Travel dari Bubble Chat WA
+  function formatImpRupiah(val) {
+    var num = Math.max(0, Math.round(Number(val || 0)));
+    if (!num) return '0';
+    return String(num).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function parseImpRupiah(str) {
+    var digits = String(str || '').replace(/[^\d]/g, '');
+    return digits ? Number(digits) : 0;
+  }
+
+  function syncImpStatusBadge() {
+    var stBadge = document.getElementById('waImpStatusBadge');
+    if (!stBadge) return;
+    var okGeo = Boolean(state.activeImportGeo && state.activeImportGeo.pkOk && state.activeImportGeo.dlOk);
+    var hasNameOrPhone = Boolean(
+      (document.getElementById('waImpName') && document.getElementById('waImpName').value.trim()) ||
+      (document.getElementById('waImpPhone') && document.getElementById('waImpPhone').value.trim())
+    );
+    var ready = okGeo && hasNameOrPhone;
+    stBadge.textContent = ready ? '✓ Siap Simpan' : 'Perlu Dilengkapi';
+    stBadge.className = 'badge ' + (ready ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis');
+  }
+
+  function renderImpGeoPill(el, distId, label) {
+    if (!el) return;
+    if (Number(distId || 0) > 0 && label) {
+      el.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>' + esc(label) + '</span>';
+      el.className = 'wa-imp-geo-pill bg-success-subtle text-success-emphasis';
+    } else {
+      el.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i><span>Kecamatan belum terdeteksi — tambahkan nama kecamatan/kota</span>';
+      el.className = 'wa-imp-geo-pill bg-warning-subtle text-warning-emphasis';
+    }
+  }
+
+  function refreshImportGeoLive() {
+    if (!state.activeImportCtx) return;
+    var pkEl = document.getElementById('waImpPickup');
+    var dlEl = document.getElementById('waImpDelivery');
+    var pkB = document.getElementById('waImpPkBadge');
+    var dlB = document.getElementById('waImpDlBadge');
+    var elMissBox = document.getElementById('waImpMissBox');
+    if (!pkEl || !dlEl) return;
+    var reqSeq = ++state.importGeoSeq;
+    fetch(IMPORT_FORM_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        csrf_token: CSRF,
+        action: 'resolve_geo',
+        conv_id: state.activeImportCtx.convId,
+        msg_id: state.activeImportCtx.msgId,
+        pickup_address: pkEl.value.trim(),
+        delivery_address: dlEl.value.trim()
+      })
+    }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (reqSeq !== state.importGeoSeq || !d || !d.ok) return;
+        state.activeImportGeo = {
+          pkOk: Number(d.pickup_dist_id || 0) > 0,
+          dlOk: Number(d.delivery_dist_id || 0) > 0
+        };
+        renderImpGeoPill(pkB, d.pickup_dist_id, d.pickup_geo_label);
+        renderImpGeoPill(dlB, d.delivery_dist_id, d.delivery_geo_label);
+        if (elMissBox) {
+          if (Array.isArray(d.missing) && d.missing.length) {
+            elMissBox.textContent = 'Mohon lengkapi dulu sebelum simpan: ' + d.missing.join('; ');
+            elMissBox.classList.remove('d-none');
+          } else {
+            elMissBox.textContent = '';
+            elMissBox.classList.add('d-none');
+          }
+        }
+        syncImpStatusBadge();
+      }).catch(function () {});
+  }
+
+  function buildImportFormPrefillText() {
+    var lines = ['*FORM PESANAN — TRAVEL*'];
+    var nm = document.getElementById('waImpName') ? document.getElementById('waImpName').value.trim() : '';
+    var ph = document.getElementById('waImpPhone') ? document.getElementById('waImpPhone').value.trim() : '';
+    var dt = document.getElementById('waImpDate') ? document.getElementById('waImpDate').value.trim() : '';
+    var tm = document.getElementById('waImpTime') ? document.getElementById('waImpTime').value.trim() : '';
+    var st = document.getElementById('waImpSeats') ? document.getElementById('waImpSeats').value.trim() : '1';
+    var pk = document.getElementById('waImpPickup') ? document.getElementById('waImpPickup').value.trim() : '';
+    var dl = document.getElementById('waImpDelivery') ? document.getElementById('waImpDelivery').value.trim() : '';
+    var pr = document.getElementById('waImpPrice') ? parseImpRupiah(document.getElementById('waImpPrice').value) : 0;
+    var nt = document.getElementById('waImpNote') ? document.getElementById('waImpNote').value.trim() : '';
+    if (nm) lines.push('Nama: ' + nm);
+    if (ph) lines.push('No. HP: ' + ph);
+    if (dt || tm) lines.push('Tanggal / Jam: ' + [dt, tm].filter(Boolean).join(' '));
+    if (st) lines.push('Jumlah: ' + st + ' kursi');
+    if (pk) lines.push('Jemput: ' + pk);
+    if (dl) lines.push('Tujuan: ' + dl);
+    if (pr > 0) lines.push('Tarif: Rp ' + formatImpRupiah(pr));
+    if (nt) lines.push('Catatan: ' + nt);
+    return lines.join('\n');
+  }
+
   function openImportFormModal(msgId) {
     if (!elImportModalEl || !state.convId || !msgId) return;
-    state.activeImportCtx = { convId: state.convId, msgId: msgId };
+    state.activeImportCtx = { convId: state.convId, msgId: msgId, fallbackUrl: APP + '/pages/travel/bookings/form.php' };
+    state.activeImportGeo = { pkOk: false, dlOk: false };
+    state.importGeoSeq = Number(state.importGeoSeq || 0) + 1;
+
     var elLoad = document.getElementById('waImpLoading');
     var elErr = document.getElementById('waImpErr');
     var elDupBox = document.getElementById('waImpDupBox');
+    var elDupLink = document.getElementById('waImpDupLink');
     var elMissBox = document.getElementById('waImpMissBox');
     var elFields = document.getElementById('waImpFields');
+    var elFooter = document.getElementById('waImpFooter');
+    var elSuccess = document.getElementById('waImpSuccessBox');
+    var elRawDet = document.getElementById('waImpRawDetails');
+    var elRawTxt = document.getElementById('waImpRawText');
     var elForceDup = document.getElementById('waImpForceDup');
     var elSubmit = document.getElementById('waImpSubmitBtn');
+    var elBadge = document.getElementById('waImpStatusBadge');
 
     if (elErr) { elErr.classList.add('d-none'); elErr.textContent = ''; }
     if (elDupBox) elDupBox.classList.add('d-none');
+    if (elDupLink) elDupLink.classList.add('d-none');
     if (elMissBox) { elMissBox.classList.add('d-none'); elMissBox.textContent = ''; }
+    if (elSuccess) elSuccess.classList.add('d-none');
+    if (elFooter) elFooter.classList.remove('d-none');
+    if (elRawDet) { elRawDet.classList.add('d-none'); elRawDet.open = false; }
+    if (elRawTxt) elRawTxt.textContent = '';
     if (elForceDup) elForceDup.checked = false;
     if (elLoad) elLoad.classList.remove('d-none');
     if (elFields) elFields.classList.add('d-none');
     if (elSubmit) elSubmit.disabled = true;
+    if (elBadge) {
+      elBadge.textContent = 'Memuat...';
+      elBadge.className = 'badge bg-secondary-subtle text-secondary-emphasis';
+    }
 
     if (window.bootstrap) {
       window.bootstrap.Modal.getOrCreateInstance(elImportModalEl).show();
@@ -3774,6 +3957,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       .then(function (d) {
         if (elLoad) elLoad.classList.add('d-none');
         if (!d || !d.ok || !d.parsed) {
+          if (elBadge) elBadge.classList.add('d-none');
           if (elErr) {
             elErr.textContent = (d && d.error) || 'Gagal membaca format pemesanan.';
             elErr.classList.remove('d-none');
@@ -3781,8 +3965,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           return;
         }
         var p = d.parsed;
+        if (d.fallback_form_url) state.activeImportCtx.fallbackUrl = d.fallback_form_url;
         if (elFields) elFields.classList.remove('d-none');
         if (elSubmit) elSubmit.disabled = false;
+
+        if (d.raw_body && elRawDet && elRawTxt) {
+          elRawTxt.textContent = d.raw_body;
+          elRawDet.classList.remove('d-none');
+        }
+
         document.getElementById('waImpName').value = p.passenger_name || '';
         document.getElementById('waImpPhone').value = p.passenger_phone || '';
         document.getElementById('waImpDate').value = p.date || '';
@@ -3791,38 +3982,76 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         document.getElementById('waImpSeats').value = String(p.seats || 1);
         document.getElementById('waImpPickup').value = p.pickup_address || '';
         document.getElementById('waImpDelivery').value = p.delivery_address || '';
-        document.getElementById('waImpPrice').value = String(p.total_price || 0);
+        document.getElementById('waImpPrice').value = formatImpRupiah(p.total_price || 0);
         document.getElementById('waImpNote').value = p.note || '';
 
-        var pkB = document.getElementById('waImpPkBadge');
-        var dlB = document.getElementById('waImpDlBadge');
-        if (pkB) {
-          pkB.textContent = p.pickup_geo_label ? ('✓ ' + p.pickup_geo_label) : 'Kecamatan belum ketemu';
-          pkB.className = 'badge ' + (p.pickup_geo_label ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis');
-        }
-        if (dlB) {
-          dlB.textContent = p.delivery_geo_label ? ('✓ ' + p.delivery_geo_label) : 'Kecamatan belum ketemu';
-          dlB.className = 'badge ' + (p.delivery_geo_label ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis');
-        }
+        state.activeImportGeo = {
+          pkOk: Number(p.pickup_dist_id || 0) > 0,
+          dlOk: Number(p.delivery_dist_id || 0) > 0
+        };
+        renderImpGeoPill(document.getElementById('waImpPkBadge'), p.pickup_dist_id, p.pickup_geo_label);
+        renderImpGeoPill(document.getElementById('waImpDlBadge'), p.delivery_dist_id, p.delivery_geo_label);
+        syncImpStatusBadge();
 
         if (d.duplicate && elDupBox) {
           document.getElementById('waImpDupText').innerHTML = '#' + esc(d.duplicate.document_number) + ' (' + esc(d.duplicate.date) + ' ' + esc(d.duplicate.time) + ' · ' + esc(d.duplicate.status) + ')';
+          if (elDupLink && d.duplicate.detail_url) {
+            elDupLink.href = d.duplicate.detail_url;
+            elDupLink.classList.remove('d-none');
+          }
           elDupBox.classList.remove('d-none');
         }
         if (Array.isArray(d.missing) && d.missing.length && elMissBox) {
           elMissBox.textContent = 'Mohon lengkapi dulu sebelum simpan: ' + d.missing.join('; ');
           elMissBox.classList.remove('d-none');
         }
-        var fbLink = document.getElementById('waImpFallbackLink');
-        if (fbLink && d.fallback_form_url) fbLink.href = d.fallback_form_url;
       })
       .catch(function () {
         if (elLoad) elLoad.classList.add('d-none');
+        if (elBadge) elBadge.classList.add('d-none');
         if (elErr) {
           elErr.textContent = 'Gagal terhubung ke server parsing form.';
           elErr.classList.remove('d-none');
         }
       });
+  }
+
+  var elImpPriceInput = document.getElementById('waImpPrice');
+  if (elImpPriceInput) {
+    elImpPriceInput.addEventListener('input', function () {
+      var rawNum = parseImpRupiah(elImpPriceInput.value);
+      elImpPriceInput.value = rawNum > 0 ? formatImpRupiah(rawNum) : '';
+    });
+    elImpPriceInput.addEventListener('blur', function () {
+      elImpPriceInput.value = formatImpRupiah(parseImpRupiah(elImpPriceInput.value));
+    });
+  }
+  var impGeoTimer = null;
+  ['waImpPickup', 'waImpDelivery'].forEach(function (id) {
+    var elAddr = document.getElementById(id);
+    if (!elAddr) return;
+    elAddr.addEventListener('input', function () {
+      clearTimeout(impGeoTimer);
+      impGeoTimer = setTimeout(refreshImportGeoLive, 450);
+    });
+    elAddr.addEventListener('blur', function () {
+      clearTimeout(impGeoTimer);
+      refreshImportGeoLive();
+    });
+  });
+  ['waImpName', 'waImpPhone'].forEach(function (id) {
+    var elInp = document.getElementById(id);
+    if (elInp) elInp.addEventListener('input', syncImpStatusBadge);
+  });
+  var elImpFallbackBtn = document.getElementById('waImpFallbackBtn');
+  if (elImpFallbackBtn) {
+    elImpFallbackBtn.addEventListener('click', function () {
+      try {
+        sessionStorage.setItem('vst_wa_ai_prefill', buildImportFormPrefillText());
+      } catch (e) {}
+      var baseUrl = (state.activeImportCtx && state.activeImportCtx.fallbackUrl) || (APP + '/pages/travel/bookings/form.php');
+      window.open(baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + 'from_wa=1', '_blank');
+    });
   }
 
   var elImpForm = document.getElementById('waImportFormEl');
@@ -3832,9 +4061,23 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       if (!state.activeImportCtx) return;
       var elErr = document.getElementById('waImpErr');
       var elDupBox = document.getElementById('waImpDupBox');
+      var elDupLink = document.getElementById('waImpDupLink');
+      var elMissBox = document.getElementById('waImpMissBox');
+      var elFields = document.getElementById('waImpFields');
+      var elFooter = document.getElementById('waImpFooter');
+      var elSuccess = document.getElementById('waImpSuccessBox');
       var elSubmit = document.getElementById('waImpSubmitBtn');
+      var elBadge = document.getElementById('waImpStatusBadge');
+
       if (elErr) { elErr.classList.add('d-none'); elErr.textContent = ''; }
       if (elSubmit) elSubmit.disabled = true;
+
+      var paxName = document.getElementById('waImpName').value.trim();
+      var depDate = document.getElementById('waImpDate').value.trim();
+      var depTime = document.getElementById('waImpTime').value.trim();
+      var pkAddr = document.getElementById('waImpPickup').value.trim();
+      var dlAddr = document.getElementById('waImpDelivery').value.trim();
+      var priceNum = parseImpRupiah(document.getElementById('waImpPrice').value);
 
       fetch(IMPORT_FORM_URL, {
         method: 'POST',
@@ -3844,15 +4087,15 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           action: 'commit',
           conv_id: state.activeImportCtx.convId,
           msg_id: state.activeImportCtx.msgId,
-          passenger_name: document.getElementById('waImpName').value.trim(),
+          passenger_name: paxName,
           passenger_phone: document.getElementById('waImpPhone').value.trim(),
-          date: document.getElementById('waImpDate').value.trim(),
-          time: document.getElementById('waImpTime').value.trim(),
+          date: depDate,
+          time: depTime,
           category_code: document.getElementById('waImpCat').value,
           seats: Number(document.getElementById('waImpSeats').value || 1),
-          pickup_address: document.getElementById('waImpPickup').value.trim(),
-          delivery_address: document.getElementById('waImpDelivery').value.trim(),
-          total_price: Number(document.getElementById('waImpPrice').value || 0),
+          pickup_address: pkAddr,
+          delivery_address: dlAddr,
+          total_price: priceNum,
           note: document.getElementById('waImpNote').value.trim(),
           force_duplicate: document.getElementById('waImpForceDup').checked ? 1 : 0
         })
@@ -3865,6 +4108,10 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         if (!res || !res.ok) {
           if (res && res.duplicate && elDupBox) {
             document.getElementById('waImpDupText').innerHTML = '#' + esc(res.duplicate.document_number) + ' (' + esc(res.duplicate.date) + ' ' + esc(res.duplicate.time) + ')';
+            if (elDupLink && res.duplicate.detail_url) {
+              elDupLink.href = res.duplicate.detail_url;
+              elDupLink.classList.remove('d-none');
+            }
             elDupBox.classList.remove('d-none');
           }
           if (elErr) {
@@ -3873,12 +4120,31 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
           }
           return;
         }
-        hideBsModal(elImportModalEl);
+
+        if (elDupBox) elDupBox.classList.add('d-none');
+        if (elMissBox) elMissBox.classList.add('d-none');
+        if (elFields) elFields.classList.add('d-none');
+        if (elFooter) elFooter.classList.add('d-none');
+        if (elBadge) {
+          elBadge.textContent = 'Tersimpan';
+          elBadge.className = 'badge bg-success-subtle text-success-emphasis';
+        }
+        if (elSuccess) {
+          var elDoc = document.getElementById('waImpSuccDoc');
+          var elMeta = document.getElementById('waImpSuccMeta');
+          var elDet = document.getElementById('waImpSuccDetailBtn');
+          if (elDoc) elDoc.textContent = '#' + String(res.document_number || '');
+          if (elMeta) elMeta.textContent = [paxName, depDate + ' ' + depTime, priceNum > 0 ? ('Rp ' + formatImpRupiah(priceNum)) : ''].filter(Boolean).join(' · ');
+          if (elDet && res.detail_url) {
+            elDet.href = res.detail_url;
+            elDet.classList.remove('d-none');
+          } else if (elDet) {
+            elDet.classList.add('d-none');
+          }
+          elSuccess.classList.remove('d-none');
+        }
         pollNow(false, true, false);
         showJumpToast('Booking Travel #' + (res.document_number || '') + ' berhasil disimpan!', 3500);
-        if (res.detail_url && confirm('Booking Travel #' + res.document_number + ' berhasil disimpan.\nBuka detail booking sekarang?')) {
-          window.open(res.detail_url, '_blank');
-        }
       }).catch(function () {
         if (elSubmit) elSubmit.disabled = false;
         if (elErr) {

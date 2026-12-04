@@ -866,7 +866,7 @@ function bot_staff_parse_form_text(mysqli $db, int $cid, string $rawText, string
         || $parsed['delivery_address'] === ''
         || $parsed['total_price'] <= 0
     );
-    if ($useAi && $needsAi && ai_has_configured_provider('json')) {
+    if ($useAi && $needsAi && function_exists('ai_has_configured_provider') && ai_has_configured_provider('fast_json')) {
         $today = date('Y-m-d');
         $sys = "Kamu ekstraktor form pemesanan {$bookingType} WhatsApp Admin. Hari ini {$today}, besok "
             . date('Y-m-d', strtotime('+1 day')) . ", lusa " . date('Y-m-d', strtotime('+2 days')) . ". "
@@ -876,7 +876,7 @@ function bot_staff_parse_form_text(mysqli $db, int $cid, string $rawText, string
         $aiRes = ai_chat_json([
             ['role' => 'system', 'content' => $sys],
             ['role' => 'user', 'content' => mb_substr($cleaned, 0, 2000)],
-        ], ['stream' => false], 10, 4);
+        ], ['_purpose' => 'fast_json', 'max_tokens' => 420, 'temperature' => 0.1], 6, 2);
 
         if (!empty($aiRes['ok']) && !empty($aiRes['data']) && is_array($aiRes['data'])) {
             $aiData = $aiRes['data'];

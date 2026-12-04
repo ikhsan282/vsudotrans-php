@@ -229,6 +229,21 @@ try {
         && !str_contains((string) ($fList[0]['route_or_package'] ?? ''), 'carter itu apa'),
         'Fallback deterministik mengekstrak tepat 2 form Travel PP lengkap (Berangkat 11 Des & Pulang 13 Des)'
     );
+
+    $parsedBold = bot_staff_parse_form_text($db, $CID, $form1, 'travel', false, '2026-12-04');
+    $pkBoldGeo  = bot_staff_resolve_address_geo($db, (string) ($parsedBold['pickup_address'] ?? ''), $CID);
+    $dlBoldGeo  = bot_staff_resolve_address_geo($db, (string) ($parsedBold['delivery_address'] ?? ''), $CID);
+    ab_ok(
+        ($parsedBold['passenger_name'] ?? '') === 'Rainaldi Putra Krisnadi'
+        && ($parsedBold['passenger_phone'] ?? '') === '6281220377585'
+        && ($parsedBold['baggage'] ?? '') === 'Tas gendong'
+        && ($parsedBold['date'] ?? '') === '2026-12-11'
+        && substr((string) ($parsedBold['time'] ?? ''), 0, 5) === '19:00'
+        && (int) ($parsedBold['total_price'] ?? 0) === 250000
+        && stripos((string) ($pkBoldGeo['district_name'] ?? ''), 'Cengkareng') !== false
+        && stripos((string) ($dlBoldGeo['district_name'] ?? ''), 'Ciawi') !== false,
+        'Parser B4 (Import Form WA) membaca label bold WA (*Nama* :, barang bawaan, & geo Cengkareng -> Ciawi)'
+    );
 } catch (Throwable $e) {
     $fails++;
     echo '  ERROR ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n";
