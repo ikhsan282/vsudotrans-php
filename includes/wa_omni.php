@@ -21,7 +21,7 @@ function wa_omni_ensure_schema(): void
     if ($done) {
         return;
     }
-    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v6'])) {
+    if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['_vst_schema_wa_omni_v7'])) {
         $done = true;
         return;
     }
@@ -58,6 +58,7 @@ function wa_omni_ensure_schema(): void
               `last_connected_at` DATETIME DEFAULT NULL,
               `last_seen_at` DATETIME DEFAULT NULL,
               `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+              `notif_sound` VARCHAR(32) NOT NULL DEFAULT 'wa_web',
               `created_user` VARCHAR(100) DEFAULT NULL,
               `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
               `modified_user` VARCHAR(100) DEFAULT NULL,
@@ -166,6 +167,7 @@ function wa_omni_ensure_schema(): void
               `title` VARCHAR(100) NOT NULL,
               `body` TEXT NOT NULL,
               `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+              `notif_sound` VARCHAR(32) NOT NULL DEFAULT 'wa_web',
               `created_user` VARCHAR(100) DEFAULT NULL,
               `created_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
               `modified_date` DATETIME DEFAULT NULL,
@@ -287,8 +289,16 @@ function wa_omni_ensure_schema(): void
         $colPin->close();
     }
 
+    $colSnd = $db->query("SHOW COLUMNS FROM `wa_sessions` LIKE 'notif_sound'");
+    if ($colSnd && $colSnd->num_rows === 0) {
+        $db->query("ALTER TABLE `wa_sessions` ADD COLUMN `notif_sound` VARCHAR(32) NOT NULL DEFAULT 'wa_web' AFTER `is_active`");
+    }
+    if ($colSnd) {
+        $colSnd->close();
+    }
+
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['_vst_schema_wa_omni_v6'] = 1;
+        $_SESSION['_vst_schema_wa_omni_v7'] = 1;
         // Refresh permission array di session bila baru ditambahkan agar halaman langsung bisa diakses
         if (!empty($_SESSION['user_id']) && !empty($_SESSION['role_name']) && function_exists('load_permissions')) {
             $_SESSION['permissions'] = load_permissions((int) $_SESSION['user_id'], (string) $_SESSION['role_name']);
@@ -487,6 +497,7 @@ function wa_omni_user_sessions(int $userId, ?int $companyId, bool $activeOnly = 
     $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
     $st->close();
 
+    $presets = wa_omni_sound_presets();
     $canReplyPerm = can('wa.reply');
     foreach ($rows as &$r) {
         $r['id']               = (int) $r['id'];
@@ -494,9 +505,30 @@ function wa_omni_user_sessions(int $userId, ?int $companyId, bool $activeOnly = 
         $r['branch_id']        = $r['branch_id'] !== null ? (int) $r['branch_id'] : null;
         $r['is_active']        = (int) $r['is_active'];
         $r['access_can_reply'] = ($canReplyPerm && (int) $r['access_can_reply'] === 1) ? 1 : 0;
+        $snd                   = trim((string) ($r['notif_sound'] ?? 'wa_web'));
+        $r['notif_sound']      = array_key_exists($snd, $presets) ? $snd : 'wa_web';
     }
     unset($r);
     return $rows;
+}
+
+/**
+ * Daftar preset nada notifikasi bawaan untuk Inbox WhatsApp (seragam untuk semua CS per perangkat).
+ *
+ * @return array<string,array{label:string,desc:string}>
+ */
+function wa_omni_sound_presets(): array
+{
+    return [
+        'wa_web'    => ['label' => 'WhatsApp Web (Default)', 'desc' => 'Dua ketuk lembut khas WhatsApp Web'],
+        'wa_pop'    => ['label' => 'Pop Lembut', 'desc' => 'Satu ketuk bubble halus, nyaman untuk chat ramai'],
+        'chime'     => ['label' => 'Chime Kristal', 'desc' => 'Arpeggio tinggi lembut berkilau'],
+        'ding_dong' => ['label' => 'Ding-Dong', 'desc' => 'Dua nada turun klasik, mudah dibedakan'],
+        'bell'      => ['label' => 'Bell Ringan', 'desc' => 'Denting bel bersih bernuansa prioritas'],
+        'marimba'   => ['label' => 'Marimba 3-Nada', 'desc' => 'Tiga ketuk ceria untuk nomor utama/VIP'],
+        'soft_ping' => ['label' => 'Soft Ping', 'desc' => 'Ping modern singkat dan sangat halus'],
+        'mute'      => ['label' => 'Hening (Tanpa Suara)', 'desc' => 'Nonaktifkan bunyi khusus perangkat ini'],
+    ];
 }
 
 /** Map [session_id => row] untuk pengecekan akses O(1). */

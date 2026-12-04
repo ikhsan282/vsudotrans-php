@@ -29,7 +29,7 @@ $uid    = (int) ($_SESSION['user_id'] ?? 0);
 $db     = db();
 
 // --- Aksi Kontrol Gateway WA (khusus wa.manage) -------------------------
-if (in_array($action, ['session_start', 'session_pairing', 'session_logout', 'session_sync'], true)) {
+if (in_array($action, ['session_start', 'session_pairing', 'session_logout', 'session_sync', 'session_set_sound'], true)) {
     if (!can('wa.manage')) {
         http_response_code(403);
         echo json_encode(['ok' => false, 'error' => 'Izin wa.manage diperlukan.']);
@@ -125,6 +125,24 @@ if (in_array($action, ['session_start', 'session_pairing', 'session_logout', 'se
         $gw = wa_omni_gateway_request('POST', '/sessions/logout', ['session_key' => $sKey], 12);
         $db->query("UPDATE wa_sessions SET status = 'disconnected', qr_code = NULL, pairing_code = NULL WHERE id = {$sid}");
         echo json_encode(['ok' => true, 'gateway' => $gw]);
+        exit;
+    }
+
+    if ($action === 'session_set_sound') {
+        $sound = trim((string) ($_POST['notif_sound'] ?? 'wa_web'));
+        if (!array_key_exists($sound, wa_omni_sound_presets())) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'error' => 'Preset nada notifikasi tidak valid.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $uname = (string) ($_SESSION['username'] ?? 'admin');
+        $up = $db->prepare('UPDATE wa_sessions SET notif_sound = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?');
+        $ownCid = (int) $sess['company_id'];
+        $up->bind_param('ssii', $sound, $uname, $sid, $ownCid);
+        $up->execute();
+        $up->close();
+        audit('wa.session.sound', "Ubah nada notifikasi perangkat #{$sid} ({$sess['label']}) -> {$sound}");
+        echo json_encode(['ok' => true, 'session_id' => $sid, 'notif_sound' => $sound], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 }

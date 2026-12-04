@@ -259,6 +259,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
             <button type="button" class="wa-ghost-btn" id="waSoundBtn" title="Suara Notifikasi Chat Masuk">
                 <i class="bi bi-volume-up-fill"></i><span class="d-none d-sm-inline">Suara On</span>
             </button>
+            <button type="button" class="wa-ghost-btn" id="waSoundSettingsBtn" title="Atur Nada Notifikasi per Perangkat">
+                <i class="bi bi-music-note-beamed"></i><span class="d-none d-md-inline">Nada</span>
+            </button>
             <button type="button" class="wa-ghost-btn" id="waDesktopNotifBtn" title="Notifikasi Pop-up Browser">
                 <i class="bi bi-bell"></i><span class="d-none d-sm-inline">Notif</span>
             </button>
@@ -792,6 +795,44 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         </div>
     </div>
 </div>
+
+<!-- Modal #6: Pengaturan Nada Notifikasi per Perangkat WA -->
+<div class="modal fade" id="waSoundSettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2 px-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="rounded-3 bg-success-subtle text-success d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:32px;height:32px">
+                        <i class="bi bi-music-note-beamed"></i>
+                    </span>
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0 lh-sm">Nada Notifikasi per Perangkat WA</h6>
+                        <div class="text-muted" style="font-size:.72rem">Bedakan bunyi notifikasi tiap nomor WA &middot; tersimpan di database untuk semua CS</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body small p-3">
+                <div class="wa-imp-section mb-3">
+                    <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-1">
+                        <label class="fw-semibold mb-0" for="waSoundVolRange"><i class="bi bi-volume-up me-1 text-primary"></i>Volume Notifikasi Peramban Anda</label>
+                        <span class="badge bg-primary-subtle text-primary-emphasis" id="waSoundVolLabel">70%</span>
+                    </div>
+                    <input type="range" class="form-range mb-0" min="20" max="100" step="5" id="waSoundVolRange" value="70">
+                </div>
+                <?php if (!$canManage): ?>
+                    <div class="alert alert-info py-2 px-3 small mb-2">
+                        <i class="bi bi-info-circle me-1"></i>Anda dapat mengetes nada tiap perangkat di sini. Perubahan nada perangkat hanya dapat dilakukan oleh Admin/Owner (izin <code>Kelola Perangkat WA</code>).
+                    </div>
+                <?php endif; ?>
+                <div id="waSoundDeviceList" class="d-flex flex-column gap-2"></div>
+            </div>
+            <div class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
 <?php require __DIR__ . '/../../includes/footer.php'; ?>
 <script>
 (function () {
@@ -814,6 +855,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var AI_FOLLOWUP_URL = APP + '/api/wa/ai_followup_draft.php';
   var IMPORT_FORM_URL = APP + '/api/wa/import_form_booking.php';
   var MAP_PREVIEW_URL = APP + '/api/wa/map_preview.php';
+  var WA_SOUND_PRESETS = <?= json_encode(wa_omni_sound_presets(), JSON_UNESCAPED_UNICODE) ?>;
 
   var state = {
     sessionId: 0,
@@ -831,7 +873,12 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     agents: [],
     presetTags: ['Hot Lead', 'Sudah DP', 'VIP', 'Komplain', 'Follow Up', 'Cancel'],
     prevUnread: null,
+    prevUnreadBySession: null,
     soundEnabled: localStorage.getItem('vst_wa_sound') !== '0',
+    soundVolume: (function () {
+      var v = parseFloat(localStorage.getItem('vst_wa_sound_vol') || '0.7');
+      return isFinite(v) ? Math.max(0.2, Math.min(1, v)) : 0.7;
+    })(),
     desktopNotifEnabled: localStorage.getItem('vst_wa_desktop_notif') !== '0',
     isNoteMode: false,
     quotedWamid: '',
@@ -933,27 +980,99 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var elResolveBtn = document.getElementById('waResolveBtn');
   var elRtBadge = document.getElementById('waRtModeBadge');
   var elSoundBtn = document.getElementById('waSoundBtn');
+  var elSoundSettingsBtn = document.getElementById('waSoundSettingsBtn');
+  var elSoundModalEl = document.getElementById('waSoundSettingsModal');
+  var elSoundVolRange = document.getElementById('waSoundVolRange');
+  var elSoundVolLabel = document.getElementById('waSoundVolLabel');
+  var elSoundDeviceList = document.getElementById('waSoundDeviceList');
   var elNotifBtn = document.getElementById('waDesktopNotifBtn');
   var elTagFilter = document.getElementById('waTagFilterSelect');
   var elHdrTags = document.getElementById('waHdrTags');
 
-  function playNotifBeep() {
-    if (!state.soundEnabled) return;
+  var waAudioCtx = null;
+  function getWaAudioCtx() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!waAudioCtx || waAudioCtx.state === 'closed') {
+      waAudioCtx = new AC();
+    }
+    return waAudioCtx;
+  }
+
+  function schedTone(ctx, startAt, freqFrom, freqTo, dur, wave, peakGain, harmonicGain) {
+    var osc = ctx.createOscillator();
+    var g = ctx.createGain();
+    osc.type = wave || 'sine';
+    osc.frequency.setValueAtTime(freqFrom, startAt);
+    if (freqTo && freqTo !== freqFrom) {
+      osc.frequency.exponentialRampToValueAtTime(freqTo, startAt + Math.min(dur * 0.65, 0.06));
+    }
+    g.gain.setValueAtTime(0.0001, startAt);
+    g.gain.linearRampToValueAtTime(peakGain, startAt + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(startAt);
+    osc.stop(startAt + dur + 0.02);
+
+    if (harmonicGain && harmonicGain > 0) {
+      var o2 = ctx.createOscillator();
+      var g2 = ctx.createGain();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freqFrom * 2, startAt);
+      if (freqTo && freqTo !== freqFrom) {
+        o2.frequency.exponentialRampToValueAtTime(freqTo * 2, startAt + Math.min(dur * 0.65, 0.06));
+      }
+      g2.gain.setValueAtTime(0.0001, startAt);
+      g2.gain.linearRampToValueAtTime(peakGain * harmonicGain, startAt + 0.008);
+      g2.gain.exponentialRampToValueAtTime(0.0001, startAt + (dur * 0.7));
+      o2.connect(g2);
+      g2.connect(ctx.destination);
+      o2.start(startAt);
+      o2.stop(startAt + dur + 0.02);
+    }
+  }
+
+  function playNotifSound(presetKey, forceTest) {
+    if (!forceTest && !state.soundEnabled) return;
+    var key = String(presetKey || 'wa_web');
+    if (key === 'mute') return;
     try {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      var ctx = new AC();
-      var osc = ctx.createOscillator();
-      var gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(1174, ctx.currentTime + 0.08);
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.25);
+      var ctx = getWaAudioCtx();
+      if (!ctx) return;
+      var run = function () {
+        var now = ctx.currentTime + 0.01;
+        var vol = Math.max(0.2, Math.min(1, Number(state.soundVolume || 0.7)));
+        var v = 0.14 * vol;
+        if (key === 'wa_pop') {
+          schedTone(ctx, now, 620, 940, 0.14, 'sine', v * 1.15, 0.2);
+        } else if (key === 'chime') {
+          schedTone(ctx, now, 1046.5, 1046.5, 0.18, 'sine', v * 0.8, 0.25);
+          schedTone(ctx, now + 0.065, 1318.5, 1318.5, 0.20, 'sine', v * 0.85, 0.25);
+          schedTone(ctx, now + 0.13, 1568.0, 1568.0, 0.26, 'sine', v * 0.9, 0.2);
+        } else if (key === 'ding_dong') {
+          schedTone(ctx, now, 659.25, 659.25, 0.16, 'triangle', v * 0.9, 0.18);
+          schedTone(ctx, now + 0.14, 523.25, 523.25, 0.30, 'sine', v * 1.0, 0.15);
+        } else if (key === 'bell') {
+          schedTone(ctx, now, 880, 880, 0.34, 'sine', v * 0.95, 0.38);
+          schedTone(ctx, now + 0.02, 1318.5, 1318.5, 0.24, 'sine', v * 0.35, 0);
+        } else if (key === 'marimba') {
+          schedTone(ctx, now, 698.46, 698.46, 0.12, 'triangle', v * 0.95, 0.12);
+          schedTone(ctx, now + 0.08, 880.00, 880.00, 0.12, 'triangle', v * 0.95, 0.12);
+          schedTone(ctx, now + 0.16, 1046.50, 1046.50, 0.22, 'triangle', v * 1.0, 0.12);
+        } else if (key === 'soft_ping') {
+          schedTone(ctx, now, 1174.66, 1174.66, 0.24, 'sine', v * 0.9, 0.18);
+        } else {
+          // wa_web: dua ketuk lembut khas WhatsApp Web (G5 -> C6 hangat & bulat)
+          schedTone(ctx, now, 783.99, 800, 0.095, 'sine', v * 0.85, 0.18);
+          schedTone(ctx, now + 0.075, 1046.5, 1046.5, 0.23, 'sine', v * 1.05, 0.22);
+        }
+      };
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        ctx.resume().then(run).catch(function () {});
+      } else {
+        run();
+      }
     } catch (e) {}
   }
 
@@ -3284,12 +3403,37 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       .then(function (d) {
         if (!d.ok) return;
         var newUnread = Number(d.unread_total || 0);
-        if (state.prevUnread !== null && newUnread > state.prevUnread) {
-          playNotifBeep();
+        var nextSessions = d.sessions || [];
+        var nextBySess = {};
+        var bumpedSessions = [];
+        nextSessions.forEach(function (s) {
+          var sidStr = String(s.id);
+          var curU = Number(s.unread_total || 0);
+          nextBySess[sidStr] = curU;
+          if (state.prevUnreadBySession !== null && curU > Number(state.prevUnreadBySession[sidStr] || 0)) {
+            bumpedSessions.push(s);
+          }
+        });
+        if (bumpedSessions.length) {
+          var chosenSess = null;
+          for (var bi = 0; bi < bumpedSessions.length; bi++) {
+            if ((bumpedSessions[bi].notif_sound || 'wa_web') !== 'mute') {
+              chosenSess = bumpedSessions[bi];
+              break;
+            }
+          }
+          if (chosenSess) {
+            playNotifSound(chosenSess.notif_sound || 'wa_web', false);
+          }
+          var topLbl = bumpedSessions[0].label || 'VSudoTrans';
+          notifyDesktop('Inbox WA — ' + topLbl, 'Ada ' + newUnread + ' chat belum dibaca');
+        } else if (state.prevUnread !== null && newUnread > state.prevUnread) {
+          playNotifSound('wa_web', false);
           notifyDesktop('Inbox WhatsApp VSudoTrans', 'Ada ' + newUnread + ' chat belum dibaca');
         }
         state.prevUnread = newUnread;
-        state.sessions = d.sessions || [];
+        state.prevUnreadBySession = nextBySess;
+        state.sessions = nextSessions;
         if (includeMeta) {
           state.quickReplies = d.quickReplies || d.quick_replies || [];
           state.agents = d.agents || [];
@@ -4504,7 +4648,115 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       state.soundEnabled = !state.soundEnabled;
       localStorage.setItem('vst_wa_sound', state.soundEnabled ? '1' : '0');
       updateNotifButtonsUI();
-      if (state.soundEnabled) playNotifBeep();
+      if (state.soundEnabled) playNotifSound('wa_web', true);
+    });
+  }
+  function renderSoundDeviceList() {
+    if (!elSoundDeviceList) return;
+    if (!Array.isArray(state.sessions) || !state.sessions.length) {
+      elSoundDeviceList.innerHTML = '<div class="text-muted text-center py-3">Belum ada perangkat WhatsApp yang terdaftar.</div>';
+      return;
+    }
+    var presetKeys = Object.keys(WA_SOUND_PRESETS || {});
+    var html = '';
+    state.sessions.forEach(function (s) {
+      var curSnd = (s.notif_sound && WA_SOUND_PRESETS[s.notif_sound]) ? s.notif_sound : 'wa_web';
+      var isConn = s.status === 'connected';
+      var optHtml = '';
+      presetKeys.forEach(function (pk) {
+        var meta = WA_SOUND_PRESETS[pk] || {};
+        optHtml += '<option value="' + esc(pk) + '"' + (curSnd === pk ? ' selected' : '') + '>' + esc(meta.label || pk) + '</option>';
+      });
+      html += '<div class="wa-imp-section mb-0">'
+        + '<div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">'
+        +   '<div class="min-w-0">'
+        +     '<div class="fw-semibold d-flex align-items-center gap-2">'
+        +       '<span class="wa-dot ' + (isConn ? 'connected' : 'disconnected') + '"></span>'
+        +       '<span class="text-truncate">' + esc(s.label || ('Device #' + s.id)) + '</span>'
+        +     '</div>'
+        +     '<div class="text-muted" style="font-size:.72rem">' + esc(s.phone_number || 'Belum tertaut') + ' &middot; <span data-sound-desc-sid="' + s.id + '">' + esc((WA_SOUND_PRESETS[curSnd] && WA_SOUND_PRESETS[curSnd].desc) || '') + '</span></div>'
+        +   '</div>'
+        +   '<div class="d-flex align-items-center gap-1 flex-shrink-0">'
+        +     '<select class="form-select form-select-sm" style="min-width:190px" data-sound-sid="' + s.id + '"' + (CAN_MANAGE_WA ? '' : ' disabled') + '>' + optHtml + '</select>'
+        +     '<button type="button" class="btn btn-sm btn-outline-primary px-2" data-sound-test-sid="' + s.id + '" title="Putar contoh suara nada ini"><i class="bi bi-play-fill"></i> Tes</button>'
+        +   '</div>'
+        + '</div>'
+        + '</div>';
+    });
+    elSoundDeviceList.innerHTML = html;
+  }
+  if (elSoundVolRange && elSoundVolLabel) {
+    var initPct = Math.round(Number(state.soundVolume || 0.7) * 100);
+    elSoundVolRange.value = String(initPct);
+    elSoundVolLabel.textContent = initPct + '%';
+    elSoundVolRange.addEventListener('input', function () {
+      var pct = Math.max(20, Math.min(100, Number(elSoundVolRange.value || 70)));
+      state.soundVolume = pct / 100;
+      localStorage.setItem('vst_wa_sound_vol', String(state.soundVolume));
+      elSoundVolLabel.textContent = pct + '%';
+    });
+    elSoundVolRange.addEventListener('change', function () {
+      playNotifSound('wa_web', true);
+    });
+  }
+  if (elSoundSettingsBtn && elSoundModalEl) {
+    elSoundSettingsBtn.addEventListener('click', function () {
+      renderSoundDeviceList();
+      if (window.bootstrap) {
+        window.bootstrap.Modal.getOrCreateInstance(elSoundModalEl).show();
+      }
+    });
+  }
+  if (elSoundDeviceList) {
+    elSoundDeviceList.addEventListener('click', function (ev) {
+      var tBtn = ev.target && ev.target.closest ? ev.target.closest('[data-sound-test-sid]') : null;
+      if (!tBtn) return;
+      var sid = Number(tBtn.getAttribute('data-sound-test-sid') || 0);
+      var sel = elSoundDeviceList.querySelector('select[data-sound-sid="' + sid + '"]');
+      var snd = sel ? sel.value : 'wa_web';
+      if (snd === 'mute') {
+        showJumpToast('Perangkat ini diset Hening (Tanpa Suara).', 1800);
+        return;
+      }
+      playNotifSound(snd, true);
+    });
+    elSoundDeviceList.addEventListener('change', function (ev) {
+      var sel = ev.target && ev.target.closest ? ev.target.closest('select[data-sound-sid]') : null;
+      if (!sel) return;
+      var sid = Number(sel.getAttribute('data-sound-sid') || 0);
+      var snd = sel.value || 'wa_web';
+      var descEl = elSoundDeviceList.querySelector('[data-sound-desc-sid="' + sid + '"]');
+      if (descEl && WA_SOUND_PRESETS[snd]) {
+        descEl.textContent = WA_SOUND_PRESETS[snd].desc || '';
+      }
+      if (snd !== 'mute') playNotifSound(snd, true);
+      if (!CAN_MANAGE_WA || !sid) return;
+      sel.disabled = true;
+      fetch(ACT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          csrf_token: CSRF,
+          action: 'session_set_sound',
+          session_id: sid,
+          notif_sound: snd
+        })
+      }).then(function (r) { return r.json(); })
+        .then(function (d) {
+          sel.disabled = false;
+          if (!d || !d.ok) {
+            showJumpToast((d && d.error) || 'Gagal menyimpan nada perangkat.', 2400);
+            return;
+          }
+          state.sessions.forEach(function (s) {
+            if (Number(s.id) === sid) s.notif_sound = d.notif_sound || snd;
+          });
+          showJumpToast('Nada notifikasi perangkat disimpan!', 1800);
+        })
+        .catch(function () {
+          sel.disabled = false;
+          showJumpToast('Koneksi gagal saat menyimpan nada perangkat.', 2400);
+        });
     });
   }
   if (elNotifBtn) {

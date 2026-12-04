@@ -59,6 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $sType    = trim((string) ($_POST['session_type'] ?? 'cs_branch'));
             $branchId = (int) ($_POST['branch_id'] ?? 0);
             $sKeyRaw  = trim((string) ($_POST['session_key'] ?? ''));
+            $nSound   = trim((string) ($_POST['notif_sound'] ?? 'wa_web'));
+            if (!array_key_exists($nSound, wa_omni_sound_presets())) {
+                $nSound = 'wa_web';
+            }
             $isActive = !empty($_POST['is_active']) ? 1 : 0;
 
             if ($label === '') {
@@ -88,8 +92,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($ownCid !== $cid) {
                     throw new RuntimeException('Session tidak ditemukan pada perusahaan ini.');
                 }
-                $up = $db->prepare('UPDATE wa_sessions SET label = ?, session_type = ?, branch_id = ?, is_active = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?');
-                $up->bind_param('ssiisii', $label, $sType, $brVal, $isActive, $uname, $sid, $cid);
+                $up = $db->prepare('UPDATE wa_sessions SET label = ?, session_type = ?, branch_id = ?, is_active = ?, notif_sound = ?, modified_user = ?, modified_date = NOW() WHERE id = ? AND company_id = ?');
+                $up->bind_param('ssiissii', $label, $sType, $brVal, $isActive, $nSound, $uname, $sid, $cid);
                 $up->execute();
                 $up->close();
                 flash('success', "Perangkat \"{$label}\" berhasil diperbarui.");
@@ -109,8 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $chkK->close();
 
-                $ins = $db->prepare('INSERT INTO wa_sessions (company_id, branch_id, session_key, label, session_type, is_active, created_user) VALUES (?, ?, ?, ?, ?, ?, ?)');
-                $ins->bind_param('iisssis', $cid, $brVal, $sKey, $label, $sType, $isActive, $uname);
+                $ins = $db->prepare('INSERT INTO wa_sessions (company_id, branch_id, session_key, label, session_type, is_active, notif_sound, created_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+                $ins->bind_param('iisssiss', $cid, $brVal, $sKey, $label, $sType, $isActive, $nSound, $uname);
                 $ins->execute();
                 $ins->close();
                 audit('wa.session.create', "Tambah device WA {$label} ({$sKey})");
@@ -766,6 +770,7 @@ require __DIR__ . '/../../includes/header.php';
                                     data-label="<?= e($s['label']) ?>"
                                     data-type="<?= e($s['session_type']) ?>"
                                     data-branch="<?= (int) ($s['branch_id'] ?? 0) ?>"
+                                    data-sound="<?= e($s['notif_sound'] ?? 'wa_web') ?>"
                                     data-active="<?= (int) $s['is_active'] ?>">
                                 Edit
                             </button>
@@ -816,6 +821,14 @@ require __DIR__ . '/../../includes/header.php';
                                 <option value="0">— Tidak terikat cabang —</option>
                                 <?php foreach ($branches as $br): ?>
                                     <option value="<?= (int) $br['id'] ?>"><?= e($br['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="msSound">Nada Notifikasi Chat Masuk</label>
+                            <select class="form-select form-select-sm" name="notif_sound" id="msSound">
+                                <?php foreach (wa_omni_sound_presets() as $sk => $sp): ?>
+                                    <option value="<?= e($sk) ?>"><?= e($sp['label']) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -959,6 +972,7 @@ require __DIR__ . '/../../includes/header.php';
       document.getElementById('msLabel').value = '';
       document.getElementById('msType').value = 'cs_branch';
       document.getElementById('msBranch').value = '0';
+      document.getElementById('msSound').value = 'wa_web';
       document.getElementById('msActive').checked = true;
     });
   }
@@ -969,6 +983,7 @@ require __DIR__ . '/../../includes/header.php';
       document.getElementById('msLabel').value = btn.getAttribute('data-label') || '';
       document.getElementById('msType').value = btn.getAttribute('data-type') || 'cs_branch';
       document.getElementById('msBranch').value = btn.getAttribute('data-branch') || '0';
+      document.getElementById('msSound').value = btn.getAttribute('data-sound') || 'wa_web';
       document.getElementById('msActive').checked = btn.getAttribute('data-active') === '1';
       bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSession')).show();
     });

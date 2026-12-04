@@ -284,6 +284,25 @@ try {
             'wa_map_render_preview_png menghasilkan PNG 320x140 valid dengan pin lokasi'
         );
     }
+
+    echo "=== 6. Nada Notifikasi WA per Perangkat ===\n";
+    $colSnd = $db->query("SHOW COLUMNS FROM wa_sessions LIKE 'notif_sound'");
+    ab_ok($colSnd && $colSnd->num_rows === 1, 'Kolom wa_sessions.notif_sound tersedia');
+    if ($colSnd) $colSnd->close();
+
+    $presets = wa_omni_sound_presets();
+    ab_ok(
+        count($presets) === 8 && isset($presets['wa_web'], $presets['mute'], $presets['marimba']),
+        'wa_omni_sound_presets menyediakan 8 preset bawaan termasuk wa_web & mute'
+    );
+
+    $db->query("UPDATE wa_sessions SET notif_sound = 'marimba' WHERE id = {$sessId}");
+    $sessList = wa_omni_user_sessions(1, $CID, true);
+    $matched  = array_values(array_filter($sessList, static fn(array $s): bool => (int) ($s['id'] ?? 0) === $sessId));
+    ab_ok(
+        count($matched) === 1 && ($matched[0]['notif_sound'] ?? '') === 'marimba',
+        'Perubahan notif_sound perangkat tersimpan di DB dan dikembalikan wa_omni_user_sessions'
+    );
 } catch (Throwable $e) {
     $fails++;
     echo '  ERROR ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n";
