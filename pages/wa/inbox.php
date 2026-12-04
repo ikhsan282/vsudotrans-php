@@ -86,7 +86,7 @@ html[data-bs-theme="dark"] .wa-dev-opt.active { background: rgba(13,110,253,.18)
 .wa-search-box:focus-within { border-color: var(--bs-primary); box-shadow: 0 0 0 2px rgba(13,110,253,.1); background: var(--surface, var(--bs-body-bg)); }
 .wa-search-box input { border: 0; background: transparent; outline: none; box-shadow: none; font-size: .82rem; width: 100%; color: var(--text-color, var(--bs-body-color)); padding: 0; }
 .wa-list-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .35rem 0; }
-.wa-chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: .85rem 1.15rem; display: flex; flex-direction: column; gap: .4rem; }
+.wa-chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: .85rem 1.15rem; display: flex; flex-direction: column; gap: .4rem; }
 .wa-conv-item { cursor: pointer; margin: 2px 6px; border-radius: 10px; padding: .52rem .65rem; display: flex; align-items: center; gap: .62rem; transition: background .12s; }
 .wa-conv-item:hover { background: var(--bs-tertiary-bg); }
 .wa-conv-item.active { background: rgba(13, 110, 253, .11); }
@@ -99,11 +99,12 @@ html[data-bs-theme="dark"] .wa-dev-opt.active { background: rgba(13,110,253,.18)
 .wa-tag-pop { position: absolute; top: calc(100% + 4px); left: 0; min-width: 175px; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: .35rem; z-index: 40; }
 .wa-date-divider { align-self: center; margin: .45rem 0; font-size: .69rem; font-weight: 600; color: var(--bs-secondary-color); background: rgba(255,255,255,.82); backdrop-filter: blur(4px); border-radius: 999px; padding: .16rem .68rem; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 [data-bs-theme="dark"] .wa-date-divider { background: rgba(32,44,51,.88); }
-.wa-bubble-row { display: flex; flex-direction: column; max-width: 76%; }
+.wa-bubble-row { display: flex; flex-direction: column; max-width: 76%; min-width: 0; }
+@media (max-width: 767.98px) { .wa-bubble-row { max-width: 88%; } }
 .wa-bubble-row.in  { align-self: flex-start; }
 .wa-bubble-row.out { align-self: flex-end; align-items: flex-end; }
 .wa-bubble-row.note { align-self: center; max-width: 86%; }
-.wa-bubble { padding: .48rem .75rem; border-radius: 12px; font-size: .86rem; line-height: 1.44; word-break: break-word; box-shadow: 0 1px 1.5px rgba(0,0,0,.07); position: relative; }
+.wa-bubble { padding: .48rem .75rem; border-radius: 12px; font-size: .86rem; line-height: 1.44; max-width: 100%; min-width: 0; word-break: break-word; overflow-wrap: anywhere; box-shadow: 0 1px 1.5px rgba(0,0,0,.07); position: relative; }
 .wa-bubble.in   { background: #ffffff; color: #111b21; border-top-left-radius: 3px; }
 [data-bs-theme="dark"] .wa-bubble.in { background: #202c33; color: #e9edef; }
 .wa-bubble.out  { background: #d9fdd3; color: #111b21; border-top-right-radius: 3px; }
@@ -141,7 +142,8 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-ai-form-cell { min-width: 0; }
 .wa-ai-form-lbl { display: block; font-size: .67rem; font-weight: 600; color: var(--bs-secondary-color); margin-bottom: 1px; }
 .wa-ai-form-ctrl { width: 100%; min-width: 0; font-size: .75rem !important; padding: .2rem .4rem !important; line-height: 1.3 !important; }
-.wa-quote-box { border-left: 3px solid var(--bs-primary); padding: .28rem .55rem; margin-bottom: .35rem; font-size: .75rem; background: rgba(0,0,0,.06); border-radius: 5px; }
+.wa-quote-box { display: flex; align-items: flex-start; gap: .32rem; border-left: 3px solid var(--bs-primary); padding: .3rem .55rem; margin-bottom: .35rem; font-size: .75rem; line-height: 1.35; max-width: 100%; min-width: 0; overflow: hidden; background: rgba(0,0,0,.06); border-radius: 5px; }
+.wa-quote-box-txt { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
 .wa-quote-box.wa-quote-jump { cursor: pointer; transition: background-color .15s, transform .1s; user-select: none; }
 .wa-quote-box.wa-quote-jump:hover, .wa-quote-box.wa-quote-jump:focus-visible { background: rgba(0,0,0,.11); outline: none; }
 .wa-quote-box.wa-quote-jump:active { transform: scale(.99); }
@@ -171,8 +173,8 @@ html[data-bs-theme="dark"] .wa-chat-search-bar { background: #1e2a31; }
 .wa-phone-link { color: #157347 !important; font-weight: 500; text-decoration: underline dotted !important; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; word-break: normal !important; }
 .wa-phone-link:hover { text-decoration: underline solid !important; }
 [data-bs-theme="dark"] .wa-phone-link { color: #75e8a8 !important; }
-.wa-composer-shell { flex: 0 0 auto; padding: .45rem .75rem .55rem; background: transparent; position: relative; }
-.wa-composer-box { background: var(--surface, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 16px; padding: .32rem .48rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; }
+.wa-composer-shell { flex: 0 0 auto; padding: .45rem .75rem .55rem; background: transparent; position: relative; min-width: 0; max-width: 100%; }
+.wa-composer-box { background: var(--surface, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 16px; padding: .32rem .48rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); transition: border-color .15s, background .15s; min-width: 0; max-width: 100%; overflow: hidden; }
 html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; border-color: #2a3942 !important; }
 .wa-composer-box.is-note { border-color: #ffc107 !important; background: rgba(255, 193, 7, .12) !important; }
 .wa-composer-input { border: 0 !important; background: transparent !important; box-shadow: none !important; resize: none; max-height: 110px; font-size: .87rem; padding: .34rem .25rem; color: var(--text-color, var(--bs-body-color)) !important; }
@@ -361,7 +363,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                 <div class="text-center mb-2 d-none" id="waLoadOlderWrap">
                     <button type="button" class="btn btn-sm bg-body border rounded-pill py-0 px-3 text-muted small" id="waLoadOlderBtn">Muat pesan sebelumnya</button>
                 </div>
-                <div id="waMsgContainer" class="d-flex flex-column gap-2"></div>
+                <div id="waMsgContainer" class="d-flex flex-column gap-2 min-w-0"></div>
             </div>
 
             <!-- 1-Capsule Composer Footer -->
@@ -379,9 +381,9 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                     <div class="d-flex align-items-center justify-content-between text-warning-emphasis px-2 pb-1 small fw-semibold d-none" id="waNoteBanner">
                         <span><i class="bi bi-sticky-fill me-1"></i>Mode Catatan Internal (tidak terkirim ke WhatsApp pelanggan)</span>
                     </div>
-                    <div class="d-flex align-items-center justify-content-between bg-body-tertiary rounded px-2 py-1 mb-1 small d-none" id="waQuoteBar">
-                        <div class="text-truncate flex-grow-1" id="waQuotePreviewClick" style="cursor:pointer" title="Klik untuk melihat pesan yang dibalas"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
-                        <button type="button" class="btn-close btn-sm" id="waQuoteClear"></button>
+                    <div class="d-flex align-items-center justify-content-between gap-2 bg-body-tertiary rounded px-2 py-1 mb-1 small overflow-hidden d-none" id="waQuoteBar">
+                        <div class="text-truncate flex-grow-1 min-w-0" id="waQuotePreviewClick" style="cursor:pointer" title="Klik untuk melihat pesan yang dibalas"><i class="bi bi-reply-fill me-1 text-primary"></i><span id="waQuoteText"></span></div>
+                        <button type="button" class="btn-close btn-sm flex-shrink-0" id="waQuoteClear"></button>
                     </div>
                     <div class="d-flex align-items-center gap-2 px-1 pb-1 small d-none" id="waFileChip">
                         <span class="badge bg-primary-subtle text-primary-emphasis border"><i class="bi bi-paperclip me-1"></i><span id="waFileName"></span></span>
@@ -1393,11 +1395,11 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }
     var quoteHtml = '';
     if (!isDeleted && (m.quoted_body || m.quoted_wa_msg_id)) {
-      var qLabel = m.quoted_body || 'Pesan dibalas';
+      var qLabel = String(m.quoted_body || 'Pesan dibalas').replace(/\s+/g, ' ').trim() || 'Pesan dibalas';
       var qJumpAttr = m.quoted_wa_msg_id
         ? (' wa-quote-jump" data-jump-wamid="' + esc(m.quoted_wa_msg_id) + '" role="button" tabindex="0" title="Klik untuk menuju pesan yang dibalas"')
         : '"';
-      quoteHtml = '<div class="wa-quote-box text-truncate' + qJumpAttr + '><i class="bi bi-reply-fill me-1 opacity-75"></i>' + esc(qLabel) + '</div>';
+      quoteHtml = '<div class="wa-quote-box' + qJumpAttr + '><i class="bi bi-reply-fill opacity-75 flex-shrink-0" style="margin-top:2px"></i><div class="wa-quote-box-txt">' + esc(qLabel) + '</div></div>';
     }
     var mediaHtml = '';
     if (!isDeleted && m.media_url) {
@@ -1423,7 +1425,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     }
     var qPreviewTxt = isDeleted
       ? 'Pesan ini telah dihapus'
-      : (m.body || (m.media_name ? ('[' + m.msg_type + '] ' + m.media_name) : ('[' + m.msg_type + ']'))).slice(0, 80);
+      : (m.body || (m.media_name ? ('[' + m.msg_type + '] ' + m.media_name) : ('[' + m.msg_type + ']'))).replace(/\s+/g, ' ').trim().slice(0, 120);
     var qAuthor = m.direction === 'out'
       ? 'Anda'
       : (m.participant_name || (state.activeConv && (state.activeConv.contact_name || state.activeConv.phone)) || 'Pelanggan');
@@ -1618,7 +1620,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     if (!b) return;
     state.quotedWamid = b.getAttribute('data-wamid') || '';
     var qAuthor = b.getAttribute('data-qauthor') || '';
-    var qTxt = b.getAttribute('data-qtxt') || 'Pesan';
+    var qTxt = String(b.getAttribute('data-qtxt') || 'Pesan').replace(/\s+/g, ' ').trim() || 'Pesan';
     elQuoteText.textContent = qAuthor ? (qAuthor + ': ' + qTxt) : qTxt;
     elQuoteBar.setAttribute('data-jump-wamid', state.quotedWamid);
     elQuoteBar.classList.remove('d-none');
