@@ -843,13 +843,21 @@ if ($cleanAllTransactions) {
     echo "\n[APPLY] Menghapus transaksi travel lama MTM (rental & master tetap utuh)...\n";
     $db->begin_transaction();
     try {
-        $db->query("DELETE FROM cash_transactions WHERE company_id = {$cid} AND source_type = 'booking_payment' AND source_id IN (SELECT id FROM booking_cost_lines WHERE company_id = {$cid} AND booking_type = 'travel')");
+        $db->query("DELETE FROM cash_transactions WHERE company_id = {$cid} AND source_type IN ('booking_payment', 'crew_commission') AND source_id IN (SELECT id FROM booking_cost_lines WHERE company_id = {$cid} AND booking_type = 'travel')");
         $db->query("DELETE FROM payment_gateway_orders WHERE company_id = {$cid} AND booking_type = 'travel'");
+        $db->query("DELETE FROM invoice_revisions WHERE invoice_id IN (SELECT id FROM invoices WHERE company_id = {$cid} AND booking_type = 'travel')");
         $db->query("DELETE FROM invoices WHERE company_id = {$cid} AND booking_type = 'travel'");
         $db->query("DELETE FROM booking_cost_lines WHERE company_id = {$cid} AND booking_type = 'travel'");
         $db->query("DELETE FROM booking_passengers WHERE company_id = {$cid} AND booking_type = 'travel'");
         $db->query("DELETE FROM booking_status_history WHERE company_id = {$cid} AND booking_type = 'travel'");
         $db->query("DELETE FROM trip_assignments WHERE company_id = {$cid} AND booking_type = 'travel'");
+        $chkWaf = $db->query("SHOW TABLES LIKE 'wa_followups'");
+        if ($chkWaf && $chkWaf->num_rows > 0) {
+            $db->query("DELETE FROM wa_followups WHERE company_id = {$cid} AND booking_type = 'travel'");
+        }
+        if ($chkWaf) {
+            $chkWaf->close();
+        }
         $db->query("DELETE FROM travel_ticket_bookings WHERE company_id = {$cid}");
         $db->commit();
     } catch (Throwable $ex) {

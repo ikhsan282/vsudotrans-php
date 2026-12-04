@@ -503,6 +503,17 @@ function bot_staff_resolve_address_geo(mysqli $db, string $address, int $company
     if (preg_match('/\b(?:jomin|cikampek)\b/iu', $normAddr)) {
         $landmarkHints[] = 'Cikampek, Kabupaten Karawang';
     }
+    if (preg_match('/\bcijantung\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Pasar Rebo, Kota Administrasi Jakarta Timur';
+    } elseif (preg_match('/\bcibubur\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Ciracas, Kota Administrasi Jakarta Timur';
+    }
+    if (preg_match('/\bsunter\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Tanjung Priok, Kota Administrasi Jakarta Utara';
+    }
+    if (preg_match('/\b(?:pik\s*2|apartemen[t]?\s+osaka|osaka\s+riverview)\b/iu', $normAddr)) {
+        $landmarkHints[] = 'Kosambi, Kabupaten Tangerang';
+    }
     if ($landmarkHints) {
         $normAddr .= ', ' . implode(', ', array_unique($landmarkHints));
     }
