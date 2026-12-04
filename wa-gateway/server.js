@@ -221,6 +221,10 @@ function getOrInitState(sessionKey) {
       lastHistorySyncAt: null,
       contactNames: new Map(),
       lidToPn: new Map(),
+      lidCacheLoaded: false,
+      lidCacheSaveTimer: null,
+      pendingLidSync: new Map(),
+      lidSyncTimer: null,
     });
   }
   return sessions.get(cleanKey);
@@ -339,6 +343,124 @@ function unwrapMessage(m) {
 
 function normalizeJidUser(jid) {
   return String(jid || '').trim().replace(/:\d+@/, '@');
+}
+
+const LID_CACHE_MAX = 5000;
+
+function lidCachePath(sessionKey) {
+  return path.join(AUTH_DIR, sessionKey, '_lid_cache.json');
+}
+
+function loadLidCache(state) {
+  if (state.lidCacheLoaded) return;
+  state.lidCacheLoaded = true;
+  try {
+    const fp = lidCachePath(state.sessionKey);
+    if (!fs.existsSync(fp)) return;
+    const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    if (Array.isArray(parsed?.lidToPn)) {
+      for (const pair of parsed.lidToPn) {
+        if (!Array.isArray(pair) || pair.length < 2) continue;
+        const l = normalizeJidUser(pair[0]);
+        const p = normalizeJidUser(pair[1]);
+        if (l.endsWith('@lid') && p.endsWith('@s.whatsapp.net')) {
+          state.lidToPn.set(l, p);
+        }
+      }
+    }
+    if (Array.isArray(parsed?.contactNames)) {
+      for (const pair of parsed.contactNames) {
+        if (!Array.isArray(pair) || pair.length < 2) continue;
+        const j = normalizeJidUser(pair[0]);
+        const nm = String(pair[1] || '').trim();
+        if (j && nm) state.contactNames.set(j, nm);
+      }
+    }
+  } catch (err) {
+    logger.warn({ err: String(err), session: state.sessionKey }, 'Failed to load _lid_cache.json');
+  }
+}
+
+function scheduleSaveLidCache(state) {
+  if (state.lidCacheSaveTimer) return;
+  state.lidCacheSaveTimer = setTimeout(() => {
+    state.lidCacheSaveTimer = null;
+    try {
+      const dir = path.join(AUTH_DIR, state.sessionKey);
+      fs.mkdirSync(dir, { recursive: true });
+      const payload = {
+        lidToPn: Array.from(state.lidToPn.entries()).slice(-LID_CACHE_MAX),
+        contactNames: Array.from(state.contactNames.entries()).slice(-LID_CACHE_MAX),
+      };
+      const fp = lidCachePath(state.sessionKey);
+      const tmp = `${fp}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(payload), 'utf8');
+      fs.renameSync(tmp, fp);
+    } catch (err) {
+      logger.warn({ err: String(err), session: state.sessionKey }, 'Failed to save _lid_cache.json');
+    }
+  }, 2000);
+  if (typeof state.lidCacheSaveTimer.unref === 'function') state.lidCacheSaveTimer.unref();
+}
+
+function scheduleFlushLidSync(state) {
+  if (state.lidSyncTimer) return;
+  state.lidSyncTimer = setTimeout(async () => {
+    state.lidSyncTimer = null;
+    if (!state.pendingLidSync || state.pendingLidSync.size === 0) return;
+    const allItems = Array.from(state.pendingLidSync.values());
+    state.pendingLidSync.clear();
+    for (let i = 0; i < allItems.length; i += 100) {
+      const chunk = allItems.slice(i, i + 100);
+      await postWebhook({
+        event: 'lid_sync',
+        session_key: state.sessionKey,
+        items: chunk,
+      }).catch(() => {});
+    }
+  }, 2500);
+  if (typeof state.lidSyncTimer.unref === 'function') state.lidSyncTimer.unref();
+}
+
+function isUsefulContactName(name) {
+  const s = String(name || '').trim();
+  if (!s || s.endsWith('@lid') || s.endsWith('@s.whatsapp.net') || s.endsWith('@g.us')) return false;
+  if (/^\+?\d{7,}$/.test(s)) return false;
+  return true;
+}
+
+function recordLidMapping(state, rawLid, rawPn, rawName) {
+  const lid = normalizeJidUser(rawLid);
+  const pn = normalizeJidUser(rawPn);
+  const nm = isUsefulContactName(rawName) ? String(rawName).trim().slice(0, 160) : '';
+  let changed = false;
+
+  if (lid.endsWith('@lid') && pn.endsWith('@s.whatsapp.net')) {
+    if (state.lidToPn.get(lid) !== pn) {
+      state.lidToPn.set(lid, pn);
+      changed = true;
+    }
+  }
+  if (nm) {
+    if (lid.endsWith('@lid') && state.contactNames.get(lid) !== nm) {
+      state.contactNames.set(lid, nm);
+      changed = true;
+    }
+    if (pn.endsWith('@s.whatsapp.net') && state.contactNames.get(pn) !== nm) {
+      state.contactNames.set(pn, nm);
+      changed = true;
+    }
+  }
+  if (lid.endsWith('@lid') && (pn.endsWith('@s.whatsapp.net') || nm)) {
+    const prev = state.pendingLidSync.get(lid) || { lid_jid: lid, phone_jid: '', name: '' };
+    const nextPn = pn.endsWith('@s.whatsapp.net') ? pn : prev.phone_jid;
+    const nextNm = nm || prev.name || (nextPn ? (state.contactNames.get(nextPn) || '') : '') || state.contactNames.get(lid) || '';
+    state.pendingLidSync.set(lid, { lid_jid: lid, phone_jid: nextPn, name: nextNm });
+    scheduleFlushLidSync(state);
+  }
+  if (changed) {
+    scheduleSaveLidCache(state);
+  }
 }
 
 function sanitizeMentionJids(raw) {
@@ -495,6 +617,7 @@ async function startSession(sessionKey, opts = {}) {
   const sessionAuthPath = path.join(AUTH_DIR, state.sessionKey);
   fs.mkdirSync(sessionAuthPath, { recursive: true });
   loadMsgStore(state);
+  loadLidCache(state);
   const { state: authState, saveCreds } = await useMultiFileAuthState(sessionAuthPath);
   const verInfo = await waVersionManager.getVersion({ forceRefresh: Boolean(opts.forceVersionRefresh) });
   state.lastUsedWaVersion = verInfo.version || null;
@@ -524,6 +647,7 @@ async function startSession(sessionKey, opts = {}) {
     syncFullHistory: SYNC_FULL_HISTORY,
     markOnlineOnConnect: false,
     generateHighQualityLinkPreview: false,
+    shouldIgnoreJid: (jid) => !jid || jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter'),
     connectTimeoutMs: 30000,
     defaultQueryTimeoutMs: 30000,
     msgRetryCounterCache,
@@ -580,6 +704,28 @@ async function startSession(sessionKey, opts = {}) {
       };
       broadcastWs(state.sessionKey, ev);
       postWebhook(ev);
+
+      // Sinkronkan mapping @lid tersimpan + panen participant grup di background
+      setTimeout(async () => {
+        if (state.closing || state.sock !== sock || state.status !== 'connected') return;
+        for (const [lid, pn] of state.lidToPn.entries()) {
+          recordLidMapping(state, lid, pn, state.contactNames.get(pn) || state.contactNames.get(lid) || '');
+        }
+        try {
+          if (typeof sock.groupFetchAllParticipating === 'function') {
+            const groups = await sock.groupFetchAllParticipating();
+            for (const g of Object.values(groups || {})) {
+              for (const p of g?.participants || []) {
+                const rawId = normalizeJidUser(p?.id || '');
+                const rawPn = normalizeJidUser(p?.phoneNumber || p?.pn || (rawId.endsWith('@s.whatsapp.net') ? rawId : ''));
+                const rawLid = normalizeJidUser(p?.lid || (rawId.endsWith('@lid') ? rawId : ''));
+                const nm = String(p?.name || p?.notify || p?.verifiedName || '').trim();
+                if (rawLid) recordLidMapping(state, rawLid, rawPn, nm);
+              }
+            }
+          }
+        } catch {}
+      }, 4000);
     }
 
     if (connection === 'close') {
@@ -597,8 +743,14 @@ async function startSession(sessionKey, opts = {}) {
           clearTimeout(state.msgStoreSaveTimer);
           state.msgStoreSaveTimer = null;
         }
+        if (state.lidCacheSaveTimer) { clearTimeout(state.lidCacheSaveTimer); state.lidCacheSaveTimer = null; }
+        if (state.lidSyncTimer) { clearTimeout(state.lidSyncTimer); state.lidSyncTimer = null; }
         state.msgStore.clear();
         state.msgStoreLoaded = false;
+        state.lidToPn.clear();
+        state.contactNames.clear();
+        state.pendingLidSync.clear();
+        state.lidCacheLoaded = false;
         try {
           fs.rmSync(sessionAuthPath, { recursive: true, force: true });
         } catch {}
@@ -692,20 +844,47 @@ async function startSession(sessionKey, opts = {}) {
     }
   });
 
+  const handleContactsEvent = (list) => {
+    for (const c of list || []) {
+      const cId = normalizeJidUser(c?.id || '');
+      const cPn = normalizeJidUser(c?.phoneNumber || c?.pn || (cId.endsWith('@s.whatsapp.net') ? cId : ''));
+      const cLid = normalizeJidUser(c?.lid || (cId.endsWith('@lid') ? cId : ''));
+      const cName = String(c?.name || c?.notify || c?.verifiedName || '').trim();
+      if (cLid || cPn) recordLidMapping(state, cLid, cPn, cName);
+    }
+  };
+  const handleChatsEvent = (list) => {
+    for (const ch of list || []) {
+      const chId = normalizeJidUser(ch?.id || '');
+      const chLid = normalizeJidUser(ch?.lidJid || (chId.endsWith('@lid') ? chId : ''));
+      const chPn = normalizeJidUser(ch?.pnJid || (chId.endsWith('@s.whatsapp.net') ? chId : ''));
+      const chName = String(ch?.name || ch?.subject || '').trim();
+      if (chId && !chId.endsWith('@g.us') && (chLid || chPn)) {
+        recordLidMapping(state, chLid, chPn, chName);
+      }
+    }
+  };
+  sock.ev.on('contacts.upsert', handleContactsEvent);
+  sock.ev.on('contacts.update', handleContactsEvent);
+  sock.ev.on('chats.upsert', handleChatsEvent);
+  sock.ev.on('chats.update', handleChatsEvent);
+
   sock.ev.on('messaging-history.set', async ({ chats, contacts, messages, isLatest, progress }) => {
     if (!SYNC_FULL_HISTORY) return;
     try {
       const chatSubjectMap = new Map();
       for (const c of contacts || []) {
-        const cId = String(c?.id || '').trim();
-        const cLid = String(c?.lid || '').trim();
+        const cId = normalizeJidUser(c?.id || '');
+        const cPn = normalizeJidUser(c?.phoneNumber || c?.pn || (cId.endsWith('@s.whatsapp.net') ? cId : ''));
+        const cLid = normalizeJidUser(c?.lid || (cId.endsWith('@lid') ? cId : ''));
         const cName = String(c?.name || c?.notify || c?.verifiedName || '').trim();
         if (cId && cName) state.contactNames.set(cId, cName);
         if (cLid && cName && !state.contactNames.has(cLid)) state.contactNames.set(cLid, cName);
-        if (cLid && cId && cId.endsWith('@s.whatsapp.net')) state.lidToPn.set(cLid, cId);
+        if (cLid && cPn) state.lidToPn.set(cLid, cPn);
+        if (cLid || cPn) recordLidMapping(state, cLid, cPn, cName);
       }
       for (const ch of chats || []) {
-        const chId = String(ch?.id || '').trim();
+        const chId = normalizeJidUser(ch?.id || '');
         const chName = String(ch?.subject || ch?.name || '').trim();
         if (chId && chName) {
           chatSubjectMap.set(chId, chName);
@@ -715,7 +894,10 @@ async function startSession(sessionKey, opts = {}) {
             state.contactNames.set(chId, chName);
           }
         }
-        if (ch?.lidJid && ch?.pnJid) state.lidToPn.set(String(ch.lidJid).trim(), String(ch.pnJid).trim());
+        const chLid = normalizeJidUser(ch?.lidJid || (chId.endsWith('@lid') ? chId : ''));
+        const chPn = normalizeJidUser(ch?.pnJid || (chId.endsWith('@s.whatsapp.net') ? chId : ''));
+        if (chLid && chPn) state.lidToPn.set(chLid, chPn);
+        if (!chId.endsWith('@g.us') && (chLid || chPn)) recordLidMapping(state, chLid, chPn, chName);
       }
 
       const nowUnix = Math.floor(Date.now() / 1000);
@@ -814,7 +996,7 @@ async function startSession(sessionKey, opts = {}) {
     for (const m of messages || []) {
       try {
         const remoteJid = String(m.key?.remoteJid || '');
-        if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@broadcast')) {
+        if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@broadcast') || remoteJid.endsWith('@newsletter')) {
           continue;
         }
         const unwrapped = unwrapMessage(m.message);
@@ -858,8 +1040,16 @@ async function startSession(sessionKey, opts = {}) {
         const fromMe = Boolean(m.key?.fromMe);
         const wamid = String(m.key?.id || '');
         const groupSubject = isGroup ? await getGroupSubject(state, remoteJid) : '';
-        const remoteJidAlt = String(m.key?.remoteJidAlt || m.key?.senderPn || '');
+        const normRemote = normalizeJidUser(remoteJid);
+        const remoteJidAlt = String(m.key?.remoteJidAlt || m.key?.senderPn || (!isGroup ? (state.lidToPn.get(normRemote) || '') : '')).trim();
         const participantJid = isGroup ? String(m.key?.participant || m.participant || '') : '';
+        if (!isGroup) {
+          const normAlt = normalizeJidUser(remoteJidAlt);
+          const lidCand = normRemote.endsWith('@lid') ? normRemote : (normAlt.endsWith('@lid') ? normAlt : '');
+          const pnCand = normRemote.endsWith('@s.whatsapp.net') ? normRemote : (normAlt.endsWith('@s.whatsapp.net') ? normAlt : '');
+          const pushCand = !fromMe ? String(m.pushName || '').trim() : '';
+          if (lidCand || pnCand) recordLidMapping(state, lidCand, pnCand, pushCand);
+        }
 
         let mediaBase64 = '';
         if (details.hasDownloadableMedia) {
@@ -888,7 +1078,7 @@ async function startSession(sessionKey, opts = {}) {
           remote_jid: remoteJid,
           remote_jid_alt: remoteJidAlt,
           from_me: fromMe,
-          push_name: String(m.pushName || ''),
+          push_name: String(m.pushName || (!fromMe ? (state.contactNames.get(normRemote) || (remoteJidAlt ? state.contactNames.get(normalizeJidUser(remoteJidAlt)) : '') || '') : '')),
           group_subject: groupSubject,
           participant_jid: participantJid,
           participant_name: isGroup ? String(m.pushName || '') : '',

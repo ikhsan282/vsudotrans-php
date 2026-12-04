@@ -801,6 +801,159 @@ function wa_omni_ack_rank(string $ack): int
 }
 
 /**
+ * Konversi & gabungkan percakapan lama `@lid` ke JID telepon asli + nama kontak / penumpang.
+ * Aman terhadap duplicate `(session_id, remote_jid)` dan menjaga riwayat pesan saat penggabungan.
+ *
+ * @param array<int, array<string, mixed>> $items
+ * @return array{updated:int, merged:int}
+ */
+function wa_omni_resolve_lid_conversations(int $companyId, int $sessionId, array $items): array
+{
+    $db = db();
+    $updated = 0;
+    $merged  = 0;
+    if ($sessionId <= 0 || !$items) {
+        return ['updated' => 0, 'merged' => 0];
+    }
+
+    $items = array_slice($items, 0, 250);
+    $stFindLid = $db->prepare('SELECT * FROM wa_conversations
+        WHERE session_id = ? AND is_group = 0 AND (remote_jid = ? OR lid_jid = ?)
+        ORDER BY id ASC LIMIT 1');
+    $stFindCanon = $db->prepare('SELECT * FROM wa_conversations
+        WHERE session_id = ? AND is_group = 0 AND remote_jid = ? AND id <> ?
+        ORDER BY id ASC LIMIT 1');
+    $stUpConv = $db->prepare('UPDATE wa_conversations
+        SET remote_jid = ?, lid_jid = ?, phone = ?, contact_name = ?, passenger_id = ?, modified_date = NOW()
+        WHERE id = ?');
+    $stUpName = $db->prepare('UPDATE wa_conversations
+        SET contact_name = ?, modified_date = NOW()
+        WHERE id = ?');
+    $stMoveMsgs = $db->prepare('UPDATE wa_messages SET conversation_id = ? WHERE conversation_id = ?');
+    $stUpCanon = $db->prepare('UPDATE wa_conversations
+        SET lid_jid = COALESCE(NULLIF(lid_jid, ""), ?),
+            phone = COALESCE(NULLIF(phone, ""), ?),
+            contact_name = ?,
+            passenger_id = COALESCE(passenger_id, ?),
+            tags = ?,
+            unread_count = unread_count + ?,
+            modified_date = NOW()
+        WHERE id = ?');
+    $stDelLid = $db->prepare('DELETE FROM wa_conversations WHERE id = ?');
+
+    $isGenericName = static function (string $name, string $phone): bool {
+        $n = trim($name);
+        if ($n === '' || $n === $phone || str_ends_with($n, '@lid') || str_ends_with($n, '@s.whatsapp.net')) {
+            return true;
+        }
+        return (bool) preg_match('/^\+?\d{7,}$/', $n);
+    };
+
+    try {
+        foreach ($items as $it) {
+            if (!is_array($it)) {
+                continue;
+            }
+            $lid = trim((string) preg_replace('/:\d+@/', '@', (string) ($it['lid_jid'] ?? '')));
+            if ($lid === '' || !str_ends_with($lid, '@lid')) {
+                continue;
+            }
+            $phoneJid = trim((string) preg_replace('/:\d+@/', '@', (string) ($it['phone_jid'] ?? '')));
+            $phone62  = $phoneJid !== '' ? wa_omni_jid_to_phone($phoneJid) : '';
+            $canonJid = $phone62 !== '' ? ($phone62 . '@s.whatsapp.net') : '';
+            $rawName  = mb_substr(trim((string) ($it['name'] ?? '')), 0, 160, 'UTF-8');
+            $cleanName = $isGenericName($rawName, $phone62) ? '' : $rawName;
+
+            $stFindLid->bind_param('iss', $sessionId, $lid, $lid);
+            $stFindLid->execute();
+            $lidRow = $stFindLid->get_result()->fetch_assoc();
+            if (!$lidRow) {
+                continue;
+            }
+            $lidConvId = (int) $lidRow['id'];
+            $curName   = (string) ($lidRow['contact_name'] ?? '');
+            $curPhone  = (string) ($lidRow['phone'] ?? '');
+            $curPax    = !empty($lidRow['passenger_id']) ? (int) $lidRow['passenger_id'] : null;
+
+            if ($canonJid === '') {
+                if ($cleanName !== '' && $isGenericName($curName, $curPhone)) {
+                    $stUpName->bind_param('si', $cleanName, $lidConvId);
+                    $stUpName->execute();
+                    $updated++;
+                }
+                continue;
+            }
+
+            $paxId = $curPax ?? wa_omni_match_passenger($companyId, $phone62);
+            $paxName = '';
+            if ($cleanName === '' && $paxId) {
+                $pSt = $db->prepare('SELECT name FROM passengers WHERE id = ? LIMIT 1');
+                $pSt->bind_param('i', $paxId);
+                $pSt->execute();
+                $paxName = mb_substr(trim((string) ($pSt->get_result()->fetch_column() ?: '')), 0, 160, 'UTF-8');
+                $pSt->close();
+            }
+
+            $stFindCanon->bind_param('isi', $sessionId, $canonJid, $lidConvId);
+            $stFindCanon->execute();
+            $canonRow = $stFindCanon->get_result()->fetch_assoc();
+
+            if (!$canonRow) {
+                $nextName = $curName;
+                if ($isGenericName($curName, $curPhone)) {
+                    $nextName = $cleanName !== '' ? $cleanName : ($paxName !== '' ? $paxName : $phone62);
+                }
+                $stUpConv->bind_param('ssssii', $canonJid, $lid, $phone62, $nextName, $paxId, $lidConvId);
+                $stUpConv->execute();
+                $updated++;
+            } else {
+                $canonId    = (int) $canonRow['id'];
+                $canonName  = (string) ($canonRow['contact_name'] ?? '');
+                $canonPhone = (string) ($canonRow['phone'] ?? '');
+                $nextName   = $canonName;
+                if ($isGenericName($canonName, $canonPhone)) {
+                    $nextName = $cleanName !== ''
+                        ? $cleanName
+                        : (!$isGenericName($curName, $curPhone) ? $curName : ($paxName !== '' ? $paxName : $phone62));
+                }
+                $mergedTagsArr = array_values(array_unique(array_filter(array_merge(
+                    explode(',', (string) ($canonRow['tags'] ?? '')),
+                    explode(',', (string) ($lidRow['tags'] ?? ''))
+                ))));
+                $mergedTags = mb_substr(implode(',', array_slice($mergedTagsArr, 0, 8)), 0, 255, 'UTF-8');
+                $addUnread  = max(0, (int) ($lidRow['unread_count'] ?? 0));
+
+                $db->begin_transaction();
+                try {
+                    $stMoveMsgs->bind_param('ii', $canonId, $lidConvId);
+                    $stMoveMsgs->execute();
+                    $stUpCanon->bind_param('sssisii', $lid, $phone62, $nextName, $paxId, $mergedTags, $addUnread, $canonId);
+                    $stUpCanon->execute();
+                    $stDelLid->bind_param('i', $lidConvId);
+                    $stDelLid->execute();
+                    $db->commit();
+                    wa_omni_recompute_conv_summary($canonId);
+                    $merged++;
+                } catch (Throwable $ex) {
+                    $db->rollback();
+                    throw $ex;
+                }
+            }
+        }
+    } finally {
+        $stFindLid->close();
+        $stFindCanon->close();
+        $stUpConv->close();
+        $stUpName->close();
+        $stMoveMsgs->close();
+        $stUpCanon->close();
+        $stDelLid->close();
+    }
+
+    return ['updated' => $updated, 'merged' => $merged];
+}
+
+/**
  * Proses event webhook dari `wa-gateway` (`connection`, `message`, `ack`, `group_subject`).
  *
  * @return array<string, mixed>
@@ -947,6 +1100,17 @@ function wa_omni_ingest_webhook(array $event): array
         $emoji      = mb_substr(trim((string) ($event['emoji'] ?? '')), 0, 16, 'UTF-8');
         $list       = wa_omni_apply_reaction_to_msg($mid, $senderKey, $emoji, $fromMe, $senderName);
         return ['ok' => true, 'event' => 'reaction', 'message_id' => $mid, 'reactions' => $list];
+    }
+
+    if ($type === 'lid_sync') {
+        $lidItems = is_array($event['items'] ?? null) ? $event['items'] : [];
+        $resLid   = wa_omni_resolve_lid_conversations($cid, $sid, $lidItems);
+        return [
+            'ok'      => true,
+            'event'   => 'lid_sync',
+            'updated' => $resLid['updated'],
+            'merged'  => $resLid['merged'],
+        ];
     }
 
     if ($type === 'history_batch') {
