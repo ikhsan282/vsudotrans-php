@@ -34,21 +34,43 @@ function dispatch_doc_expr(string $alias = 'ta'): string
 }
 
 /**
+ * Daftar filter booking_type terpilih untuk penjadwalan driver (kosong = semua).
+ *
+ * @return string[]
+ */
+function dispatch_bt_list(array $f): array
+{
+    $btList = array_values(array_intersect(
+        (array) ($f['booking_types'] ?? []),
+        ['travel', 'rental', 'tour']
+    ));
+    if (!$btList && in_array((string) ($f['booking_type'] ?? 'all'), ['travel', 'rental', 'tour'], true)) {
+        $btList = [(string) $f['booking_type']];
+    }
+    if (count($btList) === 3) {
+        return [];
+    }
+    return $btList;
+}
+
+/**
  * Sumber penugasan: scoping tenant + rentang started_at + jenis booking
  * (mengecualikan penugasan milik booking yang berstatus 'cancelled').
  */
 function dispatch_assign_source(array $f, string $alias = 'ta'): array
 {
+    $btList = dispatch_bt_list($f);
     [$w, $wt, $wp] = report_scope("{$alias}.company_id", $f);
     $cond  = $w !== '' ? $w . ' AND ' : '';
     $cond .= "{$alias}.started_at >= ? AND {$alias}.started_at < DATE_ADD(?, INTERVAL 1 DAY)";
     $cond .= ' AND ' . report_not_cancelled_sql("{$alias}.booking_type", "{$alias}.booking_id");
     $types  = $wt . 'ss';
     $params = array_merge($wp, [$f['from'], $f['to']]);
-    if ($f['booking_type'] !== 'all') {
-        $cond .= " AND {$alias}.booking_type = ?";
-        $types .= 's';
-        $params[] = $f['booking_type'];
+    if ($btList) {
+        $ph      = implode(',', array_fill(0, count($btList), '?'));
+        $cond   .= " AND {$alias}.booking_type IN ({$ph})";
+        $types  .= str_repeat('s', count($btList));
+        $params  = array_merge($params, $btList);
     }
     return ['where' => $cond, 'types' => $types, 'params' => $params];
 }
@@ -92,7 +114,8 @@ function dispatch_summary(array $f): array
 function dispatch_driver_commission_details(array $f): array
 {
     finance_ensure_schema();
-    $btFilter     = (string) ($f['booking_type'] ?? 'all');
+    $btList       = dispatch_bt_list($f);
+    $hasBt        = static fn (string $k): bool => !$btList || in_array($k, $btList, true);
     $hasTour      = report_has_tour_table();
     $parts        = [];
     $types        = '';
@@ -102,7 +125,7 @@ function dispatch_driver_commission_details(array $f): array
                    WHERE bsh.booking_type = {$typeExpr} AND bsh.booking_id = {$idExpr}
                    ORDER BY bsh.id DESC LIMIT 1), 'draft') <> 'cancelled'";
 
-    if ($btFilter === 'all' || $btFilter === 'travel') {
+    if ($hasBt('travel')) {
         [$w, $wt, $wp] = report_scope('tb.company_id', $f);
         $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                       FROM travel_ticket_bookings tb
@@ -118,7 +141,7 @@ function dispatch_driver_commission_details(array $f): array
         $params  = array_merge($params, $wp, [$f['from'], $f['to']]);
     }
 
-    if ($btFilter === 'all' || $btFilter === 'rental') {
+    if ($hasBt('rental')) {
         [$w, $wt, $wp] = report_scope('rb.company_id', $f);
         $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                       FROM rental_car_bookings rb
@@ -134,7 +157,7 @@ function dispatch_driver_commission_details(array $f): array
         $params  = array_merge($params, $wp, [$f['from'], $f['to']]);
     }
 
-    if (($btFilter === 'all' || $btFilter === 'tour') && $hasTour) {
+    if ($hasBt('tour') && $hasTour) {
         [$w, $wt, $wp] = report_scope('trb.company_id', $f);
         $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                       FROM tour_bookings trb
@@ -162,10 +185,11 @@ function dispatch_driver_commission_details(array $f): array
            AND " . $notCancelled('bcl.booking_type', 'bcl.booking_id');
     $orpTypes  = $wt . 'ss';
     $orpParams = array_merge($wp, [$f['from'], $f['to']]);
-    if ($btFilter !== 'all') {
-        $orpCond    .= ' AND bcl.booking_type = ?';
-        $orpTypes   .= 's';
-        $orpParams[] = $btFilter;
+    if ($btList) {
+        $ph         = implode(',', array_fill(0, count($btList), '?'));
+        $orpCond   .= " AND bcl.booking_type IN ({$ph})";
+        $orpTypes  .= str_repeat('s', count($btList));
+        $orpParams  = array_merge($orpParams, $btList);
     }
     $parts[] = "SELECT bcl.id, bcl.company_id, bcl.employee_id, bcl.amount, bcl.commission_cash_tx_id
                   FROM booking_cost_lines bcl
@@ -293,22 +317,35 @@ function dispatch_driver_load(array $f): array
     return $rows;
 }
 
-/** Detail penugasan per periode (1 baris = 1 penugasan). */
+/** Detail penugasan per periode (1 baris = 1 penugasan, mendukung filter pencarian q). */
 function dispatch_details(array $f): array
 {
     $s  = dispatch_assign_source($f);
     $uk = report_scope('v.company_id', $f); // kendaraan tenant lain tidak pernah ikut ter-JOIN
     // Klausa ON LEFT JOIN berada SEBELUM WHERE → placeholder-nya juga lebih dulu.
-    $on = $uk[0] !== '' ? ' AND ' . $uk[0] : '';
+    $on      = $uk[0] !== '' ? ' AND ' . $uk[0] : '';
+    $docExpr = dispatch_doc_expr('ta');
+    $where   = $s['where'];
+    $types   = $uk[1] . $s['types'];
+    $params  = array_merge($uk[2], $s['params']);
+
+    $q = trim((string) ($f['q'] ?? ''));
+    if ($q !== '') {
+        $like    = '%' . $q . '%';
+        $where  .= " AND (e.name LIKE ? OR e.code LIKE ? OR v.vehicle_number LIKE ? OR ta.reason LIKE ? OR ({$docExpr}) LIKE ?)";
+        $types  .= 'sssss';
+        array_push($params, $like, $like, $like, $like, $like);
+    }
+
     return report_run("SELECT ta.id, ta.booking_type, ta.booking_id, ta.started_at, ta.ended_at, ta.reason,
         e.name AS driver_name, e.code AS driver_code,
         v.vehicle_number, v.vehicle_color,
-        " . dispatch_doc_expr('ta') . " AS document_number
+        {$docExpr} AS document_number
         FROM trip_assignments ta
         LEFT JOIN employees e ON e.id = ta.employee_id
         LEFT JOIN vehicles v  ON v.id = ta.vehicle_id{$on}
-        WHERE {$s['where']}
-        ORDER BY ta.started_at ASC, ta.id ASC", $uk[1] . $s['types'], array_merge($uk[2], $s['params']));
+        WHERE {$where}
+        ORDER BY ta.started_at ASC, ta.id ASC", $types, $params);
 }
 
 /** Semua angka penjadwalan sekaligus — halaman & export identik. */

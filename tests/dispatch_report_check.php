@@ -151,6 +151,15 @@ try {
     ok(dispatch_summary($ft)['total'] === 3, "filter travel: 3 tugas (2 milik 1 + 1 milik 990) → " . dispatch_summary($ft)['total']);
     $fr = report_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => 'rental']);
     ok(dispatch_summary($fr)['total'] === 1, 'filter rental: 1 tugas');
+    $fms = report_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => ['travel', 'rental']]);
+    ok(dispatch_summary($fms)['total'] === 4, 'multi-select travel+rental: 4 tugas');
+    $_SESSION['role_name'] = 'Admin Perusahaan';
+    $fqDoc = report_filter(['from' => $FROM, 'to' => $TO, 'q' => 'RNT-DRCHK01']);
+    $detDoc = dispatch_details($fqDoc);
+    ok(count($detDoc) === 1 && ($detDoc[0]['document_number'] ?? '') === 'RNT-DRCHK01', 'cari q no dokumen RNT-DRCHK01 → 1 baris');
+    $fqDrv = report_filter(['from' => $FROM, 'to' => $TO, 'q' => 'Driver Drchk Dua']);
+    $detDrv = dispatch_details($fqDrv);
+    ok(count($detDrv) === 1 && ($detDrv[0]['driver_name'] ?? '') === 'Driver Drchk Dua', 'cari q nama driver → 1 baris');
 
     // ---------- D. Input ngawur ----------
     $fx = report_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => "travel' UNION SELECT 1 -- "]);

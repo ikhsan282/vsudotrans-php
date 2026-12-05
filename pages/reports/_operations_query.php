@@ -21,30 +21,62 @@
 require_once __DIR__ . '/_query.php';
 
 /**
- * Sumber penugasan: filter tenant + rentang started_at + jenis booking.
+ * Ambil daftar filter booking_types & category_ids (mendukung multi-select
+ * maupun pemanggil lama yang mengirim scalar booking_type / category_id).
+ *
+ * @return array{0:string[], 1:int[]}
+ */
+function ops_filter_lists(array $f): array
+{
+    $btList = array_values(array_intersect(
+        (array) ($f['booking_types'] ?? []),
+        ['travel', 'rental', 'tour']
+    ));
+    if (!$btList && in_array((string) ($f['booking_type'] ?? 'all'), ['travel', 'rental', 'tour'], true)) {
+        $btList = [(string) $f['booking_type']];
+    }
+    if (count($btList) === 3) {
+        $btList = [];
+    }
+
+    $catIds = array_values(array_filter(
+        array_map('intval', (array) ($f['category_ids'] ?? [])),
+        static fn (int $id): bool => $id > 0
+    ));
+    if (!$catIds && !empty($f['category_id']) && (int) $f['category_id'] > 0) {
+        $catIds = [(int) $f['category_id']];
+    }
+
+    return [$btList, $catIds];
+}
+
+/**
+ * Sumber penugasan: filter tenant + rentang started_at + jenis booking + kategori.
  * Mengembalikan juga versi "ON" (tanpa ON, dipakai sebagai WHERE) supaya
  * pemanggil bisa memilih: subquery WHERE atau klausa ON untuk LEFT JOIN.
  */
 function ops_assign_source(array $f, string $alias = 'ta'): array
 {
+    [$btList, $catIds] = ops_filter_lists($f);
     [$w, $wt, $wp] = report_scope("{$alias}.company_id", $f);
     $cond  = $w !== '' ? $w . ' AND ' : '';
     $cond .= "{$alias}.started_at >= ? AND {$alias}.started_at < DATE_ADD(?, INTERVAL 1 DAY)";
     $cond .= ' AND ' . report_not_cancelled_sql("{$alias}.booking_type", "{$alias}.booking_id");
     $types  = $wt . 'ss';
     $params = array_merge($wp, [$f['from'], $f['to']]);
-    if ($f['booking_type'] !== 'all') {
-        $cond .= " AND {$alias}.booking_type = ?";
-        $types .= 's';
-        $params[] = $f['booking_type'];
+    if ($btList) {
+        $ph      = implode(',', array_fill(0, count($btList), '?'));
+        $cond   .= " AND {$alias}.booking_type IN ({$ph})";
+        $types  .= str_repeat('s', count($btList));
+        $params  = array_merge($params, $btList);
     }
-    $catId = (int) ($f['category_id'] ?? 0);
-    if ($catId > 0) {
-        $cond .= " AND (({$alias}.booking_type = 'travel' AND EXISTS (SELECT 1 FROM travel_ticket_bookings tb WHERE tb.id = {$alias}.booking_id AND tb.company_id = {$alias}.company_id AND tb.category_vehicle_id = ?))"
-              . " OR ({$alias}.booking_type = 'rental' AND EXISTS (SELECT 1 FROM rental_car_bookings rb WHERE rb.id = {$alias}.booking_id AND rb.company_id = {$alias}.company_id AND rb.category_vehicle_id = ?)))";
-        $types .= 'ii';
-        $params[] = $catId;
-        $params[] = $catId;
+    if ($catIds) {
+        $ph     = implode(',', array_fill(0, count($catIds), '?'));
+        $catTyp = str_repeat('i', count($catIds));
+        $cond  .= " AND (({$alias}.booking_type = 'travel' AND EXISTS (SELECT 1 FROM travel_ticket_bookings tb WHERE tb.id = {$alias}.booking_id AND tb.company_id = {$alias}.company_id AND tb.category_vehicle_id IN ({$ph})))"
+               . " OR ({$alias}.booking_type = 'rental' AND EXISTS (SELECT 1 FROM rental_car_bookings rb WHERE rb.id = {$alias}.booking_id AND rb.company_id = {$alias}.company_id AND rb.category_vehicle_id IN ({$ph}))))";
+        $types .= $catTyp . $catTyp;
+        $params = array_merge($params, $catIds, $catIds);
     }
     return ['where' => $cond, 'types' => $types, 'params' => $params];
 }
@@ -59,11 +91,17 @@ function ops_vehicle_usage(array $f): array
     // Kondisi filter harus di klausa ON agar LEFT JOIN tetap mempertahankan
     // kendaraan tanpa penugasan (di WHERE, LEFT JOIN jadi INNER JOIN).
     $s = ops_assign_source($f);
+    [, $catIds] = ops_filter_lists($f);
     [$vw, $vt, $vp] = report_scope('v.company_id', $f);
-    $catId = (int) ($f['category_id'] ?? 0);
-    $having = $catId > 0 ? ' HAVING tugas > 0 OR v.category_vehicle_id = ?' : '';
-    $types  = $s['types'] . $vt . ($catId > 0 ? 'i' : '');
-    $params = array_merge($s['params'], $vp, $catId > 0 ? [$catId] : []);
+    $having = '';
+    $types  = $s['types'] . $vt;
+    $params = array_merge($s['params'], $vp);
+    if ($catIds) {
+        $ph     = implode(',', array_fill(0, count($catIds), '?'));
+        $having = " HAVING tugas > 0 OR v.category_vehicle_id IN ({$ph})";
+        $types .= str_repeat('i', count($catIds));
+        $params = array_merge($params, $catIds);
+    }
     return report_run("SELECT v.id, v.vehicle_number, v.vehicle_color, v.category_vehicle_id,
         COUNT(DISTINCT ta.id) AS tugas,
         COALESCE(SUM(ta.ended_at IS NOT NULL), 0) AS selesai,
@@ -117,7 +155,7 @@ function ops_completion(array $f): array
 function ops_booking_status(array $f): array
 {
     // Sertakan semua status (termasuk cancelled) agar tabel status mencerminkan sebaran penuh.
-    $j = report_joined(array_merge($f, ['status' => 'all', 'pay_status' => 'all']));
+    $j = report_joined(array_merge($f, ['status' => 'all', 'statuses' => [], 'pay_status' => 'all', 'pay_statuses' => []]));
     $rows = report_run("SELECT COALESCE(h.to_status, 'draft') AS status,
         SUM(x.booking_type = 'travel') AS travel,
         SUM(x.booking_type = 'rental') AS rental,
@@ -140,7 +178,7 @@ function ops_booking_status(array $f): array
 /** Operasional booking per kategori layanan (aktif/berjalan, selesai, batal, tingkat selesai %). */
 function ops_by_category(array $f): array
 {
-    $j = report_joined(array_merge($f, ['status' => 'all', 'pay_status' => 'all']));
+    $j = report_joined(array_merge($f, ['status' => 'all', 'statuses' => [], 'pay_status' => 'all', 'pay_statuses' => []]));
     $hasTour = report_has_tour_table();
     $tpJoin  = $hasTour ? " LEFT JOIN tour_packages tp ON x.booking_type = 'tour' AND tp.id = x.tour_package_id" : '';
     $tpSel   = $hasTour ? ", COALESCE(tp.name, '') AS tour_package_name" : ", '' AS tour_package_name";

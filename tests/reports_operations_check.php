@@ -163,6 +163,16 @@ try {
     ok($dt2['total'] === 1, "filter rental: 1 tugas (990011 milik company 1) → {$dt2['total']}");
     $ft1 = report_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => 'travel']);
     ok(ops_completion($ft1)['total'] === 3, 'filter travel: 3 tugas (2 milik 1 + 1 milik 992)');
+    $fbtMulti = report_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => ['travel', 'rental']]);
+    ok(ops_completion($fbtMulti)['total'] === 4, 'multi-select booking_type travel+rental: 4 tugas');
+    $_SESSION['role_name'] = 'Admin Perusahaan';
+    $c->query("UPDATE travel_ticket_bookings SET category_vehicle_id = 1 WHERE id = 990020");
+    $c->query("UPDATE rental_car_bookings SET category_vehicle_id = 1 WHERE id = 990021");
+    $fmti = report_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => ['travel', 'rental'], 'category_id' => [1, 99999]]);
+    ok(ops_completion($fmti)['total'] === 3, 'multi-select booking_type + category_id company 1: 3 tugas');
+    $fcatOnly = report_filter(['from' => $FROM, 'to' => $TO, 'category_id' => [99999]]);
+    ok(ops_completion($fcatOnly)['total'] === 0, 'multi-select category_id non-match: 0 tugas');
+    ok(count(ops_vehicle_usage($fcatOnly)) === 0, 'multi-select category_id non-match: 0 kendaraan');
 
     // ---------- D. Whitelist & tanggal ngawur ----------
     $fx = report_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => "travel' UNION SELECT 1 -- "]);
