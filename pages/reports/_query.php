@@ -629,11 +629,17 @@ function report_source(array $f): array
 
         if ($q !== '') {
             $like = '%' . $q . '%';
-            $cond .= ' AND (b.document_number LIKE ?
+            $tourGuideCond = $type === 'tour' ? ' OR b.guide_name LIKE ?' : '';
+            $cond .= " AND (b.document_number LIKE ?
                 OR EXISTS (SELECT 1 FROM passengers pq WHERE pq.id = b.passenger_id AND (pq.name LIKE ? OR pq.phone_number LIKE ?))
-                OR EXISTS (SELECT 1 FROM vehicles vq WHERE vq.id = b.vehicle_id AND vq.vehicle_number LIKE ?))';
-            $bTypes .= 'ssss';
-            array_push($bParams, $like, $like, $like, $like);
+                OR EXISTS (SELECT 1 FROM vehicles vq WHERE vq.id = b.vehicle_id AND vq.vehicle_number LIKE ?)
+                OR EXISTS (SELECT 1 FROM trip_assignments taq JOIN employees eq ON eq.id = taq.employee_id
+                            WHERE taq.booking_type = '{$type}' AND taq.booking_id = b.id AND taq.company_id = b.company_id AND eq.name LIKE ?){$tourGuideCond})";
+            $bTypes .= $type === 'tour' ? 'ssssss' : 'sssss';
+            array_push($bParams, $like, $like, $like, $like, $like);
+            if ($type === 'tour') {
+                $bParams[] = $like;
+            }
         }
 
         if ($stFilter !== 'all' && count($stList) < 5) {

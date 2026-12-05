@@ -26,10 +26,6 @@ $details        = array_slice($allDetails, $pg['offset'], $pg['per_page']);
 $pageTot        = report_totals($details);
 $header_actions = report_header_actions('pages/reports/bookings_export.php', $f);
 
-$vehicleOpts = report_vehicle_options($f);
-$driverOpts  = report_driver_options($f);
-$multiComp   = is_super_admin() && empty($f['filter_company_id']);
-
 $isFiltered = (
     $f['from'] !== date('Y-m-01')
     || $f['to'] !== date('Y-m-t')
@@ -39,8 +35,6 @@ $isFiltered = (
     || ($f['status'] ?? 'active') !== 'active'
     || !empty($f['pay_statuses'])
     || $f['q'] !== ''
-    || !empty($f['vehicle_id'])
-    || !empty($f['driver_id'])
     || (is_super_admin() && !empty($f['filter_company_id']))
 );
 
@@ -148,7 +142,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="col-12 col-sm-6 col-lg-3 erp-filter-q">
                     <label class="form-label small mb-1">Cari Cepat</label>
-                    <input type="text" class="form-control form-control-sm" name="q" value="<?= e($f['q']) ?>" placeholder="No. resi / pemesan / HP / plat...">
+                    <input type="text" class="form-control form-control-sm" name="q" value="<?= e($f['q']) ?>" placeholder="Resi / pemesan / HP / plat / driver...">
                 </div>
                 <div class="col-6 col-sm-4 col-lg-2 erp-filter-item">
                     <label class="form-label small mb-1">Jenis Booking</label>
@@ -202,36 +196,6 @@ require __DIR__ . '/../../includes/header.php';
                             ],
                         ]
                     ) ?>
-                </div>
-                <div class="col-12 col-sm-6 col-lg-2 erp-filter-item">
-                    <label class="form-label small mb-1">Armada</label>
-                    <select class="form-select form-select-sm ts-select" name="vehicle_id" data-ts-preserve-order="1" placeholder="Semua Armada">
-                        <option value="0">Semua Armada</option>
-                        <?php foreach ($vehicleOpts as $vo):
-                            $vid = (int) $vo['id'];
-                            $vlbl = trim(($vo['vehicle_number'] ?? '') . (!empty($vo['vehicle_color']) && $vo['vehicle_color'] !== '-' ? ' (' . $vo['vehicle_color'] . ')' : ''));
-                            if ($multiComp && !empty($vo['comp_code'])) {
-                                $vlbl = '[' . $vo['comp_code'] . '] ' . $vlbl;
-                            }
-                        ?>
-                            <option value="<?= $vid ?>"<?= (int) ($f['vehicle_id'] ?? 0) === $vid ? ' selected' : '' ?>><?= e($vlbl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-12 col-sm-6 col-lg-2 erp-filter-item">
-                    <label class="form-label small mb-1">Driver</label>
-                    <select class="form-select form-select-sm ts-select" name="driver_id" data-ts-preserve-order="1" placeholder="Semua Driver">
-                        <option value="0">Semua Driver</option>
-                        <?php foreach ($driverOpts as $do):
-                            $did = (int) $do['id'];
-                            $dlbl = (string) ($do['name'] ?? '');
-                            if ($multiComp && !empty($do['comp_code'])) {
-                                $dlbl = '[' . $do['comp_code'] . '] ' . $dlbl;
-                            }
-                        ?>
-                            <option value="<?= $did ?>"<?= (int) ($f['driver_id'] ?? 0) === $did ? ' selected' : '' ?>><?= e($dlbl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
                 </div>
                 <?= ui_filter_actions(APP_URL . '/pages/reports/bookings.php', $isFiltered) ?>
             </form>

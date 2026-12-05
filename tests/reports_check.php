@@ -315,6 +315,10 @@ try {
     ok(count($qRows) === 1 && $qRows[0]['document_number'] === 'RNT-CHKB02' && (int) ($qRows[0]['rental_days'] ?? 0) === 3,
         'pencarian q=RNT-CHKB02 akurat dan rental_days (20..22 Okt) = 3 hari');
 
+    $f_qDrv = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'q' => 'Andi Cek990']);
+    $qDrvDocs = array_column(report_details($f_qDrv, null), 'document_number');
+    ok($qDrvDocs === ['RNT-CHKB02'], 'pencarian q berdasarkan nama driver menemukan RNT-CHKB02');
+
     $f_vd = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'vehicle_id' => 9901, 'driver_id' => 9901]);
     $vdDocs = array_column(report_details($f_vd, null), 'document_number');
     ok($vdDocs === ['RNT-CHKB02'], 'filter vehicle_id + driver_id menampilkan tepat booking milik armada & driver terkait');
