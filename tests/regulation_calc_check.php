@@ -141,7 +141,7 @@ try {
     $mtm = $db->query("SELECT id FROM companies WHERE code = 'MTM' LIMIT 1")->fetch_assoc();
     if ($mtm) {
         $mtmId = (int) $mtm['id'];
-        foreach (['REG' => 'Per Penumpang', 'PKT' => 'Per Penumpang', 'HWN' => 'Per Penumpang'] as $code => $expectedAgenCalc) {
+        foreach (['REG', 'PKT', 'HWN'] as $code) {
             $st = $db->prepare("SELECT id FROM category_vehicles WHERE company_id = ? AND code = ? LIMIT 1");
             $st->bind_param('is', $mtmId, $code);
             $st->execute();
@@ -150,10 +150,43 @@ try {
             $regM = $cat ? regulation_match($mtmId, (int) $cat['id'], 1, date('Y-m-d')) : null;
             $dets = $regM['details'] ?? [];
             $hasOk = count($dets) === 3
-                && $dets[0]['employee_type'] === 'Agen' && $dets[0]['calc_type'] === $expectedAgenCalc && (float) $dets[0]['amount'] === 35000.0
-                && $dets[1]['employee_type'] === 'Agen' && $dets[1]['calc_type'] === $expectedAgenCalc && (float) $dets[1]['amount'] === 15000.0
+                && $dets[0]['employee_type'] === 'Agen' && $dets[0]['calc_type'] === 'Per Penumpang' && (float) $dets[0]['amount'] === 35000.0
+                && $dets[1]['employee_type'] === 'Agen' && $dets[1]['calc_type'] === 'Per Penumpang' && (float) $dets[1]['amount'] === 15000.0
                 && $dets[2]['employee_type'] === 'Sopir' && $dets[2]['calc_type'] === 'Sisa';
-            rc_ok($hasOk, "MTM {$code}: 2x Agen (35k+15k {$expectedAgenCalc}) + Sopir Sisa tanpa BBM");
+            rc_ok($hasOk, "MTM {$code}: 2x Agen (35k+15k Per Penumpang) + Sopir Sisa tanpa BBM");
+        }
+
+        $fixedTiers = [
+            'CMB' => [4, 1500000],
+            'SMV' => [4, 1500000],
+            'CHC' => [7, 2500000],
+            'CEL' => [7, 2500000],
+            'SHC' => [7, 2500000],
+            'SEL' => [7, 2500000],
+            'SMB' => [10, 4000000],
+            'SBB' => [10, 5000000],
+        ];
+        foreach ($fixedTiers as $code => [$qty, $sampleTotal]) {
+            $expA1 = 35000.0 * $qty;
+            $expA2 = 15000.0 * $qty;
+            $expS  = (float) $sampleTotal - $expA1 - $expA2;
+            $st = $db->prepare("SELECT id FROM category_vehicles WHERE company_id = ? AND code = ? LIMIT 1");
+            $st->bind_param('is', $mtmId, $code);
+            $st->execute();
+            $cat = $st->get_result()->fetch_assoc();
+            $st->close();
+            $regM = $cat ? regulation_match($mtmId, (int) $cat['id'], 1, date('Y-m-d')) : null;
+            $dets = $regM['details'] ?? [];
+            $calcM = $regM ? regulation_calculate($regM, (float) $sampleTotal, 2) : null;
+            $hasOk = count($dets) === 3
+                && $dets[0]['employee_type'] === 'Agen' && $dets[0]['calc_type'] === 'Tetap' && (float) $dets[0]['amount'] === $expA1
+                && $dets[1]['employee_type'] === 'Agen' && $dets[1]['calc_type'] === 'Tetap' && (float) $dets[1]['amount'] === $expA2
+                && $dets[2]['employee_type'] === 'Sopir' && $dets[2]['calc_type'] === 'Sisa'
+                && $calcM && $calcM['bbm'] === 0.0
+                && ($calcM['crew_rows'][0]['amount'] ?? 0) === $expA1
+                && ($calcM['crew_rows'][1]['amount'] ?? 0) === $expA2
+                && ($calcM['crew_rows'][2]['amount'] ?? 0) === $expS;
+            rc_ok($hasOk, "MTM {$code} ({$qty} qty): Agen {$expA1}+{$expA2} Tetap + Sopir Sisa ({$expS}), BBM 0");
         }
     }
 } finally {
