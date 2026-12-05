@@ -162,6 +162,9 @@ function report_filter(?array $in = null): array
         'statuses'      => $stList,
         'pay_status'    => $payStatus,
         'pay_statuses'  => $psList,
+        'q'             => mb_substr(trim((string) ($in['q'] ?? '')), 0, 100, 'UTF-8'),
+        'vehicle_id'    => max(0, (int) ($in['vehicle_id'] ?? 0)),
+        'driver_id'     => max(0, (int) ($in['driver_id'] ?? 0)),
     ];
 }
 
@@ -229,6 +232,15 @@ function report_query_params(array $f, array $base = []): array
         $p['pay_status'] = $psMode;
     }
 
+    if (!empty($f['q'])) {
+        $p['q'] = (string) $f['q'];
+    }
+    if (!empty($f['vehicle_id']) && (int) $f['vehicle_id'] > 0) {
+        $p['vehicle_id'] = (int) $f['vehicle_id'];
+    }
+    if (!empty($f['driver_id']) && (int) $f['driver_id'] > 0) {
+        $p['driver_id'] = (int) $f['driver_id'];
+    }
     if (is_super_admin() && isset($f['filter_company_id'])) {
         $p['company_id'] = (int) $f['filter_company_id'];
     }
@@ -346,6 +358,23 @@ function report_period_subtitle(array $f): string
     } elseif ($psFilter !== 'all') {
         $sub .= ' · Bayar: ' . ($psMap[$psFilter] ?? $psFilter);
     }
+    if (!empty($f['q'])) {
+        $sub .= ' · Cari: "' . $f['q'] . '"';
+    }
+    $vehId = (int) ($f['vehicle_id'] ?? 0);
+    if ($vehId > 0) {
+        $vRows = report_run('SELECT vehicle_number FROM vehicles WHERE id = ? LIMIT 1', 'i', [$vehId]);
+        if ($vRows && !empty($vRows[0]['vehicle_number'])) {
+            $sub .= ' · Armada: ' . $vRows[0]['vehicle_number'];
+        }
+    }
+    $drvId = (int) ($f['driver_id'] ?? 0);
+    if ($drvId > 0) {
+        $dRows = report_run('SELECT name FROM employees WHERE id = ? LIMIT 1', 'i', [$drvId]);
+        if ($dRows && !empty($dRows[0]['name'])) {
+            $sub .= ' · Driver: ' . $dRows[0]['name'];
+        }
+    }
     return $sub;
 }
 
@@ -454,16 +483,41 @@ function report_category_filter_col(array $f, bool $multiple = false): string
     return $html . '</select></div>';
 }
 
-/** Render kolom filter Perusahaan khusus Super Admin agar seragam di semua halaman Laporan. */
+/** Ambil daftar armada aktif ter-scope tenant untuk filter laporan. */
+function report_vehicle_options(array $f): array
+{
+    [$w, $wt, $wp] = report_scope('v.company_id', $f);
+    $sql = "SELECT v.id, v.vehicle_number, v.vehicle_color, c.code AS comp_code
+              FROM vehicles v
+              JOIN companies c ON c.id = v.company_id
+             WHERE " . ($w !== '' ? $w . ' AND ' : '') . 'v.is_active = 1
+             ORDER BY c.code ASC, v.vehicle_number ASC';
+    return report_run($sql, $wt, $wp);
+}
+
+/** Ambil daftar driver/karyawan aktif ter-scope tenant untuk filter laporan. */
+function report_driver_options(array $f): array
+{
+    [$w, $wt, $wp] = report_scope('e.company_id', $f);
+    $sql = "SELECT e.id, e.name, e.job_position, c.code AS comp_code
+              FROM employees e
+              JOIN companies c ON c.id = e.company_id
+             WHERE " . ($w !== '' ? $w . ' AND ' : '') . "e.status = 'aktif'
+             ORDER BY c.code ASC, e.name ASC";
+    return report_run($sql, $wt, $wp);
+}
+
+/** Render kolom filter Perusahaan khusus Super Admin (reset filter spesifik tenant saat ganti PT). */
 function report_company_filter_col(array $f): string
 {
     if (!is_super_admin()) {
         return '';
     }
     $sel = (int) ($f['filter_company_id'] ?? 0);
+    $onChange = "var fm=this.form;if(fm){['category_id','category_id[]','vehicle_id','driver_id'].forEach(function(n){var el=fm.elements[n];if(!el)return;if(el.tomselect){el.tomselect.clear(true);}else if(el.tagName==='SELECT'){Array.from(el.options).forEach(function(o){o.selected=(o.value==='0'||o.value==='');});}});var pg=fm.elements['page'];if(pg)pg.value='1';fm.submit();}";
     $html = '<div class="col-12 col-sm-6 col-lg-3">'
         . '<label class="form-label small mb-1">Perusahaan</label>'
-        . '<select class="form-select form-select-sm" name="company_id" onchange="this.form.submit()">'
+        . '<select class="form-select form-select-sm" name="company_id" onchange="' . e($onChange) . '">'
         . '<option value="0"' . ($sel === 0 ? ' selected' : '') . '>Semua Perusahaan</option>';
     foreach (accessible_companies() as $co) {
         $cid = (int) ($co['id'] ?? 0);
@@ -527,7 +581,11 @@ function report_source(array $f): array
         }
     }
 
-    $buildCond = static function (string $type, string $dateExpr) use ($w, $wt, $wp, $f, $catIds, $stFilter, $stList, $psList): array {
+    $q     = trim((string) ($f['q'] ?? ''));
+    $vehId = (int) ($f['vehicle_id'] ?? 0);
+    $drvId = (int) ($f['driver_id'] ?? 0);
+
+    $buildCond = static function (string $type, string $dateExpr) use ($w, $wt, $wp, $f, $catIds, $stFilter, $stList, $psList, $q, $vehId, $drvId): array {
         $cond   = ($w !== '' ? $w . ' AND ' : '') . "{$dateExpr} BETWEEN ? AND ?";
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
@@ -537,6 +595,31 @@ function report_source(array $f): array
             $cond    .= " AND b.category_vehicle_id IN ({$ph})";
             $bTypes  .= str_repeat('i', count($catIds));
             $bParams  = array_merge($bParams, $catIds);
+        }
+
+        if ($vehId > 0) {
+            $cond     .= ' AND b.vehicle_id = ?';
+            $bTypes   .= 'i';
+            $bParams[] = $vehId;
+        }
+
+        if ($drvId > 0) {
+            $cond .= " AND (SELECT ta.employee_id FROM trip_assignments ta
+                             WHERE ta.booking_type = '{$type}'
+                               AND ta.booking_id = b.id
+                               AND ta.company_id = b.company_id
+                             ORDER BY ta.id DESC LIMIT 1) = ?";
+            $bTypes   .= 'i';
+            $bParams[] = $drvId;
+        }
+
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $cond .= ' AND (b.document_number LIKE ?
+                OR EXISTS (SELECT 1 FROM passengers pq WHERE pq.id = b.passenger_id AND (pq.name LIKE ? OR pq.phone_number LIKE ?))
+                OR EXISTS (SELECT 1 FROM vehicles vq WHERE vq.id = b.vehicle_id AND vq.vehicle_number LIKE ?))';
+            $bTypes .= 'ssss';
+            array_push($bParams, $like, $like, $like, $like);
         }
 
         if ($stFilter !== 'all' && count($stList) < 5) {
@@ -567,7 +650,7 @@ function report_source(array $f): array
                 }
             }
             if ($psConds) {
-                $cond .= ' AND (' . implode(' OR ', $psConds) . ')';
+                $cond .= ' AND ' . report_not_cancelled_sql("'{$type}'", 'b.id') . ' AND (' . implode(' OR ', $psConds) . ')';
             }
         }
         return [$cond, $bTypes, $bParams];
@@ -580,10 +663,12 @@ function report_source(array $f): array
 
     if ($hasBt('travel')) {
         [$cond, $bTypes, $bParams] = $buildCond('travel', 'b.date');
+        $stExpr = report_latest_status_sql("'travel'", 'b.id');
         $parts[] = "SELECT 'travel' AS booking_type, b.id, b.company_id,
-                b.branch_id, b.date, b.time, b.total_price, b.total_payment, b.document_number,
+                b.branch_id, b.date, NULL AS end_date, b.time, b.total_price, b.total_payment, b.document_number,
                 b.passenger_id, b.category_vehicle_id, b.vehicle_id, b.pickup_point_city_id AS origin_city_id,
-                b.delivery_point_city_id AS dest_city_id, NULL AS tour_package_id, 1 AS pax_count, '' AS tour_guide_name
+                b.delivery_point_city_id AS dest_city_id, NULL AS tour_package_id, 1 AS pax_count, '' AS tour_guide_name,
+                {$stExpr} AS latest_status
             FROM travel_ticket_bookings b
             WHERE {$cond}";
         $types .= $bTypes;
@@ -591,10 +676,12 @@ function report_source(array $f): array
     }
     if ($hasBt('rental')) {
         [$cond, $bTypes, $bParams] = $buildCond('rental', 'COALESCE(b.start_date, b.date)');
+        $stExpr = report_latest_status_sql("'rental'", 'b.id');
         $parts[] = "SELECT 'rental' AS booking_type, b.id, b.company_id,
-                b.branch_id, COALESCE(b.start_date, b.date) AS date, b.time, b.total_price, b.total_payment, b.document_number,
+                b.branch_id, COALESCE(b.start_date, b.date) AS date, b.end_date AS end_date, b.time, b.total_price, b.total_payment, b.document_number,
                 b.passenger_id, b.category_vehicle_id, b.vehicle_id, b.pickup_point_city_id AS origin_city_id,
-                b.delivery_point_city_id AS dest_city_id, NULL AS tour_package_id, 1 AS pax_count, '' AS tour_guide_name
+                b.delivery_point_city_id AS dest_city_id, NULL AS tour_package_id, 1 AS pax_count, '' AS tour_guide_name,
+                {$stExpr} AS latest_status
             FROM rental_car_bookings b
             WHERE {$cond}";
         $types .= $bTypes;
@@ -602,10 +689,12 @@ function report_source(array $f): array
     }
     if ($hasBt('tour') && !$catIds && report_has_tour_table()) {
         [$cond, $bTypes, $bParams] = $buildCond('tour', 'b.date');
+        $stExpr = report_latest_status_sql("'tour'", 'b.id');
         $parts[] = "SELECT 'tour' AS booking_type, b.id, b.company_id,
-                b.branch_id, b.date, COALESCE(b.time, '00:00:00') AS time, b.total_price, b.total_payment, b.document_number,
+                b.branch_id, b.date, NULL AS end_date, COALESCE(b.time, '00:00:00') AS time, b.total_price, b.total_payment, b.document_number,
                 b.passenger_id, NULL AS category_vehicle_id, b.vehicle_id, NULL AS origin_city_id,
-                NULL AS dest_city_id, b.package_id AS tour_package_id, b.pax_count AS pax_count, COALESCE(b.guide_name, '') AS tour_guide_name
+                NULL AS dest_city_id, b.package_id AS tour_package_id, b.pax_count AS pax_count, COALESCE(b.guide_name, '') AS tour_guide_name,
+                {$stExpr} AS latest_status
             FROM tour_bookings b
             WHERE {$cond}";
         $types .= $bTypes;
@@ -613,9 +702,10 @@ function report_source(array $f): array
     }
     if (!$parts) {
         $parts[] = "SELECT 'travel' AS booking_type, b.id, b.company_id,
-                b.branch_id, b.date, b.time, b.total_price, b.total_payment, b.document_number,
+                b.branch_id, b.date, NULL AS end_date, b.time, b.total_price, b.total_payment, b.document_number,
                 b.passenger_id, b.category_vehicle_id, b.vehicle_id, b.pickup_point_city_id AS origin_city_id,
-                b.delivery_point_city_id AS dest_city_id, NULL AS tour_package_id, 1 AS pax_count, '' AS tour_guide_name
+                b.delivery_point_city_id AS dest_city_id, NULL AS tour_package_id, 1 AS pax_count, '' AS tour_guide_name,
+                'draft' AS latest_status
             FROM travel_ticket_bookings b WHERE 1=0";
     }
 
@@ -638,12 +728,16 @@ function report_run(string $sql, string $types, array $params): array
 
 /** Ekspresi agregat yang sama untuk semua dimensi.
  *  travel_price/rental_price/tour_price dipakai laporan Keuangan & Booking. */
-function report_agg(): string
+function report_agg(bool $withStatus = false): string
 {
+    $recExpr = $withStatus
+        ? "COALESCE(SUM(CASE WHEN x.latest_status = 'cancelled' THEN 0 ELSE (x.total_price - x.total_payment) END),0)"
+        : "COALESCE(SUM(x.total_price - x.total_payment),0)";
+    $extra   = $withStatus ? ",\n        COALESCE(SUM(x.latest_status = 'cancelled'),0) AS cancelled_count" : '';
     return "COUNT(*) AS total_bookings,
         COALESCE(SUM(x.total_price),0) AS total_price,
         COALESCE(SUM(x.total_payment),0) AS total_payment,
-        COALESCE(SUM(x.total_price - x.total_payment),0) AS total_receivable,
+        {$recExpr} AS total_receivable,
         COALESCE(SUM(x.total_price * (x.booking_type = 'travel')),0) AS travel_price,
         COALESCE(SUM(x.total_price * (x.booking_type = 'rental')),0) AS rental_price,
         COALESCE(SUM(x.total_price * (x.booking_type = 'tour')),0) AS tour_price,
@@ -652,14 +746,14 @@ function report_agg(): string
         COALESCE(SUM(x.total_payment * (x.booking_type = 'tour')),0) AS tour_paid,
         COALESCE(SUM(x.booking_type = 'travel'),0) AS travel_count,
         COALESCE(SUM(x.booking_type = 'rental'),0) AS rental_count,
-        COALESCE(SUM(x.booking_type = 'tour'),0) AS tour_count";
+        COALESCE(SUM(x.booking_type = 'tour'),0) AS tour_count{$extra}";
 }
 
 /** Ringkasan: total booking, nilai, terbayar, sisa piutang. */
 function report_summary(array $f): array
 {
     $s = report_source($f);
-    $rows = report_run('SELECT ' . report_agg() . ' FROM ' . $s['sql'], $s['types'], $s['params']);
+    $rows = report_run('SELECT ' . report_agg(true) . ' FROM ' . $s['sql'], $s['types'], $s['params']);
     return $rows[0] ?? [];
 }
 
@@ -667,7 +761,7 @@ function report_summary(array $f): array
 function report_by_period(array $f): array
 {
     $s = report_source($f);
-    return report_run("SELECT DATE_FORMAT(x.date, '%Y-%m-%d') AS period, " . report_agg() . "
+    return report_run("SELECT DATE_FORMAT(x.date, '%Y-%m-%d') AS period, " . report_agg(true) . "
         FROM {$s['sql']} GROUP BY period ORDER BY period ASC", $s['types'], $s['params']);
 }
 
@@ -693,7 +787,7 @@ function report_by_route(array $f): array
     $tpGrp   = $hasTour ? ', tour_route' : '';
     $sql = "SELECT (x.booking_type = 'tour') AS is_tour, x.origin_city_id, x.dest_city_id,
             COALESCE(oc.name, '-') AS origin_name, COALESCE(dc.name, '-') AS dest_name{$tpSel}, "
-        . report_agg() . "
+        . report_agg(true) . "
         FROM {$j['sql']}
         LEFT JOIN cities oc ON oc.id = x.origin_city_id
         LEFT JOIN cities dc ON dc.id = x.dest_city_id{$tpJoin}
@@ -714,7 +808,7 @@ function report_by_vehicle(array $f): array
 {
     $j = report_joined($f);
     return report_run("SELECT COALESCE(v.vehicle_number, '-') AS vehicle_number,
-        COALESCE(v.vehicle_color, '-') AS vehicle_color, " . report_agg() . "
+        COALESCE(v.vehicle_color, '-') AS vehicle_color, " . report_agg(true) . "
         FROM {$j['sql']}
         LEFT JOIN vehicles v ON v.id = x.vehicle_id
         GROUP BY vehicle_number, vehicle_color
@@ -725,7 +819,7 @@ function report_by_vehicle(array $f): array
 function report_by_driver(array $f): array
 {
     $j = report_joined($f);
-    return report_run("SELECT COALESCE(NULLIF(e.name, ''), CASE WHEN x.booking_type = 'tour' THEN NULLIF(TRIM(x.tour_guide_name), '') ELSE NULL END, '-') AS driver_name, " . report_agg() . "
+    return report_run("SELECT COALESCE(NULLIF(e.name, ''), CASE WHEN x.booking_type = 'tour' THEN NULLIF(TRIM(x.tour_guide_name), '') ELSE NULL END, '-') AS driver_name, " . report_agg(true) . "
         FROM {$j['sql']}
         LEFT JOIN trip_assignments ta
                ON ta.id = (SELECT MAX(ta2.id) FROM trip_assignments ta2
@@ -750,7 +844,7 @@ function report_by_category(array $f): array
                 x.booking_type,
                 COALESCE(cv.code, '') AS category_code,
                 COALESCE(cv.name, '') AS category_name{$tpSel}, "
-            . report_agg() . "
+            . report_agg(true) . "
            FROM {$j['sql']}
            LEFT JOIN category_vehicles cv ON cv.id = x.category_vehicle_id{$tpJoin}
           GROUP BY category_id, x.booking_type, category_code, category_name{$tpGrp}
@@ -772,16 +866,18 @@ function report_by_category(array $f): array
     return $rows;
 }
 
-/** Detail per booking / resi untuk tabel Detail Booking & export. */
-function report_details(array $f, ?int $limit = 300): array
+/** Detail per booking / resi untuk tabel Detail Booking & export (mendukung pagination). */
+function report_details(array $f, ?int $limit = 300, int $offset = 0): array
 {
     $j = report_joined($f);
     $hasTour = report_has_tour_table();
     $tpJoin  = $hasTour ? " LEFT JOIN tour_packages tp ON x.booking_type = 'tour' AND tp.id = x.tour_package_id" : '';
     $tpSel   = $hasTour ? ", COALESCE(tp.name, '') AS tour_package_name, COALESCE(tp.destination, '') AS tour_dest" : ", '' AS tour_package_name, '' AS tour_dest";
 
-    $sql = "SELECT x.booking_type, x.id, x.company_id, x.document_number, x.date, x.time,
-                   x.total_price, x.total_payment, (x.total_price - x.total_payment) AS outstanding,
+    $sql = "SELECT x.booking_type, x.id, x.company_id, x.document_number, x.date, x.end_date, x.time,
+                   x.total_price, x.total_payment,
+                   CASE WHEN x.latest_status = 'cancelled' THEN 0 ELSE (x.total_price - x.total_payment) END AS outstanding,
+                   COALESCE(x.category_vehicle_id, 0) AS category_id,
                    x.pax_count, x.tour_guide_name,
                    COALESCE(p.name, '-') AS passenger_name,
                    COALESCE(p.phone_number, '') AS passenger_phone,
@@ -790,8 +886,9 @@ function report_details(array $f, ?int $limit = 300): array
                    COALESCE(oc.name, '-') AS origin_name,
                    COALESCE(dc.name, '-') AS dest_name,
                    COALESCE(v.vehicle_number, '-') AS vehicle_number,
+                   COALESCE(v.vehicle_color, '-') AS vehicle_color,
                    COALESCE(NULLIF(e.name, ''), CASE WHEN x.booking_type = 'tour' THEN NULLIF(TRIM(x.tour_guide_name), '') ELSE NULL END, '-') AS driver_name,
-                   COALESCE(h.to_status, 'draft') AS status{$tpSel}
+                   x.latest_status AS status{$tpSel}
               FROM {$j['sql']}
               LEFT JOIN passengers p ON p.id = x.passenger_id
               LEFT JOIN category_vehicles cv ON cv.id = x.category_vehicle_id
@@ -803,19 +900,19 @@ function report_details(array $f, ?int $limit = 300): array
                                   WHERE ta2.booking_type = x.booking_type
                                     AND ta2.booking_id = x.id
                                     AND ta2.company_id = x.company_id)
-              LEFT JOIN employees e ON e.id = ta.employee_id
-              LEFT JOIN booking_status_history h
-                     ON h.id = (SELECT MAX(h2.id) FROM booking_status_history h2
-                                 WHERE h2.booking_type = x.booking_type
-                                   AND h2.booking_id = x.id
-                                   AND h2.company_id = x.company_id){$tpJoin}
+              LEFT JOIN employees e ON e.id = ta.employee_id{$tpJoin}
              ORDER BY x.date DESC, x.time DESC, x.id DESC";
     $types  = $j['types'];
     $params = $j['params'];
     if ($limit !== null) {
         $sql .= ' LIMIT ?';
         $types .= 's';
-        $params[] = (string) $limit;
+        $params[] = (string) max(1, $limit);
+        if ($offset > 0) {
+            $sql .= ' OFFSET ?';
+            $types .= 's';
+            $params[] = (string) $offset;
+        }
     }
     $rows = report_run($sql, $types, $params);
     foreach ($rows as &$r) {
@@ -826,19 +923,30 @@ function report_details(array $f, ?int $limit = 300): array
             default  => 'Travel',
         };
         if ($bt === 'tour') {
-            $r['category_label'] = ($r['tour_package_name'] ?? '') !== '' ? (string) $r['tour_package_name'] : 'Paket Wisata';
-            $destTxt             = ($r['tour_dest'] ?? '') !== '' ? (string) $r['tour_dest'] : $r['category_label'];
-            $r['route_label']    = $destTxt . ' (' . (int) ($r['pax_count'] ?? 1) . ' pax)';
+            $r['category_label']    = ($r['tour_package_name'] ?? '') !== '' ? (string) $r['tour_package_name'] : 'Paket Wisata';
+            $destTxt                = ($r['tour_dest'] ?? '') !== '' ? (string) $r['tour_dest'] : $r['category_label'];
+            $r['route_label']       = $destTxt . ' (' . (int) ($r['pax_count'] ?? 1) . ' pax)';
+            $r['route_group_label'] = 'Wisata: ' . ($destTxt !== '' ? $destTxt : 'Paket Wisata');
         } else {
-            $lbl                 = trim(($r['category_code'] !== '' ? $r['category_code'] . ' - ' : '') . $r['category_name']);
-            $r['category_label'] = $lbl !== '' ? $lbl : 'Tanpa Kategori';
-            $r['route_label']    = $r['origin_name'] . ' - ' . $r['dest_name'];
+            $lbl                    = trim(($r['category_code'] !== '' ? $r['category_code'] . ' - ' : '') . $r['category_name']);
+            $r['category_label']    = $lbl !== '' ? $lbl : 'Tanpa Kategori';
+            $r['route_label']       = $r['origin_name'] . ' - ' . $r['dest_name'];
+            $r['route_group_label'] = $r['route_label'];
+        }
+        $r['rental_days'] = null;
+        if ($bt === 'rental' && !empty($r['end_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r['end_date'])) {
+            $t1 = strtotime((string) $r['date']);
+            $t2 = strtotime((string) $r['end_date']);
+            if ($t1 !== false && $t2 !== false && $t2 >= $t1) {
+                $r['rental_days'] = (int) round(($t2 - $t1) / 86400) + 1;
+            }
         }
         $st = (string) ($r['status'] ?? 'draft');
         $r['status_label'] = booking_status_label($st);
         $tot  = (float) ($r['total_price'] ?? 0);
         $paid = (float) ($r['total_payment'] ?? 0);
         if ($st === 'cancelled') {
+            $r['outstanding']      = 0.0;
             $r['pay_status']       = 'cancelled';
             $r['pay_status_label'] = 'Dibatalkan';
         } elseif ($paid <= 0.001) {
@@ -862,17 +970,170 @@ function report_details(array $f, ?int $limit = 300): array
     return $rows;
 }
 
-/** Semua dimensi + detail booking — dipakai halaman & export agar angka identik. */
-function report_all(array $f, ?int $detail_limit = 300): array
+/** Hitung ringkasan & 5 dimensi rekap dari baris detail dalam satu pass PHP (hindari 7x UNION SQL). */
+function report_aggregate_rows(array $rows): array
 {
+    $init = static fn (): array => [
+        'total_bookings'   => 0,
+        'total_price'      => 0.0,
+        'total_payment'    => 0.0,
+        'total_receivable' => 0.0,
+        'travel_price'     => 0.0,
+        'rental_price'     => 0.0,
+        'tour_price'       => 0.0,
+        'travel_paid'      => 0.0,
+        'rental_paid'      => 0.0,
+        'tour_paid'        => 0.0,
+        'travel_count'     => 0,
+        'rental_count'     => 0,
+        'tour_count'       => 0,
+        'cancelled_count'  => 0,
+    ];
+    $acc = static function (array &$agg, array $r): void {
+        $bt    = (string) ($r['booking_type'] ?? 'travel');
+        $st    = (string) ($r['status'] ?? 'draft');
+        $price = (float) ($r['total_price'] ?? 0);
+        $paid  = (float) ($r['total_payment'] ?? 0);
+        $rec   = $st === 'cancelled' ? 0.0 : ($price - $paid);
+        $agg['total_bookings']++;
+        $agg['total_price']      += $price;
+        $agg['total_payment']    += $paid;
+        $agg['total_receivable'] += $rec;
+        if ($st === 'cancelled') {
+            $agg['cancelled_count']++;
+        }
+        if ($bt === 'rental') {
+            $agg['rental_price'] += $price;
+            $agg['rental_paid']  += $paid;
+            $agg['rental_count']++;
+        } elseif ($bt === 'tour') {
+            $agg['tour_price'] += $price;
+            $agg['tour_paid']  += $paid;
+            $agg['tour_count']++;
+        } else {
+            $agg['travel_price'] += $price;
+            $agg['travel_paid']  += $paid;
+            $agg['travel_count']++;
+        }
+    };
+
+    $summary  = $init();
+    $byCat    = [];
+    $byPeriod = [];
+    $byRoute  = [];
+    $byVeh    = [];
+    $byDrv    = [];
+
+    foreach ($rows as $r) {
+        $acc($summary, $r);
+
+        $bt     = (string) ($r['booking_type'] ?? 'travel');
+        $catId  = (int) ($r['category_id'] ?? 0);
+        $catLbl = (string) ($r['category_label'] ?? 'Tanpa Kategori');
+        $srvLbl = (string) ($r['service_label'] ?? 'Travel');
+        $catKey = $bt . '|' . $catId . '|' . $catLbl;
+        if (!isset($byCat[$catKey])) {
+            $byCat[$catKey] = $init() + [
+                'category_id'    => $catId,
+                'booking_type'   => $bt,
+                'category_code'  => (string) ($r['category_code'] ?? ''),
+                'category_name'  => (string) ($r['category_name'] ?? ''),
+                'category_label' => $catLbl,
+                'service_label'  => $srvLbl,
+            ];
+        }
+        $acc($byCat[$catKey], $r);
+
+        $per = substr((string) ($r['date'] ?? ''), 0, 10);
+        if (!isset($byPeriod[$per])) {
+            $byPeriod[$per] = $init() + ['period' => $per];
+        }
+        $acc($byPeriod[$per], $r);
+
+        $routeLbl = (string) ($r['route_group_label'] ?? $r['route_label'] ?? '-');
+        $origName = (string) ($r['origin_name'] ?? '-');
+        $destName = (string) ($r['dest_name'] ?? '-');
+        $rtKey    = ($bt === 'tour' ? '1' : '0') . '|' . $routeLbl;
+        if (!isset($byRoute[$rtKey])) {
+            $byRoute[$rtKey] = $init() + [
+                'is_tour'     => $bt === 'tour' ? 1 : 0,
+                'origin_name' => $origName,
+                'dest_name'   => $destName,
+                'route_label' => $routeLbl,
+            ];
+        }
+        $acc($byRoute[$rtKey], $r);
+
+        $vehNum = (string) ($r['vehicle_number'] ?? '-');
+        $vehCol = (string) ($r['vehicle_color'] ?? '-');
+        $vehKey = $vehNum . '|' . $vehCol;
+        if (!isset($byVeh[$vehKey])) {
+            $byVeh[$vehKey] = $init() + [
+                'vehicle_number' => $vehNum,
+                'vehicle_color'  => $vehCol,
+            ];
+        }
+        $acc($byVeh[$vehKey], $r);
+
+        $drvName = (string) ($r['driver_name'] ?? '-');
+        if (!isset($byDrv[$drvName])) {
+            $byDrv[$drvName] = $init() + ['driver_name' => $drvName];
+        }
+        $acc($byDrv[$drvName], $r);
+    }
+
+    $catList = array_values($byCat);
+    usort($catList, static fn (array $a, array $b): int =>
+        ($b['total_price'] <=> $a['total_price'])
+            ?: ($b['total_bookings'] <=> $a['total_bookings'])
+            ?: strcmp($a['category_label'], $b['category_label'])
+    );
+
+    ksort($byPeriod, SORT_STRING);
+    $perList = array_values($byPeriod);
+
+    $rtList = array_values($byRoute);
+    usort($rtList, static fn (array $a, array $b): int =>
+        ($b['total_bookings'] <=> $a['total_bookings']) ?: strcmp($a['route_label'], $b['route_label'])
+    );
+
+    $vehList = array_values($byVeh);
+    usort($vehList, static fn (array $a, array $b): int =>
+        ($b['total_bookings'] <=> $a['total_bookings']) ?: strcmp($a['vehicle_number'], $b['vehicle_number'])
+    );
+
+    $drvList = array_values($byDrv);
+    usort($drvList, static fn (array $a, array $b): int =>
+        ($b['total_bookings'] <=> $a['total_bookings']) ?: strcmp($a['driver_name'], $b['driver_name'])
+    );
+
     return [
-        'summary'  => report_summary($f),
-        'details'  => report_details($f, $detail_limit),
-        'category' => report_by_category($f),
-        'period'   => report_by_period($f),
-        'route'    => report_by_route($f),
-        'vehicle'  => report_by_vehicle($f),
-        'driver'   => report_by_driver($f),
+        'summary'  => $summary,
+        'category' => $catList,
+        'period'   => $perList,
+        'route'    => $rtList,
+        'vehicle'  => $vehList,
+        'driver'   => $drvList,
+    ];
+}
+
+/** Semua dimensi + detail booking — 1x fetch lalu agregasi agar super cepat & angka 100% konsisten. */
+function report_all(array $f, ?int $detail_limit = 300, int $detail_offset = 0): array
+{
+    $allDetails = report_details($f, null);
+    $agg        = report_aggregate_rows($allDetails);
+    $details    = $detail_limit === null
+        ? $allDetails
+        : array_slice($allDetails, max(0, $detail_offset), max(1, $detail_limit));
+    return [
+        'summary'       => $agg['summary'],
+        'details'       => $details,
+        'total_details' => count($allDetails),
+        'category'      => $agg['category'],
+        'period'        => $agg['period'],
+        'route'         => $agg['route'],
+        'vehicle'       => $agg['vehicle'],
+        'driver'        => $agg['driver'],
     ];
 }
 

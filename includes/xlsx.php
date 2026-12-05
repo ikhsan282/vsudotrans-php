@@ -178,6 +178,136 @@ function xlsx_build(array $rows, string $sheet_name = 'Laporan'): string
     ]);
 }
 
+/** Sanitasi & deduplikasi nama sheet Excel (maks. 31 karakter, bebas karakter terlarang). */
+function xlsx_sheet_name(string $name, array &$used = []): string
+{
+    $clean = trim((string) preg_replace('/[\\\\\/\?\*\[\]:]/', ' ', $name));
+    $clean = (string) preg_replace('/\s+/', ' ', $clean);
+    if ($clean === '') {
+        $clean = 'Sheet';
+    }
+    $base = trim(mb_substr($clean, 0, 31, 'UTF-8'));
+    if ($base === '') {
+        $base = 'Sheet';
+    }
+    $cand = $base;
+    $idx  = 2;
+    while (isset($used[mb_strtolower($cand, 'UTF-8')])) {
+        $suffix = ' (' . $idx . ')';
+        $cand   = mb_substr($clean, 0, 31 - mb_strlen($suffix, 'UTF-8'), 'UTF-8') . $suffix;
+        $idx++;
+    }
+    $used[mb_strtolower($cand, 'UTF-8')] = true;
+    return $cand;
+}
+
+/**
+ * Bangun workbook XLSX multi-sheet dari daftar [['name' => string, 'rows' => array], ...].
+ * Memakai sharedStrings tunggal lintas sheet agar efisien & valid di Excel/LibreOffice.
+ */
+function xlsx_build_sheets(array $sheets): string
+{
+    if (!$sheets) {
+        return xlsx_build([[]], 'Laporan');
+    }
+    $strings   = [];
+    $strCount  = 0;
+    $usedNames = [];
+    $sheetFiles = [];
+    $wbSheetsXml = '';
+    $wbRelsXml   = '';
+    $ctXml       = '';
+
+    $idx = 0;
+    foreach ($sheets as $sh) {
+        $idx++;
+        $sname = xlsx_sheet_name((string) ($sh['name'] ?? ('Sheet' . $idx)), $usedNames);
+        $rows  = $sh['rows'] ?? [];
+        $cells = [];
+        foreach (array_values($rows) as $r => $row) {
+            foreach (array_values((array) $row) as $c => $v) {
+                if ($v === null || $v === '') {
+                    continue;
+                }
+                $strCount++;
+                if (is_int($v) || is_float($v)) {
+                    $cells[$r][$c] = ['n', $v];
+                    continue;
+                }
+                $vs = (string) $v;
+                if (!isset($strings[$vs])) {
+                    $strings[$vs] = count($strings);
+                }
+                $cells[$r][$c] = ['s', $strings[$vs]];
+            }
+        }
+
+        $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+        foreach ($cells as $r => $rowCells) {
+            $xml .= '<row r="' . ($r + 1) . '">';
+            foreach ($rowCells as $c => [$type, $val]) {
+                $ref = xlsx_col($c) . ($r + 1);
+                $xml .= $type === 's'
+                    ? '<c r="' . $ref . '" t="s"><v>' . (int) $val . '</v></c>'
+                    : '<c r="' . $ref . '"><v>' . xlsx_num($val) . '</v></c>';
+            }
+            $xml .= '</row>';
+        }
+        $xml .= '</sheetData></worksheet>';
+
+        $path = 'xl/worksheets/sheet' . $idx . '.xml';
+        $sheetFiles[$path] = $xml;
+        $wbSheetsXml .= '<sheet name="' . xlsx_xml($sname) . '" sheetId="' . $idx . '" r:id="rId' . $idx . '"/>';
+        $wbRelsXml   .= '<Relationship Id="rId' . $idx . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $idx . '.xml"/>';
+        $ctXml       .= '<Override PartName="/' . $path . '" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    }
+
+    $shared = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+        . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="'
+        . $strCount . '" uniqueCount="' . count($strings) . '">';
+    foreach (array_keys($strings) as $s) {
+        $shared .= '<si><t xml:space="preserve">' . xlsx_xml((string) $s) . '</t></si>';
+    }
+    $shared .= '</sst>';
+
+    $sharedRelId = $idx + 1;
+    $wbRelsXml .= '<Relationship Id="rId' . $sharedRelId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>';
+
+    $content_types = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+        . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        . '<Default Extension="xml" ContentType="application/xml"/>'
+        . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        . $ctXml
+        . '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+        . '</Types>';
+
+    $rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        . '</Relationships>';
+
+    $workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+        . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+        . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        . '<sheets>' . $wbSheetsXml . '</sheets>'
+        . '</workbook>';
+
+    $workbook_rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n"
+        . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        . $wbRelsXml
+        . '</Relationships>';
+
+    return xlsx_zip(array_merge([
+        '[Content_Types].xml'        => $content_types,
+        '_rels/.rels'                => $rels,
+        'xl/workbook.xml'            => $workbook,
+        'xl/_rels/workbook.xml.rels' => $workbook_rels,
+        'xl/sharedStrings.xml'       => $shared,
+    ], $sheetFiles));
+}
+
 /** Format angka untuk <v>: titik desimal, tanpa notasi ilmiah. */
 function xlsx_num($n): string
 {

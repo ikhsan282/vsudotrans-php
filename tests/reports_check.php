@@ -14,8 +14,11 @@ $c = db();
 // Fixture sementara: perusahaan B + booking travel B untuk uji scoping. Dibersihkan di akhir.
 // DB fresh kosong: fixture wajib lengkap (wilayah + penumpang) agar FK booking terpenuhi.
 $c->query("DELETE FROM booking_status_history WHERE changed_by = 'reports-check'");
-$c->query("DELETE FROM rental_car_bookings WHERE document_number LIKE 'RNT-CHK%'");
-$c->query("DELETE FROM travel_ticket_bookings WHERE document_number LIKE 'TRV-CHK%'");
+$c->query("DELETE FROM trip_assignments WHERE company_id = 990 OR reason = 'reports-check'");
+$c->query("DELETE FROM rental_car_bookings WHERE company_id = 990 OR document_number LIKE 'RNT-CHK%'");
+$c->query("DELETE FROM travel_ticket_bookings WHERE company_id = 990 OR document_number LIKE 'TRV-CHK%'");
+$c->query("DELETE FROM vehicles WHERE company_id = 990 OR vehicle_number = 'B 999 CHK'");
+$c->query("DELETE FROM employees WHERE company_id = 990 OR code = 'CHK-DRV990'");
 $c->query("DELETE FROM category_vehicles WHERE company_id = 990 OR code IN ('CHK-C1', 'CHK-C2')");
 $c->query("DELETE FROM passengers WHERE code = 'CHK-PAX'");
 $c->query("DELETE FROM branches WHERE code = 'CHK-BR' OR id = 9901");
@@ -283,16 +286,92 @@ try {
     ok(in_array('TRV-CHKB01', $outDocs, true) && in_array('TRV-CHKPRT', $outDocs, true) && !in_array('RNT-CHKB02', $outDocs, true),
         'legacy pay_status=outstanding menampilkan belum bayar + sebagian saja');
 
+    // --- 10. Cancelled receivable=0, search q, vehicle/driver filter, rental_days, single-pass parity, & multi-sheet XLSX ---
+    $f_cxlCheck = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'status' => 'cancelled']);
+    $sumCxl     = report_summary($f_cxlCheck);
+    $detCxl     = report_details($f_cxlCheck, null);
+    ok(abs((float) ($sumCxl['total_receivable'] ?? -1)) < 0.01 && (int) ($sumCxl['cancelled_count'] ?? 0) >= 1,
+        'cancelled booking memiliki total_receivable = 0');
+    ok($detCxl && abs((float) $detCxl[0]['outstanding']) < 0.01 && $detCxl[0]['pay_status'] === 'cancelled',
+        'detail cancelled booking memiliki outstanding = 0 dan pay_status = cancelled');
+    $f_unpAll = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'status' => 'all', 'pay_status' => 'unpaid']);
+    $unpDocs  = array_column(report_details($f_unpAll, null), 'document_number');
+    ok(!in_array('TRV-CHKCXL', $unpDocs, true), 'filter pay_status=unpaid mengecualikan booking cancelled walau status=all');
+
+    $c->query("INSERT IGNORE INTO brand_vehicles (id, code, name) VALUES (1, 'TYT', 'Toyota')");
+    $c->query("INSERT IGNORE INTO model_units (id, brand_id, code, name) VALUES (1, 1, 'HCE', 'Hiace')");
+    $brandId = (int) ($c->query('SELECT id FROM brand_vehicles ORDER BY id ASC LIMIT 1')->fetch_column() ?: 1);
+    $modelId = (int) ($c->query('SELECT id FROM model_units ORDER BY id ASC LIMIT 1')->fetch_column() ?: 1);
+    $c->query("INSERT INTO vehicles (id, company_id, brand_id, model_unit_id, vehicle_category, frame_number, machine_number, seat, production_year, ownership, vehicle_number, vehicle_color, category_vehicle_id, is_active, created_user)
+               VALUES (9901, 990, {$brandId}, {$modelId}, 'Mini Bus', 'FRM-CHK990', 'MCH-CHK990', 14, 2024, 'Milik Sendiri', 'B 999 CHK', 'Hitam', 9902, 1, 'reports-check')");
+    $c->query("INSERT INTO employees (id, company_id, code, name, job_position, status, join_date)
+               VALUES (9901, 990, 'CHK-DRV990', 'Andi Cek990', 'Driver', 'aktif', '2026-01-01')");
+    $c->query("UPDATE rental_car_bookings SET vehicle_id = 9901 WHERE id = 99002");
+    $c->query("INSERT INTO trip_assignments (company_id, booking_type, booking_id, employee_id, started_at, reason, created_user)
+               VALUES (990, 'rental', 99002, 9901, NOW(), 'reports-check', 'uji')");
+
+    $f_q = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'q' => 'RNT-CHKB02']);
+    $qRows = report_details($f_q, null);
+    ok(count($qRows) === 1 && $qRows[0]['document_number'] === 'RNT-CHKB02' && (int) ($qRows[0]['rental_days'] ?? 0) === 3,
+        'pencarian q=RNT-CHKB02 akurat dan rental_days (20..22 Okt) = 3 hari');
+
+    $f_vd = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'vehicle_id' => 9901, 'driver_id' => 9901]);
+    $vdDocs = array_column(report_details($f_vd, null), 'document_number');
+    ok($vdDocs === ['RNT-CHKB02'], 'filter vehicle_id + driver_id menampilkan tepat booking milik armada & driver terkait');
+
+    $f_par = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'status' => 'all']);
+    $all10 = report_all($f_par, 2, 1);
+    $sumStandalone = report_summary($f_par);
+    ok(
+        (int) $all10['summary']['total_bookings'] === (int) $sumStandalone['total_bookings']
+        && abs((float) $all10['summary']['total_receivable'] - (float) $sumStandalone['total_receivable']) < 0.01
+        && count($all10['details']) === 2
+        && (int) $all10['total_details'] >= 4
+        && count($all10['period']) === count(report_by_period($f_par))
+        && count($all10['category']) === count(report_by_category($f_par))
+        && count($all10['route']) === count(report_by_route($f_par))
+        && count($all10['vehicle']) === count(report_by_vehicle($f_par))
+        && count($all10['driver']) === count(report_by_driver($f_par)),
+        'report_all() single-pass identik dengan seluruh query dimensi & pagination slice akurat'
+    );
+
+    $usedSh = [];
+    ok(xlsx_sheet_name('Per Wilayah / Paket Wisata Lebih Panjang Dari 31 Char', $usedSh) === 'Per Wilayah Paket Wisata Lebih',
+        'xlsx_sheet_name membersihkan karakter terlarang & memotong <= 31 karakter');
+    $multiXlsx = xlsx_build_sheets([
+        ['name' => 'Ringkasan', 'rows' => [['Total', 4]]],
+        ['name' => 'Detail Booking', 'rows' => [['Resi', 'Nilai'], ['TRV-1', 150000]]],
+    ]);
+    $offMs = 0;
+    $msNames = [];
+    $msCrcOk = true;
+    while (($pMs = strpos($multiXlsx, "PK\x03\x04", $offMs)) !== false) {
+        $crcS  = unpack('V', substr($multiXlsx, $pMs + 14, 4))[1];
+        $csz   = unpack('V', substr($multiXlsx, $pMs + 18, 4))[1];
+        $nlenM = unpack('v', substr($multiXlsx, $pMs + 26, 2))[1];
+        $elenM = unpack('v', substr($multiXlsx, $pMs + 28, 2))[1];
+        $msNames[] = substr($multiXlsx, $pMs + 30, $nlenM);
+        $dMs   = substr($multiXlsx, $pMs + 30 + $nlenM + $elenM, $csz);
+        if ($crcS !== hexdec(hash('crc32b', $dMs))) {
+            $msCrcOk = false;
+        }
+        $offMs = $pMs + 4;
+    }
+    ok($msCrcOk && in_array('xl/worksheets/sheet1.xml', $msNames, true) && in_array('xl/worksheets/sheet2.xml', $msNames, true),
+        'xlsx_build_sheets menghasilkan workbook multi-sheet valid dengan CRC32 cocok');
+
 } finally {
-    // Bersihkan fixture.
+    // Bersihkan fixture (urutan child -> parent agar FK tetap aman).
     $c->query("DELETE FROM booking_status_history WHERE changed_by = 'reports-check'");
-    $c->query("DELETE FROM rental_car_bookings WHERE document_number LIKE 'RNT-CHK%'");
-    $c->query("DELETE FROM travel_ticket_bookings WHERE document_number LIKE 'TRV-CHK%'");
+    $c->query("DELETE FROM trip_assignments WHERE company_id = 990 OR reason = 'reports-check'");
+    $c->query("DELETE FROM rental_car_bookings WHERE company_id = 990 OR document_number LIKE 'RNT-CHK%'");
+    $c->query("DELETE FROM travel_ticket_bookings WHERE company_id = 990 OR document_number LIKE 'TRV-CHK%'");
+    $c->query("DELETE FROM vehicles WHERE company_id = 990 OR vehicle_number = 'B 999 CHK'");
+    $c->query("DELETE FROM employees WHERE company_id = 990 OR code = 'CHK-DRV990'");
     $c->query("DELETE FROM category_vehicles WHERE company_id = 990 OR code IN ('CHK-C1', 'CHK-C2')");
     $c->query("DELETE FROM passengers WHERE code = 'CHK-PAX'");
     $c->query("DELETE FROM branches WHERE code = 'CHK-BR'");
     $c->query("DELETE FROM companies WHERE code = 'CHK-B'");
-    $c->query("DELETE FROM trip_assignments WHERE reason = 'reports-check'");
 }
 
 echo $fails ? "\n$fails GAGAL\n" : "\nSEMUA LULUS\n";
