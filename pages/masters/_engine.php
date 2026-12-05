@@ -233,7 +233,6 @@ function master_tables(): array
         ]),
         'payroll_components' => $hr([
             'table' => 'payroll_components', 'title' => 'Komponen Gaji',
-            'unique' => 'company_or_null',
             'fields' => [
                 mf_code(),
                 ['col' => 'name', 'label' => 'Nama Komponen', 'type' => 'text', 'max' => 100, 'required' => true],

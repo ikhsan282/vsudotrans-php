@@ -52,7 +52,7 @@ function salary_adj_ensure_schema(): void
     $db->query(
         "CREATE TABLE IF NOT EXISTS `payroll_components` (
             `id` INT(11) NOT NULL AUTO_INCREMENT,
-            `company_id` INT(11) DEFAULT NULL,
+            `company_id` INT(11) NOT NULL,
             `code` VARCHAR(15) NOT NULL,
             `name` VARCHAR(100) NOT NULL,
             `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -123,59 +123,148 @@ function salary_adj_ensure_schema(): void
         );
     }
 
-    $defaults = [
+    $nullRows = $db->query(
+        'SELECT code, name, is_active, note FROM payroll_components WHERE company_id IS NULL ORDER BY id ASC'
+    )->fetch_all(MYSQLI_ASSOC);
+    $companyRows = $db->query('SELECT id FROM companies ORDER BY id ASC')->fetch_all(MYSQLI_ASSOC);
+    $companyIds = array_map(static fn (array $r): int => (int) $r['id'], $companyRows);
+
+    if ($nullRows) {
+        foreach ($companyIds as $cid) {
+            salary_adj_seed_company_components($cid, true, $nullRows);
+        }
+        $db->query(
+            'UPDATE salary_adjustments sa
+               JOIN payroll_components pc_old
+                 ON pc_old.id = sa.payroll_component_id
+                AND pc_old.company_id IS NULL
+               JOIN payroll_components pc_new
+                 ON pc_new.company_id = sa.company_id
+                AND (LOWER(TRIM(pc_new.name)) = LOWER(TRIM(pc_old.name)) OR UPPER(pc_new.code) = UPPER(pc_old.code))
+                SET sa.payroll_component_id = pc_new.id'
+        );
+        $db->query('DELETE FROM payroll_components WHERE company_id IS NULL');
+    }
+
+    foreach ($companyIds as $cid) {
+        salary_adj_seed_company_components($cid, false);
+    }
+
+    // Backfill relasi payroll_component_id bila masih NULL strictly terhadap perusahaan terkait
+    $db->query(
+        'UPDATE salary_adjustments sa
+           JOIN payroll_components pc
+             ON pc.company_id = sa.company_id
+            AND LOWER(TRIM(pc.name)) = LOWER(TRIM(sa.component_name))
+            SET sa.payroll_component_id = pc.id
+          WHERE sa.payroll_component_id IS NULL'
+    );
+
+    $colInfo = $db->query("SHOW COLUMNS FROM `payroll_components` LIKE 'company_id'")->fetch_assoc();
+    if ($colInfo && strtoupper((string) ($colInfo['Null'] ?? '')) === 'YES') {
+        $nullCount = (int) $db->query('SELECT COUNT(*) FROM payroll_components WHERE company_id IS NULL')->fetch_column();
+        if ($nullCount === 0) {
+            $db->query('ALTER TABLE `payroll_components` MODIFY COLUMN `company_id` INT(11) NOT NULL');
+        }
+    }
+}
+
+/**
+ * Daftar komponen gaji bawaan untuk di-seed ke masing-masing perusahaan.
+ *
+ * @return array<int, array{0:string, 1:string}>
+ */
+function salary_adj_default_components(): array
+{
+    return [
         ['UPH', 'Upah Dasar Harian'],
         ['LMB', 'Lembur'],
         ['BNS', 'Bonus / Insentif'],
         ['TNJ', 'Tunjangan'],
     ];
-    $chkSeed = $db->prepare('SELECT id FROM payroll_components WHERE company_id IS NULL AND code = ? LIMIT 1');
-    $insSeed = $db->prepare("INSERT INTO payroll_components (company_id, code, name, is_active, created_user) VALUES (NULL, ?, ?, 1, 'system')");
-    foreach ($defaults as [$code, $name]) {
-        $chkSeed->bind_param('s', $code);
-        $chkSeed->execute();
-        $exists = $chkSeed->get_result()->num_rows > 0;
-        if (!$exists) {
-            $insSeed->bind_param('ss', $code, $name);
-            $insSeed->execute();
-        }
-    }
-    $chkSeed->close();
-    $insSeed->close();
-
-    // Backfill relasi payroll_component_id bila masih NULL (prioritaskan master milik perusahaan lalu global)
-    $db->query(
-        "UPDATE salary_adjustments sa
-           JOIN payroll_components pc
-             ON pc.company_id = sa.company_id
-            AND LOWER(TRIM(pc.name)) = LOWER(TRIM(sa.component_name))
-            SET sa.payroll_component_id = pc.id
-          WHERE sa.payroll_component_id IS NULL"
-    );
-    $db->query(
-        "UPDATE salary_adjustments sa
-           JOIN payroll_components pc
-             ON pc.company_id IS NULL
-            AND LOWER(TRIM(pc.name)) = LOWER(TRIM(sa.component_name))
-            SET sa.payroll_component_id = pc.id
-          WHERE sa.payroll_component_id IS NULL"
-    );
 }
 
 /**
- * Daftar Komponen Gaji untuk dropdown form (milik perusahaan + global), terdeduplikasi berdasarkan nama.
+ * Seed komponen gaji bawaan per perusahaan secara idempoten (skip bila kode/nama sudah ada).
  *
- * @return array<int, array{id:int, company_id:?int, code:string, name:string, is_active:int}>
+ * @param array<int, array<string, mixed>> $extraDefaults
+ */
+function salary_adj_seed_company_components(int $companyId, bool $forceMerge = false, array $extraDefaults = []): void
+{
+    if ($companyId <= 0) {
+        return;
+    }
+    $db = db();
+    if (!$forceMerge) {
+        $chkAny = $db->prepare('SELECT COUNT(*) FROM payroll_components WHERE company_id = ?');
+        $chkAny->bind_param('i', $companyId);
+        $chkAny->execute();
+        $cnt = (int) $chkAny->get_result()->fetch_column();
+        $chkAny->close();
+        if ($cnt > 0) {
+            return;
+        }
+    }
+
+    $items = [];
+    foreach ($extraDefaults as $row) {
+        $items[] = [
+            'code'      => (string) ($row['code'] ?? ''),
+            'name'      => (string) ($row['name'] ?? ''),
+            'is_active' => isset($row['is_active']) ? (int) $row['is_active'] : 1,
+            'note'      => $row['note'] ?? null,
+        ];
+    }
+    foreach (salary_adj_default_components() as [$code, $name]) {
+        $items[] = [
+            'code'      => $code,
+            'name'      => $name,
+            'is_active' => 1,
+            'note'      => null,
+        ];
+    }
+
+    $chk = $db->prepare(
+        'SELECT id FROM payroll_components WHERE company_id = ? AND (UPPER(code) = UPPER(?) OR LOWER(TRIM(name)) = LOWER(TRIM(?))) LIMIT 1'
+    );
+    $ins = $db->prepare(
+        "INSERT INTO payroll_components (company_id, code, name, is_active, note, created_user) VALUES (?, ?, ?, ?, ?, 'system')"
+    );
+    foreach ($items as $item) {
+        $code = trim($item['code']);
+        $name = trim($item['name']);
+        if ($code === '' || $name === '') {
+            continue;
+        }
+        $chk->bind_param('iss', $companyId, $code, $name);
+        $chk->execute();
+        $exists = $chk->get_result()->num_rows > 0;
+        if (!$exists) {
+            $isActive = $item['is_active'];
+            $note = $item['note'] !== null ? (string) $item['note'] : null;
+            $ins->bind_param('issis', $companyId, $code, $name, $isActive, $note);
+            $ins->execute();
+        }
+    }
+    $chk->close();
+    $ins->close();
+}
+
+/**
+ * Daftar Komponen Gaji untuk dropdown form milik perusahaan terkait.
+ *
+ * @return array<int, array{id:int, company_id:int, code:string, name:string, is_active:int}>
  */
 function salary_adj_component_options(int $companyId, int $includeId = 0): array
 {
     salary_adj_ensure_schema();
+    salary_adj_seed_company_components($companyId);
     $st = db()->prepare(
-        "SELECT id, company_id, code, name, is_active
+        'SELECT id, company_id, code, name, is_active
            FROM payroll_components
-          WHERE (company_id = ? OR company_id IS NULL)
+          WHERE company_id = ?
             AND (is_active = 1 OR id = ?)
-          ORDER BY (company_id IS NULL) ASC, code ASC, name ASC"
+          ORDER BY code ASC, name ASC'
     );
     $st->bind_param('ii', $companyId, $includeId);
     $st->execute();
@@ -188,7 +277,7 @@ function salary_adj_component_options(int $companyId, int $includeId = 0): array
         if (!isset($byName[$key]) || (int) $r['id'] === $includeId) {
             $byName[$key] = [
                 'id'         => (int) $r['id'],
-                'company_id' => $r['company_id'] !== null ? (int) $r['company_id'] : null,
+                'company_id' => (int) $r['company_id'],
                 'code'       => (string) $r['code'],
                 'name'       => (string) $r['name'],
                 'is_active'  => (int) $r['is_active'],
@@ -206,10 +295,11 @@ function salary_adj_component_options(int $companyId, int $includeId = 0): array
 function salary_adj_resolve_component(int $companyId, int $componentId, string $fallbackName = ''): array
 {
     salary_adj_ensure_schema();
+    salary_adj_seed_company_components($companyId);
     $db = db();
 
     if ($componentId > 0) {
-        $st = $db->prepare('SELECT id, name FROM payroll_components WHERE id = ? AND (company_id = ? OR company_id IS NULL) LIMIT 1');
+        $st = $db->prepare('SELECT id, name FROM payroll_components WHERE id = ? AND company_id = ? LIMIT 1');
         $st->bind_param('ii', $componentId, $companyId);
         $st->execute();
         $row = $st->get_result()->fetch_assoc();
@@ -223,12 +313,12 @@ function salary_adj_resolve_component(int $companyId, int $componentId, string $
     $cleanName = trim($fallbackName);
     if ($cleanName !== '') {
         $st = $db->prepare(
-            "SELECT id, name
+            'SELECT id, name
                FROM payroll_components
-              WHERE (company_id = ? OR company_id IS NULL)
+              WHERE company_id = ?
                 AND LOWER(TRIM(name)) = LOWER(TRIM(?))
-              ORDER BY (company_id IS NULL) ASC, id ASC
-              LIMIT 1"
+              ORDER BY id ASC
+              LIMIT 1'
         );
         $st->bind_param('is', $companyId, $cleanName);
         $st->execute();

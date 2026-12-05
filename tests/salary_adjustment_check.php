@@ -73,6 +73,10 @@ try {
     sa_ok(str_starts_with($nextDoc, 'GAJI-20991215-'), "salary_adj_next_doc_number menghasilkan prefix GAJI-YYYYMMDD-: {$nextDoc}");
 
     $compOpts = salary_adj_component_options($cid);
+    $nullCompCount = (int) $db->query('SELECT COUNT(*) FROM payroll_components WHERE company_id IS NULL')->fetch_column();
+    sa_ok($nullCompCount === 0, 'Tidak ada payroll_components dengan company_id NULL');
+    $allOwnedByCid = count($compOpts) > 0 && count(array_filter($compOpts, static fn (array $o): bool => (int) $o['company_id'] !== $cid)) === 0;
+    sa_ok($allOwnedByCid, 'Semua opsi komponen gaji dimiliki langsung oleh company_id aktif');
     $optNames = array_map(static fn (array $o): string => strtolower(trim($o['name'])), $compOpts);
     sa_ok(
         count($compOpts) >= 4
