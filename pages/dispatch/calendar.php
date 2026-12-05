@@ -68,6 +68,14 @@ $vehicleLimit = $activeCid !== null ? 50 : 100;
 $vehicleOptions = $companyIds ? opts_vehicles_detailed($cidInt, $companyIds, null, null, $vehicleLimit) : [];
 $statusOptions = booking_status_options();
 
+$categorySelectOptions = [];
+foreach ($categoryOptions as $cat) {
+    $categorySelectOptions[(string) $cat['id']] = (string) $cat['label'];
+}
+if ($canTourView) {
+    $categorySelectOptions['tour'] = '[WST] Paket Wisata';
+}
+
 $headerActions = [];
 if ($canCreateTravel) {
     $headerActions[] = ['label' => 'Pemesanan Tiket Perjalanan', 'href' => 'pages/travel/bookings/form.php', 'icon' => 'plus-lg', 'class' => 'btn btn-sm btn-primary'];
@@ -123,21 +131,27 @@ $csrfToken = csrf_token();
                 </div>
                 <div class="collapse col-12" id="cal-filter-advanced">
                     <div class="row g-2 align-items-center">
-                        <div class="col-6 col-md-4 col-xl-3">
-                            <select id="cal-filter-category" class="form-select form-select-sm" aria-label="Filter kategori layanan">
-                                <option value="">Semua Layanan</option>
-                                <?php foreach ($categoryOptions as $cat): ?>
-                                    <option value="<?= (int) $cat['id'] ?>" data-service-type="<?= e($cat['service_type']) ?>"><?= e($cat['label']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                        <div class="col-12 col-sm-6 col-md-4 col-xl-3">
+                            <?= ui_multiselect([], $categorySelectOptions, 'cal_category_id[]', 'Semua Layanan', [
+                                'id'         => 'cal-filter-category',
+                                'unit'       => 'Layanan',
+                                'searchable' => count($categorySelectOptions) > 5,
+                                'presets'    => [
+                                    ['key' => 'all', 'label' => 'Semua', 'title' => 'Pilih semua layanan'],
+                                ],
+                            ]) ?>
                         </div>
-                        <div class="col-6 col-md-3 col-xl-2">
-                            <select id="cal-filter-status" class="form-select form-select-sm" aria-label="Filter status operasional">
-                                <option value="">Semua Status</option>
-                                <?php foreach ($statusOptions as $stKey => $stLabel): ?>
-                                    <option value="<?= e($stKey) ?>"><?= e($stLabel) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                        <div class="col-12 col-sm-6 col-md-3 col-xl-2">
+                            <?= ui_multiselect([], $statusOptions, 'cal_status[]', 'Semua Status', [
+                                'id'         => 'cal-filter-status',
+                                'unit'       => 'Status',
+                                'dots'       => true,
+                                'searchable' => false,
+                                'presets'    => [
+                                    ['key' => 'active', 'label' => 'Aktif', 'title' => 'Semua status aktif kecuali Dibatalkan'],
+                                    ['key' => 'all', 'label' => 'Semua', 'title' => 'Pilih semua status termasuk Dibatalkan'],
+                                ],
+                            ]) ?>
                         </div>
                         <div class="col-12 col-xl-4 d-flex flex-wrap align-items-center justify-content-between justify-content-xl-end gap-2">
                             <div class="form-check form-switch mb-0 small me-1">
@@ -618,7 +632,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const elRetryBtn = document.getElementById('cal-retry-btn');
     const elMobileFilterBadge = document.getElementById('cal-mobile-filter-badge');
 
-    let activeCategoryGroup = '';
+    let activeCategoryGroups = [];
     let activeAttention = '';
     let lastFetchKey = '';
     let lastFetchedEvents = null;
@@ -743,10 +757,32 @@ document.addEventListener('DOMContentLoaded', function () {
         return '<i class="bi bi-clock flex-shrink-0" aria-hidden="true"></i>';
     };
 
-    const applyOptionSelected = (el, val) => {
-        if (!el || val === '') return;
-        const opt = Array.from(el.options).find(o => o.value === val);
-        if (opt) el.value = val;
+    const getMsValues = (wrap) => {
+        if (!wrap) return [];
+        return Array.from(wrap.querySelectorAll('.vst-status-ms-cb:checked')).map(cb => String(cb.value));
+    };
+
+    const setMsValues = (wrap, vals) => {
+        if (!wrap) return;
+        const set = new Set((Array.isArray(vals) ? vals : []).map(String));
+        wrap.querySelectorAll('.vst-status-ms-cb').forEach(cb => {
+            cb.checked = set.has(String(cb.value));
+        });
+        if (typeof window.vstSyncMultiselect === 'function') {
+            window.vstSyncMultiselect(wrap);
+        }
+    };
+
+    const parseMultiParam = (params, key) => {
+        const out = [];
+        const rawList = [...params.getAll(key), ...params.getAll(key + '[]')];
+        rawList.forEach(item => {
+            String(item || '').split(',').forEach(part => {
+                const t = part.trim();
+                if (t !== '' && !out.includes(t)) out.push(t);
+            });
+        });
+        return out;
     };
 
     // Hidrasi state awal dari URL & localStorage sebelum Calendar dirender
@@ -757,11 +793,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const initDate = isValidYmd(urlParams.get('date')) ? urlParams.get('date') : undefined;
 
     if (elQ && urlParams.has('q')) elQ.value = urlParams.get('q') || '';
-    if (elCategory && urlParams.has('category_id')) applyOptionSelected(elCategory, urlParams.get('category_id') || '');
-    if (elStatus && urlParams.has('status')) applyOptionSelected(elStatus, urlParams.get('status') || '');
+    if (elCategory) setMsValues(elCategory, parseMultiParam(urlParams, 'category_id'));
+    if (elStatus) setMsValues(elStatus, parseMultiParam(urlParams, 'status'));
 
-    const initGroup = String(urlParams.get('category_group') || '').toLowerCase();
-    if (allowedGroups.includes(initGroup)) activeCategoryGroup = initGroup;
+    activeCategoryGroups = parseMultiParam(urlParams, 'category_group')
+        .map(s => s.toLowerCase())
+        .filter(s => allowedGroups.includes(s));
     const initAttention = String(urlParams.get('attention') || '').toLowerCase();
     if (allowedAttention.includes(initAttention)) activeAttention = initAttention;
 
@@ -773,41 +810,41 @@ document.addEventListener('DOMContentLoaded', function () {
             try { storedHide = localStorage.getItem(STORAGE_HIDE_CANCELLED); } catch (e) {}
             elHideCancelled.checked = storedHide !== null ? (storedHide === '1') : true;
         }
-        if (elStatus && elStatus.value === 'cancelled') {
+        if (getMsValues(elStatus).includes('cancelled')) {
             elHideCancelled.checked = false;
         }
     }
 
     const hasAnyActiveFilter = () => Boolean(
         (elQ && elQ.value.trim() !== '') ||
-        (elCategory && elCategory.value !== '') ||
-        activeCategoryGroup !== '' ||
+        getMsValues(elCategory).length > 0 ||
+        activeCategoryGroups.length > 0 ||
         activeAttention !== '' ||
-        (elStatus && elStatus.value !== '') ||
+        getMsValues(elStatus).length > 0 ||
         (elHideCancelled && elHideCancelled.checked)
     );
 
     const updateMobileFilterBadge = () => {
         if (!elMobileFilterBadge) return;
         let cnt = 0;
-        if (elCategory && elCategory.value !== '') cnt++;
-        if (elStatus && elStatus.value !== '') cnt++;
+        if (getMsValues(elCategory).length > 0) cnt++;
+        if (getMsValues(elStatus).length > 0) cnt++;
         if (elHideCancelled && elHideCancelled.checked) cnt++;
         elMobileFilterBadge.textContent = String(cnt);
         elMobileFilterBadge.classList.toggle('d-none', cnt === 0);
     };
 
     const syncChipAndKpiStates = () => {
-        const curStatus = elStatus ? elStatus.value : '';
+        const curStatuses = getMsValues(elStatus);
         document.querySelectorAll('.ops-cal-chip[data-cal-group]').forEach(btn => {
             const grp = btn.getAttribute('data-cal-group') || '';
-            const isOn = activeCategoryGroup === grp;
+            const isOn = activeCategoryGroups.includes(grp);
             btn.classList.toggle('active', isOn);
             btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
         });
         document.querySelectorAll('.ops-cal-chip[data-cal-status]').forEach(btn => {
             const st = btn.getAttribute('data-cal-status') || '';
-            const isOn = curStatus === st;
+            const isOn = curStatuses.includes(st);
             btn.classList.toggle('active', isOn);
             btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
         });
@@ -1567,10 +1604,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (centerYmd) params.set('date', centerYmd);
 
         const qVal = elQ ? elQ.value.trim() : '';
+        const catVals = getMsValues(elCategory);
+        const stVals = getMsValues(elStatus);
         if (qVal) params.set('q', qVal);
-        if (elCategory && elCategory.value !== '') params.set('category_id', elCategory.value);
-        if (activeCategoryGroup) params.set('category_group', activeCategoryGroup);
-        if (elStatus && elStatus.value !== '') params.set('status', elStatus.value);
+        if (catVals.length) params.set('category_id', catVals.join(','));
+        if (activeCategoryGroups.length) params.set('category_group', activeCategoryGroups.join(','));
+        if (stVals.length) params.set('status', stVals.join(','));
         if (elHideCancelled) params.set('hide_cancelled', elHideCancelled.checked ? '1' : '0');
         if (activeAttention) params.set('attention', activeAttention);
 
@@ -1622,9 +1661,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const params = new URLSearchParams({
                 start: fetchInfo.startStr,
                 end: fetchInfo.endStr,
-                category_id: elCategory ? elCategory.value : '',
-                category_group: activeCategoryGroup,
-                status: elStatus ? elStatus.value : '',
+                category_id: getMsValues(elCategory).join(','),
+                category_group: activeCategoryGroups.join(','),
+                status: getMsValues(elStatus).join(','),
                 hide_cancelled: elHideCancelled && elHideCancelled.checked ? '1' : '0',
                 q: elQ ? elQ.value.trim() : ''
             });
@@ -2297,40 +2336,69 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    let msTimer = null;
+    const scheduleMsRefetch = () => {
+        clearTimeout(msTimer);
+        msTimer = setTimeout(refetch, 120);
+    };
+
     if (elCategory) {
-        elCategory.addEventListener('change', () => {
-            activeCategoryGroup = '';
+        elCategory.addEventListener('vst:ms-change', () => {
+            if (getMsValues(elCategory).length > 0) {
+                activeCategoryGroups = [];
+            }
+            scheduleMsRefetch();
+        });
+        elCategory.addEventListener('vst:ms-apply', () => {
+            clearTimeout(msTimer);
             refetch();
         });
     }
 
     if (elStatus) {
-        elStatus.addEventListener('change', () => {
-            if (elStatus.value === 'cancelled' && elHideCancelled && elHideCancelled.checked) {
+        elStatus.addEventListener('vst:ms-change', () => {
+            const stVals = getMsValues(elStatus);
+            if (stVals.includes('cancelled') && elHideCancelled && elHideCancelled.checked) {
                 elHideCancelled.checked = false;
             }
-            if (elStatus.value !== '' && activeAttention === 'on_trip' && elStatus.value !== 'on_trip') {
+            if (stVals.length > 0 && activeAttention === 'on_trip' && !stVals.includes('on_trip')) {
                 activeAttention = '';
             }
+            scheduleMsRefetch();
+        });
+        elStatus.addEventListener('vst:ms-apply', () => {
+            clearTimeout(msTimer);
             refetch();
         });
     }
 
     if (elHideCancelled) {
         elHideCancelled.addEventListener('change', () => {
+            if (elHideCancelled.checked) {
+                const stVals = getMsValues(elStatus);
+                if (stVals.includes('cancelled')) {
+                    setMsValues(elStatus, stVals.filter(v => v !== 'cancelled'));
+                }
+            }
             try { localStorage.setItem(STORAGE_HIDE_CANCELLED, elHideCancelled.checked ? '1' : '0'); } catch (e) {}
             refetch();
         });
     }
 
-    // Unified clickable legend chips
+    // Unified clickable legend chips (multi-select toggle)
     document.querySelectorAll('.ops-cal-chip[data-cal-group]').forEach(btn => {
         btn.addEventListener('click', () => {
             const grp = btn.getAttribute('data-cal-group') || '';
-            activeCategoryGroup = (activeCategoryGroup === grp) ? '' : grp;
-            if (elCategory && elCategory.value !== '') {
-                elCategory.value = '';
+            const idx = activeCategoryGroups.indexOf(grp);
+            if (idx === -1) {
+                activeCategoryGroups.push(grp);
+            } else {
+                activeCategoryGroups.splice(idx, 1);
             }
+            if (getMsValues(elCategory).length > 0) {
+                setMsValues(elCategory, []);
+            }
+            clearTimeout(msTimer);
             refetch();
         });
     });
@@ -2339,10 +2407,21 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('click', () => {
             if (!elStatus) return;
             const st = btn.getAttribute('data-cal-status') || '';
-            elStatus.value = (elStatus.value === st) ? '' : st;
-            if (elStatus.value === 'cancelled' && elHideCancelled && elHideCancelled.checked) {
+            const cur = getMsValues(elStatus);
+            const idx = cur.indexOf(st);
+            if (idx === -1) {
+                cur.push(st);
+            } else {
+                cur.splice(idx, 1);
+            }
+            setMsValues(elStatus, cur);
+            if (cur.includes('cancelled') && elHideCancelled && elHideCancelled.checked) {
                 elHideCancelled.checked = false;
             }
+            if (cur.length > 0 && activeAttention === 'on_trip' && !cur.includes('on_trip')) {
+                activeAttention = '';
+            }
+            clearTimeout(msTimer);
             refetch();
         });
     });
@@ -2372,10 +2451,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (elReset) {
         elReset.addEventListener('click', () => {
+            clearTimeout(msTimer);
             if (elQ) elQ.value = '';
-            if (elCategory) elCategory.value = '';
-            if (elStatus) elStatus.value = '';
-            activeCategoryGroup = '';
+            setMsValues(elCategory, []);
+            setMsValues(elStatus, []);
+            activeCategoryGroups = [];
             activeAttention = '';
             if (elHideCancelled) {
                 elHideCancelled.checked = false;

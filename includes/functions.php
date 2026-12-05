@@ -819,8 +819,9 @@ function ui_multiselect(
     }
     $btnTitle  = $cnt > 0 ? implode(', ', $selLabels) : $placeholder;
     $activeCls = $cnt > 0 ? ' border-primary text-primary-emphasis fw-medium' : '';
+    $idAttr    = !empty($cfg['id']) ? ' id="' . e((string) $cfg['id']) . '"' : '';
 
-    $html  = '<div class="dropdown vst-status-ms" data-placeholder="' . e($placeholder) . '" data-unit="' . e($unit) . '">';
+    $html  = '<div' . $idAttr . ' class="dropdown vst-status-ms" data-placeholder="' . e($placeholder) . '" data-unit="' . e($unit) . '">';
     $html .= '<button type="button" class="form-select form-select-sm text-start text-truncate vst-status-ms-btn' . $activeCls . '" '
            . 'data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" '
            . 'title="' . e($btnTitle) . '">';

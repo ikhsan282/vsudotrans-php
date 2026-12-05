@@ -59,20 +59,53 @@ if ($from === null || $to === null || $from >= $to || (strtotime($to) - strtotim
     exit;
 }
 
+$parseMultiTokens = static function ($raw): array {
+    $items = is_array($raw) ? $raw : explode(',', (string) $raw);
+    $out = [];
+    foreach ($items as $it) {
+        foreach (explode(',', (string) $it) as $part) {
+            $t = strtolower(trim($part));
+            if ($t !== '' && !in_array($t, $out, true)) {
+                $out[] = $t;
+            }
+        }
+    }
+    return $out;
+};
+
 $kindFilter = strtolower(trim((string) ($_GET['kind'] ?? 'all')));
 if (!in_array($kindFilter, ['all', 'travel', 'rental', 'tour', ''], true)) {
     $kindFilter = 'all';
 }
-$categoryId = max(0, (int) ($_GET['category_id'] ?? 0));
-$categoryGroup = strtolower(trim((string) ($_GET['category_group'] ?? '')));
-if (!in_array($categoryGroup, ['', 'regular', 'package', 'carter', 'rental', 'tour'], true)) {
-    $categoryGroup = '';
+
+$catTokens = $parseMultiTokens($_GET['category_id'] ?? '');
+$categoryIds = [];
+$includeTourByCategory = false;
+foreach ($catTokens as $ct) {
+    if ($ct === 'tour') {
+        $includeTourByCategory = true;
+    } elseif (ctype_digit($ct) && (int) $ct > 0) {
+        $cidVal = (int) $ct;
+        if (!in_array($cidVal, $categoryIds, true)) {
+            $categoryIds[] = $cidVal;
+        }
+    }
 }
+$categoryId = (count($categoryIds) === 1 && !$includeTourByCategory) ? $categoryIds[0] : 0;
+
+$allowedGroups = ['regular', 'package', 'carter', 'rental', 'tour'];
+$categoryGroups = array_values(array_filter(
+    $parseMultiTokens($_GET['category_group'] ?? ''),
+    static fn(string $g): bool => in_array($g, $allowedGroups, true)
+));
+$categoryGroup = implode(',', $categoryGroups);
+
 $validStatuses = array_keys(booking_status_options());
-$statusFilter = strtolower(trim((string) ($_GET['status'] ?? '')));
-if (!in_array($statusFilter, $validStatuses, true)) {
-    $statusFilter = '';
-}
+$statusFilters = array_values(array_filter(
+    $parseMultiTokens($_GET['status'] ?? ''),
+    static fn(string $s): bool => in_array($s, $validStatuses, true)
+));
+$statusFilter = implode(',', $statusFilters);
 $hideCancelled = ((string) ($_GET['hide_cancelled'] ?? '0')) === '1';
 $driverId = max(0, (int) ($_GET['driver_id'] ?? 0));
 $vehicleId = max(0, (int) ($_GET['vehicle_id'] ?? 0));
@@ -86,15 +119,16 @@ if (mb_strlen($q) > 80) {
  *
  * @return array{sql:string, types:string, params:array<int,int|string>}
  */
-$buildBranchFilter = static function (string $bookingType) use ($vehicleId, $driverId, $categoryId, $statusFilter, $hideCancelled, $q): array {
+$buildBranchFilter = static function (string $bookingType) use ($vehicleId, $driverId, $categoryIds, $statusFilters, $hideCancelled, $q): array {
     $sql = '';
     $types = '';
     $params = [];
 
-    if ($categoryId > 0) {
-        $sql .= ' AND b.category_vehicle_id = ?';
-        $types .= 'i';
-        $params[] = $categoryId;
+    if (!empty($categoryIds)) {
+        $ph = implode(',', array_fill(0, count($categoryIds), '?'));
+        $sql .= " AND b.category_vehicle_id IN ({$ph})";
+        $types .= str_repeat('i', count($categoryIds));
+        array_push($params, ...$categoryIds);
     }
     if ($vehicleId > 0) {
         $sql .= ' AND b.vehicle_id = ?';
@@ -107,10 +141,11 @@ $buildBranchFilter = static function (string $bookingType) use ($vehicleId, $dri
         array_push($params, $driverId, $driverId, $driverId);
     }
     $statusSubq = "COALESCE((SELECT h.to_status FROM booking_status_history h WHERE h.booking_type = '{$bookingType}' AND h.booking_id = b.id ORDER BY h.id DESC LIMIT 1), 'draft')";
-    if ($statusFilter !== '') {
-        $sql .= " AND {$statusSubq} = ?";
-        $types .= 's';
-        $params[] = $statusFilter;
+    if (!empty($statusFilters)) {
+        $ph = implode(',', array_fill(0, count($statusFilters), '?'));
+        $sql .= " AND {$statusSubq} IN ({$ph})";
+        $types .= str_repeat('s', count($statusFilters));
+        array_push($params, ...$statusFilters);
     } elseif ($hideCancelled) {
         $sql .= " AND {$statusSubq} <> 'cancelled'";
     }
@@ -203,9 +238,18 @@ $eventStyle = static function (string $kind, string $status, string $serviceGrou
     ];
 };
 
-$travelVisibility = ($travelAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'travel') && !in_array($categoryGroup, ['rental', 'tour'], true)) ? '1=1' : '1=0';
-$rentalVisibility = ($rentalAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'rental') && !in_array($categoryGroup, ['regular', 'package', 'carter', 'tour'], true)) ? '1=1' : '1=0';
-$tourVisibility   = ($tourAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'tour') && in_array($categoryGroup, ['', 'tour'], true) && $categoryId === 0) ? '1=1' : '1=0';
+$hasCategorySelection = !empty($categoryIds) || $includeTourByCategory;
+$hasGroupSelection = !empty($categoryGroups);
+$travelByGroup = !$hasGroupSelection || (bool) array_intersect($categoryGroups, ['regular', 'package', 'carter']);
+$rentalByGroup = !$hasGroupSelection || in_array('rental', $categoryGroups, true);
+$tourByGroup   = !$hasGroupSelection || in_array('tour', $categoryGroups, true);
+$travelByCat   = !$hasCategorySelection || !empty($categoryIds);
+$rentalByCat   = !$hasCategorySelection || !empty($categoryIds);
+$tourByCat     = !$hasCategorySelection || $includeTourByCategory;
+
+$travelVisibility = ($travelAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'travel') && $travelByGroup && $travelByCat) ? '1=1' : '1=0';
+$rentalVisibility = ($rentalAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'rental') && $rentalByGroup && $rentalByCat) ? '1=1' : '1=0';
+$tourVisibility   = ($tourAllowed && ($kindFilter === 'all' || $kindFilter === '' || $kindFilter === 'tour') && $tourByGroup && $tourByCat) ? '1=1' : '1=0';
 $companySql = $companyId === null ? '' : ' AND b.company_id = ?';
 $companyTypes = $companyId === null ? '' : 'i';
 $travelFilter = $buildBranchFilter('travel');
@@ -227,10 +271,11 @@ if ($tourAllowed) {
         $tourParams[] = $vehicleId;
     }
     $tStatExpr = "COALESCE((SELECT h.to_status FROM booking_status_history h WHERE h.booking_type='tour' AND h.booking_id=b.id ORDER BY h.id DESC LIMIT 1), 'draft')";
-    if ($statusFilter !== '') {
-        $tCond .= " AND {$tStatExpr} = ?";
-        $tourTypes .= 's';
-        $tourParams[] = $statusFilter;
+    if (!empty($statusFilters)) {
+        $tPh = implode(',', array_fill(0, count($statusFilters), '?'));
+        $tCond .= " AND {$tStatExpr} IN ({$tPh})";
+        $tourTypes .= str_repeat('s', count($statusFilters));
+        array_push($tourParams, ...$statusFilters);
     } elseif ($hideCancelled) {
         $tCond .= " AND {$tStatExpr} <> 'cancelled'";
     }
@@ -495,8 +540,8 @@ foreach ($rows as $row) {
     $id = (int) $row['id'];
     $status = (string) ($row['status'] ?: 'draft');
 
-    if ($statusFilter !== '') {
-        if ($status !== $statusFilter) {
+    if (!empty($statusFilters)) {
+        if (!in_array($status, $statusFilters, true)) {
             continue;
         }
     } elseif ($hideCancelled && $status === 'cancelled') {
@@ -507,7 +552,7 @@ foreach ($rows as $row) {
     $categoryName = trim((string) ($row['category_name'] ?? ''));
     $pricingUnit = trim((string) ($row['pricing_unit'] ?? ''));
     $serviceGroup = $classifyServiceGroup($kind, $pricingUnit, $categoryCode, $categoryName);
-    if ($categoryGroup !== '' && $serviceGroup !== $categoryGroup) {
+    if (!empty($categoryGroups) && !in_array($serviceGroup, $categoryGroups, true)) {
         continue;
     }
 

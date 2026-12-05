@@ -215,4 +215,13 @@ check(
     && str_contains($assignEndpoint, 'tour_bookings'),
     'calendar UI and quick assign support rich Paket Wisata details, voucher print, date create, and Tour Guide assignment'
 );
+check(
+    str_contains($view, 'ui_multiselect(')
+    && str_contains($view, 'activeCategoryGroups')
+    && str_contains($view, 'vst:ms-change')
+    && str_contains($events, '$statusFilters')
+    && str_contains($events, '$categoryIds')
+    && str_contains($events, '$categoryGroups'),
+    'calendar UI and event feed support multi-select status and layanan filters'
+);
 exit($failures ? 1 : 0);

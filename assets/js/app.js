@@ -1387,10 +1387,19 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  window.vstSyncMultiselect = syncStatusMs;
+
+  function emitMsEvent(wrap, name) {
+    if (!wrap) return;
+    wrap.dispatchEvent(new CustomEvent(name, { bubbles: true }));
+  }
+
   document.addEventListener('change', function (e) {
     const cb = e.target && e.target.closest ? e.target.closest('.vst-status-ms-cb') : null;
     if (!cb) return;
-    syncStatusMs(cb.closest('.vst-status-ms'));
+    const wrap = cb.closest('.vst-status-ms');
+    syncStatusMs(wrap);
+    emitMsEvent(wrap, 'vst:ms-change');
   });
 
   document.addEventListener('input', function (e) {
@@ -1421,6 +1430,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       });
       syncStatusMs(wrap);
+      emitMsEvent(wrap, 'vst:ms-change');
       return;
     }
 
@@ -1430,6 +1440,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!wrap) return;
       wrap.querySelectorAll('.vst-status-ms-cb').forEach(cb => { cb.checked = false; });
       syncStatusMs(wrap);
+      emitMsEvent(wrap, 'vst:ms-change');
       return;
     }
 
@@ -1442,6 +1453,12 @@ document.addEventListener('DOMContentLoaded', function () {
           form.requestSubmit();
         } else {
           form.submit();
+        }
+      } else if (wrap) {
+        emitMsEvent(wrap, 'vst:ms-apply');
+        const btn = wrap.querySelector('.vst-status-ms-btn');
+        if (btn && window.bootstrap && bootstrap.Dropdown) {
+          bootstrap.Dropdown.getOrCreateInstance(btn).hide();
         }
       }
     }

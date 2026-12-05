@@ -775,6 +775,12 @@ html[data-bs-theme="dark"] .topbar-dropdown {
     padding-bottom: 0.3rem;
   }
 
+  button.vst-status-ms-btn {
+    height: auto;
+    min-height: 36px;
+    font-size: 0.875rem;
+  }
+
   .nav-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -4769,7 +4775,8 @@ button[aria-expanded="true"] .bk-filter-chevron {
   transform: rotate(180deg);
 }
 
-.erp-filter-bar-multi .vst-status-ms-btn {
+.erp-filter-bar-multi .vst-status-ms-btn,
+.ops-cal-filter-bar .vst-status-ms-btn {
   min-width: 0;
 }
 
