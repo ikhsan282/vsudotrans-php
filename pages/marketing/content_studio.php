@@ -75,8 +75,8 @@ $rawPhone = preg_replace('/\D+/', '', (string) ($compRow['phone_number'] ?? ''))
 if (str_starts_with($rawPhone, '62')) {
     $rawPhone = '0' . substr($rawPhone, 2);
 }
-if ($rawPhone === '' || $rawPhone === '0210000000') {
-    $waFormatted = '0822-2322-6007';
+if ($rawPhone === '' || str_ends_with($rawPhone, '0000000')) {
+    $waFormatted = '';
 } elseif (strlen($rawPhone) >= 11) {
     $waFormatted = substr($rawPhone, 0, 4) . '-' . substr($rawPhone, 4, 4) . '-' . substr($rawPhone, 8);
 } else {
@@ -698,7 +698,7 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                             <label class="form-label small fw-semibold mb-1">Warna Brand / Footer</label>
                             <div class="cs-swatch-row">
                                 <input type="color" id="rkBrandColor" class="form-control form-control-sm form-control-color" style="width:46px;height:32px;">
-                                <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Maura Red"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Crimson Red"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#065f46;" data-brand-swatch="#065f46" title="Emerald Hijau"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#0f4c81;" data-brand-swatch="#0f4c81" title="Ocean Blue"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#1d4ed8;" data-brand-swatch="#1d4ed8" title="Royal Blue"></button>
@@ -971,11 +971,11 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
 
                                     <div class="col-6 col-sm-6">
                                         <label class="form-label small fw-semibold mb-1">Handle Instagram</label>
-                                        <input type="text" id="scSocialIg" class="form-control form-control-sm" maxlength="40" placeholder="@mauratransmandiri">
+                                        <input type="text" id="scSocialIg" class="form-control form-control-sm" maxlength="40" placeholder="<?= e('@' . $handleDefault) ?>">
                                     </div>
                                     <div class="col-6 col-sm-6">
                                         <label class="form-label small fw-semibold mb-1">Handle TikTok</label>
-                                        <input type="text" id="scSocialTiktok" class="form-control form-control-sm" maxlength="40" placeholder="@mauratransmandiri">
+                                        <input type="text" id="scSocialTiktok" class="form-control form-control-sm" maxlength="40" placeholder="<?= e('@' . $handleDefault) ?>">
                                     </div>
                                     <div class="col-12">
                                         <div class="cs-hint"><i class="bi bi-info-circle me-1"></i>Tip: Kolom <strong>Isi Info 1</strong> di bawah mendukung 2 titik berangkat/meeting point yang dipisah tanda <code>|</code> (contoh: <code>Start Pelabuhan Angke, JKT | Start Dermaga Sunda Kelapa</code>).</div>
@@ -1020,7 +1020,7 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                             <label class="form-label small fw-semibold mb-1">Warna Brand Poster</label>
                             <div class="cs-swatch-row">
                                 <input type="color" id="scBrandColor" class="form-control form-control-sm form-control-color" style="width:46px;height:32px;">
-                                <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Maura Red"></button>
+                                <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Crimson Red"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#065f46;" data-brand-swatch="#065f46" title="Emerald Hijau"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#0f4c81;" data-brand-swatch="#0f4c81" title="Ocean Blue"></button>
                                 <button type="button" class="cs-swatch-btn" style="background:#1d4ed8;" data-brand-swatch="#1d4ed8" title="Royal Blue"></button>
@@ -1187,7 +1187,7 @@ $jsVer  = (int) @filemtime(__DIR__ . '/../../assets/js/content_studio.js');
                         <label class="form-label small fw-semibold mb-1">Warna Brand Carousel</label>
                         <div class="cs-swatch-row">
                             <input type="color" id="crBrandColor" class="form-control form-control-sm form-control-color" style="width:46px;height:32px;">
-                            <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Maura Red"></button>
+                            <button type="button" class="cs-swatch-btn" style="background:#9E3F3B;" data-brand-swatch="#9E3F3B" title="Crimson Red"></button>
                             <button type="button" class="cs-swatch-btn" style="background:#065f46;" data-brand-swatch="#065f46" title="Emerald Hijau"></button>
                             <button type="button" class="cs-swatch-btn" style="background:#0f4c81;" data-brand-swatch="#0f4c81" title="Ocean Blue"></button>
                             <button type="button" class="cs-swatch-btn" style="background:#1d4ed8;" data-brand-swatch="#1d4ed8" title="Royal Blue"></button>

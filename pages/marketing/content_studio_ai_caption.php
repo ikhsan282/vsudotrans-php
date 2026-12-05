@@ -44,7 +44,7 @@ if (!in_array($mode, ['twibbon', 'rekap', 'schedule', 'carousel'], true)) {
 }
 
 $brandName   = trim((string) ($_POST['brand_name'] ?? APP_NAME));
-$brandWa     = trim((string) ($_POST['brand_wa'] ?? '0822-2322-6007'));
+$brandWa     = trim((string) ($_POST['brand_wa'] ?? ''));
 $brandWeb    = trim((string) ($_POST['brand_website'] ?? ''));
 $brandHandle = ltrim(trim((string) ($_POST['brand_handle'] ?? 'vsudotrans')), '@');
 $summary     = mb_substr(trim((string) ($_POST['summary'] ?? '')), 0, 1400, 'UTF-8');

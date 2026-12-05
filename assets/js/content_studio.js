@@ -14,10 +14,10 @@
     ? cfg.default_vertical
     : 'wisata';
 
-  const waNum = cfg.brand_wa || '0822-2322-6007';
-  const brandHandle = cfg.brand_handle || 'mauratransmandiri';
-  const brandWebsite = cfg.brand_website || 'mauratransmandiri.com';
-  const brandNameFull = cfg.brand_name || 'MAURA TRANS MANDIRI';
+  const waNum = cfg.brand_wa || '08xx-xxxx-xxxx';
+  const brandHandle = cfg.brand_handle || 'vsudotrans';
+  const brandWebsite = cfg.brand_website || 'vsudotrans.biz.id';
+  const brandNameFull = cfg.brand_name || 'VSUDOTRANS';
   const shortBrand = brandNameFull.split(' ')[0] || 'KAMI';
 
   const TWIBBON_PRESETS = {
