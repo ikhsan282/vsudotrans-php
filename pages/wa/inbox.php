@@ -268,8 +268,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   .wa-composer-tools .wa-ghost-btn { padding: .28rem .52rem !important; font-size: .92rem; flex-shrink: 0; }
   .wa-composer-input { font-size: 16px; padding: .28rem .25rem; }
   .wa-quick-pop { left: .4rem; right: .4rem; max-height: 40vh; }
-  .wa-catalog-tabs { width: 100%; display: flex; flex-wrap: wrap; }
-  .wa-catalog-search { max-width: 100% !important; width: 100%; }
   .wa-list-scroll { padding-bottom: 68px; }
   body.wa-mobile-chat-open #vstAiFab { display: none !important; }
 }
@@ -492,7 +490,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
                         <div class="wa-composer-tools d-flex align-items-center gap-1 flex-shrink-0">
                             <button type="button" class="wa-ghost-btn px-2 py-1" id="waAttachBtn" title="Lampirkan Gambar / PDF"><i class="bi bi-paperclip"></i></button>
                             <button type="button" class="wa-ghost-btn px-2 py-1" id="waQuickBtn" title="Balasan Cepat (/)"><i class="bi bi-lightning-charge"></i></button>
-                            <button type="button" class="wa-ghost-btn px-2 py-1 text-primary" id="waCatalogBtn" title="Sisipkan Tarif Travel / Jadwal Wisata / Armada dari Database" aria-label="Sisipkan info database"><i class="bi bi-journal-text"></i></button>
                             <button type="button" class="wa-ghost-btn px-2 py-1 text-success" id="waAiFollowupBtn" title="Buat Draft Follow-Up Personal AI" aria-label="Buat Draft Follow-Up AI"><i class="bi bi-magic"></i></button>
                             <button type="button" class="wa-ghost-btn px-2 py-1 d-none" id="waMentionBtn" title="Tag / Mention Orang (@)" aria-label="Tag orang"><i class="bi bi-at"></i></button>
                             <button type="button" class="wa-ghost-btn px-2 py-1 fw-semibold" id="waFmtToggleBtn" title="Tampilkan Format Teks WhatsApp">Aa</button>
@@ -602,31 +599,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
             </div>
             <div class="modal-footer py-2">
                 <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Tutup</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal #3: Sisipkan Info Tarif / Wisata / Armada dari DB -->
-<div class="modal fade" id="waCatalogModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
-            <div class="modal-header py-2">
-                <h6 class="modal-title fw-bold mb-0"><i class="bi bi-journal-text me-1 text-primary"></i>Sisipkan Info Tarif, Jadwal &amp; Armada (Live DB)</h6>
-                <button type="button" class="btn-close btn-sm" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <div class="modal-body small">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <div class="btn-group btn-group-sm wa-catalog-tabs" role="group" aria-label="Kategori Katalog">
-                        <button type="button" class="btn btn-outline-primary active" data-wa-cat="travel"><i class="bi bi-signpost-split me-1"></i>Rute Travel</button>
-                        <button type="button" class="btn btn-outline-primary" data-wa-cat="tour"><i class="bi bi-compass me-1"></i>Paket Wisata</button>
-                        <button type="button" class="btn btn-outline-primary" data-wa-cat="fleet"><i class="bi bi-bus-front me-1"></i>Armada / Bus</button>
-                    </div>
-                    <input type="text" class="form-control form-control-sm wa-catalog-search" id="waCatalogSearch" style="max-width:260px;" placeholder="Cari rute, pulau, atau bus...">
-                </div>
-                <div id="waCatalogList" style="max-height:330px;overflow-y:auto;" class="d-flex flex-column gap-2">
-                    <div class="text-center text-muted py-4">Memuat katalog dari database...</div>
-                </div>
             </div>
         </div>
     </div>
@@ -893,7 +865,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   var WS_TOK_URL = APP + '/api/wa/ws_token.php';
   var PARTICIPANTS_URL = APP + '/api/wa/participants.php';
   var SEARCH_URL = APP + '/api/wa/search_messages.php';
-  var CATALOG_URL = APP + '/api/wa/catalog.php';
   var AI_SUMMARY_URL = APP + '/api/wa/ai_summary.php';
   var AI_FOLLOWUP_URL = APP + '/api/wa/ai_followup_draft.php';
   var IMPORT_FORM_URL = APP + '/api/wa/import_form_booking.php';
@@ -953,10 +924,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
     forwardMsgId: 0,
     fwdSearchSeq: 0,
     fwdSearchTimer: null,
-    catalogCache: null,
-    catalogByCompany: {},
-    catalogSeq: 0,
-    catalogCat: 'travel',
     chatSearchMatches: [],
     chatSearchIdx: -1,
     chatSearchOpen: false,
@@ -3257,7 +3224,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
       if (elFollowupBanner) elFollowupBanner.classList.add('d-none');
     }
     state.fwdSearchSeq++;
-    state.catalogSeq++;
     setParticipantList([]);
     renderMentionChips();
     closeMentionPop();
@@ -4890,7 +4856,7 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
   }
 
   // =========================================================
-  // 6 Fitur Produktivitas CS: Forward, React, Catalog, Start Chat, In-Chat Search, AI Summary
+  // Fitur Produktivitas CS: Forward, React, Start Chat, In-Chat Search, AI Summary
   // =========================================================
   function hideBsModal(el) {
     if (!el || !window.bootstrap || !window.bootstrap.Modal) return;
@@ -5126,114 +5092,6 @@ html[data-bs-theme="dark"] .wa-composer-box { background: #1f2c33 !important; bo
         }
       }
     });
-  }
-
-  // #3 Katalog Live DB (Tarif Travel, Paket Wisata, Armada / Bus)
-  var elCatalogBtn = document.getElementById('waCatalogBtn');
-  var elCatalogModalEl = document.getElementById('waCatalogModal');
-  var elCatalogSearch = document.getElementById('waCatalogSearch');
-  var elCatalogList = document.getElementById('waCatalogList');
-
-  function renderCatalogItems() {
-    if (!elCatalogList) return;
-    if (!state.catalogCache) {
-      elCatalogList.innerHTML = '<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-1"></span>Memuat katalog database...</div>';
-      return;
-    }
-    var cat = state.catalogCat || 'travel';
-    var items = Array.isArray(state.catalogCache[cat]) ? state.catalogCache[cat] : [];
-    var q = (elCatalogSearch ? elCatalogSearch.value : '').trim().toLowerCase();
-    if (q) {
-      items = items.filter(function (it) {
-        return ((it.title || '') + ' ' + (it.subtitle || '') + ' ' + (it.snippet || '')).toLowerCase().indexOf(q) !== -1;
-      });
-    }
-    if (!items.length) {
-      elCatalogList.innerHTML = '<div class="text-center text-muted py-4">Tidak ada item katalog yang cocok pada kategori ini.</div>';
-      return;
-    }
-    var out = '';
-    items.forEach(function (it, idx) {
-      out += '<div class="border rounded p-2 d-flex justify-content-between align-items-start gap-2 bg-body-tertiary">'
-        + '<div class="min-w-0 flex-grow-1">'
-        +   '<div class="fw-semibold">' + esc(it.title || '') + '</div>'
-        +   '<div class="text-muted small mb-1">' + esc(it.subtitle || '') + '</div>'
-        +   '<div class="small text-body-secondary text-truncate">' + esc(String(it.snippet || '').replace(/\s+/g, ' ')) + '</div>'
-        + '</div>'
-        + '<button type="button" class="btn btn-sm btn-primary flex-shrink-0 wa-cat-pick" data-idx="' + idx + '" data-cat="' + esc(cat) + '"><i class="bi bi-plus-circle me-1"></i>Sisipkan</button>'
-        + '</div>';
-    });
-    elCatalogList.innerHTML = out;
-    elCatalogList.querySelectorAll('.wa-cat-pick').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var cName = btn.getAttribute('data-cat') || 'travel';
-        var qFilter = (elCatalogSearch ? elCatalogSearch.value : '').trim().toLowerCase();
-        var arr = Array.isArray(state.catalogCache[cName]) ? state.catalogCache[cName] : [];
-        if (qFilter) {
-          arr = arr.filter(function (it) {
-            return ((it.title || '') + ' ' + (it.subtitle || '') + ' ' + (it.snippet || '')).toLowerCase().indexOf(qFilter) !== -1;
-          });
-        }
-        var picked = arr[Number(btn.getAttribute('data-idx') || 0)];
-        if (!picked || !picked.snippet || !elMsgInput) return;
-        var cur = elMsgInput.value || '';
-        elMsgInput.value = cur.trim() ? (cur.replace(/\s+$/, '') + '\n\n' + picked.snippet) : picked.snippet;
-        elMsgInput.dispatchEvent(new Event('input'));
-        hideBsModal(elCatalogModalEl);
-        elMsgInput.focus();
-      });
-    });
-  }
-
-  if (elCatalogBtn && elCatalogModalEl) {
-    elCatalogBtn.addEventListener('click', function () {
-      if (elCatalogSearch) elCatalogSearch.value = '';
-      if (window.bootstrap) {
-        window.bootstrap.Modal.getOrCreateInstance(elCatalogModalEl).show();
-      }
-      var curCid = state.convId || 0;
-      var compKey = String((state.activeConv && state.activeConv.company_id) || 'default');
-      var cachedCat = state.catalogByCompany && state.catalogByCompany[compKey];
-      if (cachedCat && (Date.now() - cachedCat.ts) < 120000) {
-        state.catalogCache = cachedCat.data;
-        renderCatalogItems();
-        return;
-      }
-      var myCatSeq = ++state.catalogSeq;
-      state.catalogCache = null;
-      renderCatalogItems();
-      fetch(CATALOG_URL + '?conv_id=' + encodeURIComponent(String(curCid)))
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (myCatSeq !== state.catalogSeq) return;
-          if (!d || !d.ok) {
-            if (elCatalogList) elCatalogList.innerHTML = '<div class="alert alert-danger py-2 px-3 small mb-0">' + esc((d && d.error) || 'Gagal memuat katalog.') + '</div>';
-            return;
-          }
-          if (!state.catalogByCompany) state.catalogByCompany = {};
-          state.catalogByCompany[compKey] = { data: d, ts: Date.now() };
-          if (d.company_id) state.catalogByCompany[String(d.company_id)] = { data: d, ts: Date.now() };
-          state.catalogCache = d;
-          renderCatalogItems();
-        })
-        .catch(function () {
-          if (myCatSeq === state.catalogSeq && elCatalogList) {
-            elCatalogList.innerHTML = '<div class="alert alert-danger py-2 px-3 small mb-0">Gagal menghubungi server katalog.</div>';
-          }
-        });
-    });
-    elCatalogModalEl.querySelectorAll('[data-wa-cat]').forEach(function (tabBtn) {
-      tabBtn.addEventListener('click', function () {
-        state.catalogCat = tabBtn.getAttribute('data-wa-cat') || 'travel';
-        elCatalogModalEl.querySelectorAll('[data-wa-cat]').forEach(function (b) {
-          b.classList.toggle('active', b === tabBtn);
-        });
-        renderCatalogItems();
-      });
-    });
-    if (elCatalogSearch) {
-      elCatalogSearch.addEventListener('input', renderCatalogItems);
-    }
   }
 
   // #4 Mulai Chat WhatsApp Baru (+ Chat)
