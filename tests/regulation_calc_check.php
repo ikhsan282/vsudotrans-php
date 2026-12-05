@@ -62,27 +62,36 @@ try {
         'travel 3 pax (Rp 600rb): Agen1=105rb, Agen2=45rb, Sopir=450rb'
     );
 
-    // 2. Unit calc: Paket Barang / Hewan style (Tetap 35k + 15k + Sopir Sisa)
+    // 2. Unit calc: Paket Barang / Hewan multi-paket (Per Penumpang 35k + 15k + Sopir Sisa)
     $regPkg = [
         'details' => [
-            ['employee_type' => 'Agen',  'calc_type' => 'Tetap', 'amount' => 35000],
-            ['employee_type' => 'Agen',  'calc_type' => 'Tetap', 'amount' => 15000],
-            ['employee_type' => 'Sopir', 'calc_type' => 'Sisa',  'amount' => 0],
+            ['employee_type' => 'Agen',  'calc_type' => 'Per Penumpang', 'amount' => 35000],
+            ['employee_type' => 'Agen',  'calc_type' => 'Per Penumpang', 'amount' => 15000],
+            ['employee_type' => 'Sopir', 'calc_type' => 'Sisa',          'amount' => 0],
         ],
     ];
-    $cp = regulation_calculate($regPkg, 120000, 2);
+    $cp2 = regulation_calculate($regPkg, 250000, 2);
     rc_ok(
-        $cp['bbm'] === 0.0
-        && $cp['crew_rows'][0]['amount'] === 35000.0
-        && $cp['crew_rows'][1]['amount'] === 15000.0
-        && $cp['crew_rows'][2]['amount'] === 70000.0,
-        'paket 120rb (walaupun pax=2): tetap Agen1=35rb, Agen2=15rb, Sopir=70rb, BBM=0'
+        $cp2['bbm'] === 0.0
+        && $cp2['crew_rows'][0]['amount'] === 70000.0
+        && $cp2['crew_rows'][1]['amount'] === 30000.0
+        && $cp2['crew_rows'][2]['amount'] === 150000.0,
+        'paket 250rb (2 paket): Agen1=70rb, Agen2=30rb, Sopir=150rb, BBM=0'
     );
 
-    $cLow = regulation_calculate($regPkg, 40000, 1);
+    $cp3 = regulation_calculate($regPkg, 300000, 3);
+    rc_ok(
+        $cp3['bbm'] === 0.0
+        && $cp3['crew_rows'][0]['amount'] === 105000.0
+        && $cp3['crew_rows'][1]['amount'] === 45000.0
+        && $cp3['crew_rows'][2]['amount'] === 150000.0,
+        'paket 300rb (3 paket): Agen1=105rb, Agen2=45rb, Sopir=150rb, BBM=0'
+    );
+
+    $cLow = regulation_calculate($regPkg, 80000, 2);
     rc_ok(
         $cLow['crew_rows'][2]['amount'] === 0.0,
-        'total < total agen (40rb < 50rb): Sopir Sisa dikunci minimum Rp 0 (tidak minus)'
+        'total < total agen (80rb < 100rb untuk 2 paket): Sopir Sisa dikunci minimum Rp 0 (tidak minus)'
     );
 
     // 3. Regresi rumus lama (Persentase + Tetap + BBM)
@@ -123,11 +132,16 @@ try {
         'regulation_save + find menyimpan Per Penumpang, Sisa, dan summary otomatis'
     );
 
-    // 5. Cek aturan PT Maura Trans Mandiri (REG, PKT, HWN) di DB lokal
+    // 5. Cek aturan PT Maura Trans Mandiri (REG, PKT, HWN) + kolom item_qty
+    require_once __DIR__ . '/../includes/transport_helpers.php';
+    travel_qty_ensure_schema();
+    $colQty = $db->query("SHOW COLUMNS FROM travel_ticket_bookings LIKE 'item_qty'")->fetch_assoc();
+    rc_ok(!empty($colQty), 'skema travel_ticket_bookings.item_qty tersedia');
+
     $mtm = $db->query("SELECT id FROM companies WHERE code = 'MTM' LIMIT 1")->fetch_assoc();
     if ($mtm) {
         $mtmId = (int) $mtm['id'];
-        foreach (['REG' => 'Per Penumpang', 'PKT' => 'Tetap', 'HWN' => 'Tetap'] as $code => $expectedAgenCalc) {
+        foreach (['REG' => 'Per Penumpang', 'PKT' => 'Per Penumpang', 'HWN' => 'Per Penumpang'] as $code => $expectedAgenCalc) {
             $st = $db->prepare("SELECT id FROM category_vehicles WHERE company_id = ? AND code = ? LIMIT 1");
             $st->bind_param('is', $mtmId, $code);
             $st->execute();

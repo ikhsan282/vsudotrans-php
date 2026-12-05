@@ -360,7 +360,7 @@ require __DIR__ . '/../../../includes/header.php';
                                                 <select class="form-select form-select-sm reg-calc-type" name="detail_calc_type[]" <?= $canManage ? '' : 'disabled' ?>>
                                                     <option value="Persentase" <?= $isPct ? 'selected' : '' ?>>Persentase (%)</option>
                                                     <option value="Tetap" <?= (!$isPct && !$isPax && !$isSisa) ? 'selected' : '' ?>>Tetap (Rp)</option>
-                                                    <option value="Per Penumpang" <?= $isPax ? 'selected' : '' ?>>Per Penumpang (/pax)</option>
+                                                    <option value="Per Penumpang" <?= $isPax ? 'selected' : '' ?>>Per Pax / Paket</option>
                                                     <option value="Sisa" <?= $isSisa ? 'selected' : '' ?>>Sisa Pembayaran</option>
                                                 </select>
                                             </td>
@@ -368,7 +368,7 @@ require __DIR__ . '/../../../includes/header.php';
                                                 <div class="input-group input-group-sm reg-amount-group">
                                                     <span class="input-group-text bg-light reg-addon-prefix" <?= ($isPct || $isSisa) ? 'style="display:none;"' : '' ?>>Rp</span>
                                                     <input type="text" inputmode="decimal" class="form-control form-control-sm text-end fw-semibold reg-amount-input<?= $isSisa ? ' bg-light text-muted' : '' ?>" name="detail_amount[]" value="<?= e($dispVal) ?>" <?= ($canManage && !$isSisa) ? '' : 'readonly' ?>>
-                                                    <span class="input-group-text bg-light reg-addon-suffix" <?= (!$isPct && !$isPax) ? 'style="display:none;"' : '' ?>><?= $isPax ? '/pax' : '%' ?></span>
+                                                    <span class="input-group-text bg-light reg-addon-suffix" <?= (!$isPct && !$isPax) ? 'style="display:none;"' : '' ?>><?= $isPax ? '/qty' : '%' ?></span>
                                                 </div>
                                             </td>
                                             <td class="ps-3">
@@ -545,9 +545,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } else if (cType === 'Per Penumpang') {
                 if (preAddon) preAddon.style.display = '';
-                if (sufAddon) { sufAddon.style.display = ''; sufAddon.textContent = '/pax'; }
+                if (sufAddon) { sufAddon.style.display = ''; sufAddon.textContent = '/qty'; }
                 if (prev) {
-                    prev.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border">Rp ${val.toLocaleString('id-ID')} &times; jumlah penumpang</span>`;
+                    prev.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border">Rp ${val.toLocaleString('id-ID')} &times; jumlah pax / paket</span>`;
                 }
             } else {
                 if (preAddon) preAddon.style.display = '';
@@ -681,7 +681,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <select class="form-select form-select-sm reg-calc-type" name="detail_calc_type[]">
                     <option value="Persentase" ${isPct ? 'selected' : ''}>Persentase (%)</option>
                     <option value="Tetap" ${(!isPct && !isPax && !isSisa) ? 'selected' : ''}>Tetap (Rp)</option>
-                    <option value="Per Penumpang" ${isPax ? 'selected' : ''}>Per Penumpang (/pax)</option>
+                    <option value="Per Penumpang" ${isPax ? 'selected' : ''}>Per Pax / Paket</option>
                     <option value="Sisa" ${isSisa ? 'selected' : ''}>Sisa Pembayaran</option>
                 </select>
             </td>
@@ -689,7 +689,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="input-group input-group-sm reg-amount-group">
                     <span class="input-group-text bg-light reg-addon-prefix" ${(isPct || isSisa) ? 'style="display:none;"' : ''}>Rp</span>
                     <input type="text" inputmode="decimal" class="form-control form-control-sm text-end fw-semibold reg-amount-input${isSisa ? ' bg-light text-muted' : ''}" name="detail_amount[]" value="${disp}" ${isSisa ? 'readonly' : ''}>
-                    <span class="input-group-text bg-light reg-addon-suffix" ${(!isPct && !isPax) ? 'style="display:none;"' : ''}>${isPax ? '/pax' : '%'}</span>
+                    <span class="input-group-text bg-light reg-addon-suffix" ${(!isPct && !isPax) ? 'style="display:none;"' : ''}>${isPax ? '/qty' : '%'}</span>
                 </div>
             </td>
             <td class="ps-3">

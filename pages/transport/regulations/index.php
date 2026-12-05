@@ -87,7 +87,8 @@ $st = db()->prepare(
     "SELECT r.*,
             c.code AS company_code, c.name AS company_name,
             cv.code AS category_code, cv.name AS category_name,
-            cv.service_type AS category_service_type
+            cv.service_type AS category_service_type,
+            cv.pricing_unit AS category_pricing_unit
        FROM rental_car_regulation_employees r
        JOIN companies c ON c.id = r.company_id
        JOIN category_vehicles cv ON cv.id = r.category_vehicle_id
@@ -254,12 +255,14 @@ require __DIR__ . '/../../../includes/header.php';
                                         $isPct  = strcasecmp($cType, 'Persentase') === 0;
                                         $isPax  = strcasecmp($cType, 'Per Penumpang') === 0;
                                         $isSisa = strcasecmp($cType, 'Sisa') === 0;
+                                        $catUnit = (string) ($r['category_pricing_unit'] ?? 'per_seat');
                                         if ($isSisa) {
                                             $valTxt = 'Sisa Pembayaran';
                                         } elseif ($isPct) {
                                             $valTxt = rtrim(rtrim(number_format((float) $d['amount'], 2, '.', ''), '0'), '.') . '%';
                                         } elseif ($isPax) {
-                                            $valTxt = 'Rp ' . number_format(round((float) $d['amount']), 0, ',', '.') . '/pax';
+                                            $unitSfx = $catUnit === 'per_package' ? '/paket' : '/pax';
+                                            $valTxt = 'Rp ' . number_format(round((float) $d['amount']), 0, ',', '.') . $unitSfx;
                                         } else {
                                             $valTxt = 'Rp ' . number_format(round((float) $d['amount']), 0, ',', '.');
                                         }

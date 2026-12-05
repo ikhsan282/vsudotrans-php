@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../includes/regulation_service.php';
 require_once __DIR__ . '/../../../includes/payment_gateway.php';
 require_once __DIR__ . '/../../../includes/azure_blob.php';
 
+travel_qty_ensure_schema();
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 $b  = booking_find('travel', $id);
 if (!$b) {
@@ -150,6 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $total_price         = parse_rupiah_input($_POST['total_price'] ?? 0);
             $category_vehicle_id = (int) ($_POST['category_vehicle_id'] ?? 0);
             $vehicle_id          = (int) ($_POST['vehicle_id'] ?? 0);
+            $item_qty_in         = max(1, min(999, (int) ($_POST['item_qty'] ?? ($b['item_qty'] ?? 1))));
             $passenger_id        = (int) ($_POST['passenger_id'] ?? 0);
             $extra_pids          = array_values(array_unique(array_filter(
                 array_map('intval', (array) ($_POST['passenger_ids'] ?? [])),
@@ -217,13 +219,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dl_city = $dl_city_in > 0 ? $dl_city_in : (int) ($dl_info['city_id'] ?? 0);
             $dl_prov = $dl_prov_in > 0 ? $dl_prov_in : (int) ($dl_info['province_id'] ?? 0);
 
-            $allPaxIds = array_values(array_unique(array_merge([$passenger_id], $extra_pids)));
+            $allPaxIds      = array_values(array_unique(array_merge([$passenger_id], $extra_pids)));
+            $catPricingUnit = category_pricing_unit_for_id($booking_cid, $category_vehicle_id > 0 ? $category_vehicle_id : null);
+            $effectiveQty   = $catPricingUnit === 'per_package' ? $item_qty_in : count($allPaxIds);
             travel_validate_route_price_bounds(
                 $booking_cid,
                 $pk_city,
                 $dl_city,
                 $category_vehicle_id,
-                count($allPaxIds),
+                $effectiveQty,
                 $total_price,
                 $pk_dist_in,
                 $dl_dist_in,
@@ -244,19 +248,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $dlProvNull  = $dl_prov > 0 ? $dl_prov : null;
                 $dlCityNull  = $dl_city > 0 ? $dl_city : null;
 
+                $itemQtyDb   = $catPricingUnit === 'per_package' ? $item_qty_in : 1;
                 $up = $db->prepare('UPDATE travel_ticket_bookings
                     SET branch_id = ?, `date` = ?, `time` = ?,
                         pickup_address = ?, pickup_point_province_id = ?, pickup_point_city_id = ?, pickup_point_district_id = ?,
                         delivery_address = ?, delivery_point_province_id = ?, delivery_point_city_id = ?, delivery_point_district_id = ?,
-                        total_price = ?, category_vehicle_id = ?, vehicle_id = ?, passenger_id = ?, note = ?,
+                        total_price = ?, category_vehicle_id = ?, vehicle_id = ?, passenger_id = ?, item_qty = ?, note = ?,
                         modified_user = ?, modified_date = NOW()
                     WHERE id = ? AND company_id = ?');
                 $up->bind_param(
-                    'isssiiisiiidiiissii',
+                    'isssiiisiiidiiiissii',
                     $branch_id, $date, $timeFull,
                     $pk_addr, $pkProvNull, $pkCityNull, $pk_dist_in,
                     $dl_addr, $dlProvNull, $dlCityNull, $dl_dist_in,
-                    $total_price, $catIdOrNull, $vehIdOrNull, $passenger_id, $note,
+                    $total_price, $catIdOrNull, $vehIdOrNull, $passenger_id, $itemQtyDb, $note,
                     $user, $id, $booking_cid
                 );
                 $up->execute();
@@ -427,6 +432,8 @@ if ($displayVehId > 0) {
 }
 
 $cur_category_id = (int) ($b['category_vehicle_id'] ?? 0);
+$cur_item_qty    = max(1, (int) ($b['item_qty'] ?? 1));
+$cur_cat_unit    = category_pricing_unit_for_id($booking_cid, $cur_category_id > 0 ? $cur_category_id : null);
 
 $branches   = opts_branches($booking_cid);
 $passengers = opts_passengers($booking_cid, $selected_p_ids, 50);
@@ -514,7 +521,7 @@ require_once __DIR__ . '/../../../includes/driver_wa_btn.php';
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <span id="bookingStatusBadgeWrap"><?= status_badge($status) ?></span>
-            <span class="badge bg-info-subtle text-info-emphasis border" id="passengerCountHeaderBadge"><?= 1 + count($extra_passengers) ?> Penumpang</span>
+            <span class="badge bg-info-subtle text-info-emphasis border" id="passengerCountHeaderBadge"><?= $cur_cat_unit === 'per_package' ? ($cur_item_qty . ' Paket') : ((1 + count($extra_passengers)) . ' Penumpang') ?></span>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
@@ -667,8 +674,21 @@ require_once __DIR__ . '/../../../includes/driver_wa_btn.php';
                                 <div class="rnt-field">
                                     <select class="form-select form-select-sm ts-select" name="category_vehicle_id" id="categoryVehicleSelect" form="travelDetailForm" data-ts-placeholder="-- Semua Kategori Layanan --" <?= $canManage ? '' : 'disabled' ?>>
                                         <option value="">-- Semua Kategori Layanan --</option>
-                                        <?= select_options($cats, $cur_category_id) ?>
+                                        <?php foreach ($cats as $cv): ?>
+                                            <option value="<?= (int) $cv['id'] ?>" data-pricing-unit="<?= e((string) ($cv['pricing_unit'] ?? 'per_seat')) ?>"<?= ((int) $cv['id'] === $cur_category_id) ? ' selected' : '' ?>>
+                                                <?= e((string) ($cv['name'] ?? '')) ?>
+                                            </option>
+                                        <?php endforeach; ?>
                                     </select>
+                                </div>
+                            </div>
+                            <div class="rnt-row<?= $cur_cat_unit === 'per_package' ? '' : ' d-none' ?>" id="travelPackageQtyRow">
+                                <label class="rnt-label">Jumlah Paket <span class="text-danger">*</span></label>
+                                <div class="rnt-field">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <input type="number" min="1" max="999" step="1" class="form-control form-control-sm fw-semibold" id="travelItemQtyInput" name="item_qty" form="travelDetailForm" value="<?= $cur_item_qty ?>" style="max-width:110px;" <?= $canManage ? '' : 'readonly' ?>>
+                                        <span class="small text-muted">Jumlah koli/paket dalam 1 resi (dikalikan ke tarif rute &amp; komisi agen).</span>
+                                    </div>
                                 </div>
                             </div>
                             <div class="rnt-row">
@@ -1071,6 +1091,23 @@ document.addEventListener('DOMContentLoaded', function () {
     const priceDispEl   = document.getElementById('totalPriceDisplay');
     const priceValEl    = document.getElementById('totalPriceValue');
     const catSelect     = document.getElementById('categoryVehicleSelect');
+    const qtyRowEl      = document.getElementById('travelPackageQtyRow');
+    const qtyInputEl    = document.getElementById('travelItemQtyInput');
+    const catUnitMap    = {};
+    if (catSelect) {
+        Array.from(catSelect.options).forEach(function (o) {
+            if (o.value) catUnitMap[String(o.value)] = o.getAttribute('data-pricing-unit') || 'per_seat';
+        });
+    }
+    function getSelectedPricingUnit() {
+        const cidVal = catSelect ? String(catSelect.tomselect ? catSelect.tomselect.getValue() : catSelect.value) : '';
+        return (cidVal && catUnitMap[cidVal]) ? catUnitMap[cidVal] : 'per_seat';
+    }
+    function syncPackageQtyRow() {
+        if (!qtyRowEl) return;
+        qtyRowEl.classList.toggle('d-none', getSelectedPricingUnit() !== 'per_package');
+    }
+    syncPackageQtyRow();
     const vehSelect     = document.getElementById('vehicleSelect');
     const primPaxSel    = document.getElementById('primaryPassengerSelect');
     const extraPaxSel   = document.getElementById('extraPassengersSelect');
@@ -1147,7 +1184,14 @@ document.addEventListener('DOMContentLoaded', function () {
             return travelDateEl ? travelDateEl.value : <?= json_encode($b['date']) ?>;
         },
         getTrip: function () { return 1; },
+        getQtyUnitLabel: function () {
+            return getSelectedPricingUnit() === 'per_package' ? 'paket' : 'penumpang';
+        },
         getPaxCount: function () {
+            if (getSelectedPricingUnit() === 'per_package' && qtyInputEl) {
+                const q = parseInt(qtyInputEl.value || '1', 10);
+                return (!isNaN(q) && q > 0) ? q : 1;
+            }
             const ids = new Set();
             const prim = primPaxSel ? String(primPaxSel.tomselect ? primPaxSel.tomselect.getValue() : primPaxSel.value) : '';
             if (prim) ids.add(prim);
@@ -1212,6 +1256,7 @@ document.addEventListener('DOMContentLoaded', function () {
         pickupDistrictEl: pDistEl,
         deliveryDistrictEl: dDistEl,
         categoryEl: catSelect,
+        qtyEl: qtyInputEl,
         primaryPassengerEl: primPaxSel,
         extraPassengersEl: extraPaxSel,
         hintEl: priceHint,
@@ -1236,10 +1281,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         const total = (primVal ? 1 : 0) + extCnt;
-        ['passengerCountHeaderBadge', 'passengerCountPanelBadge'].forEach(function (bid) {
-            const bEl = document.getElementById(bid);
-            if (bEl) bEl.textContent = total + ' Penumpang';
-        });
+        const isPkg = getSelectedPricingUnit() === 'per_package';
+        const pkgQty = (qtyInputEl && parseInt(qtyInputEl.value || '1', 10) > 0) ? parseInt(qtyInputEl.value, 10) : 1;
+        const hdrBadge = document.getElementById('passengerCountHeaderBadge');
+        const pnlBadge = document.getElementById('passengerCountPanelBadge');
+        if (hdrBadge) hdrBadge.textContent = isPkg ? (pkgQty + ' Paket') : (total + ' Penumpang');
+        if (pnlBadge) pnlBadge.textContent = total + ' Penumpang';
     }
 
     function syncCapacity() {
@@ -1258,6 +1305,10 @@ document.addEventListener('DOMContentLoaded', function () {
     if (vehSelect) {
         vehSelect.addEventListener('change', syncCapacity);
     }
+    if (qtyInputEl) {
+        qtyInputEl.addEventListener('input', syncPassengerHeaderCount);
+        qtyInputEl.addEventListener('change', syncPassengerHeaderCount);
+    }
     syncCapacity();
 
     BookingErp.initCategoryVehicleFilter({
@@ -1267,6 +1318,8 @@ document.addEventListener('DOMContentLoaded', function () {
         vehicleSelectEl: vehSelect,
         placeholder: '-- Pilih Kendaraan --',
         onChanged: function () {
+            syncPackageQtyRow();
+            syncPassengerHeaderCount();
             if (vehPreviewCtrl) vehPreviewCtrl.refresh();
             syncCapacity();
             routeCtrl.lookup(false);

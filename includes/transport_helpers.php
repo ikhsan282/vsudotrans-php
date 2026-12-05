@@ -91,6 +91,28 @@ function category_service_ensure_schema(): void
     }
 }
 
+/**
+ * Pastikan kolom `item_qty` tersedia di `travel_ticket_bookings` untuk jumlah paket/koli.
+ */
+function travel_qty_ensure_schema(): void
+{
+    static $checked = false;
+    $hasSess = session_status() === PHP_SESSION_ACTIVE;
+    if ($checked || ($hasSess && !empty($_SESSION['_vst_schema_travel_qty_v1']))) {
+        $checked = true;
+        return;
+    }
+    $checked = true;
+    $db = db();
+    $col = $db->query("SHOW COLUMNS FROM `travel_ticket_bookings` LIKE 'item_qty'");
+    if (!$col || $col->num_rows === 0) {
+        $db->query("ALTER TABLE `travel_ticket_bookings` ADD COLUMN `item_qty` INT(11) NOT NULL DEFAULT 1 AFTER `passenger_id`");
+    }
+    if ($hasSess) {
+        $_SESSION['_vst_schema_travel_qty_v1'] = true;
+    }
+}
+
 function category_service_type_label(string $type): string
 {
     return CATEGORY_SERVICE_TYPES[$type] ?? 'Travel';

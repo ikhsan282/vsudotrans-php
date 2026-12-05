@@ -492,7 +492,8 @@
           regSelect.value = String(regInfo.id);
         }
         const hasPerPax = regRows.some(function (r) { return String(r.calc_type || '').toLowerCase() === 'per penumpang'; });
-        const paxSuffix = (hasPerPax && paxCount > 1) ? (' (' + paxCount + ' penumpang)') : '';
+        const qtyLabel = typeof cfg.getQtyUnitLabel === 'function' ? String(cfg.getQtyUnitLabel() || 'penumpang') : 'penumpang';
+        const paxSuffix = (hasPerPax && paxCount > 1) ? (' (' + paxCount + ' ' + qtyLabel + ')') : '';
         setRegMsg('text-success fw-semibold', 'Komisi berhasil dihitung: ' + (regInfo.note || regInfo.category_name || 'OK') + paxSuffix);
       } catch (err) {
         setRegMsg('text-danger fw-semibold', 'Gagal menghubungi layanan peraturan komisi.');
@@ -1524,6 +1525,7 @@
     const startDateEl = cfg.startDateEl || null;
     const endDateEl = cfg.endDateEl || null;
     const durationEl = cfg.durationEl || null;
+    const qtyEl = cfg.qtyEl || null;
     const pCityEl = cfg.pickupCityEl;
     const dCityEl = cfg.deliveryCityEl;
     const pDistEl = cfg.pickupDistrictEl || null;
@@ -1622,6 +1624,10 @@
       const u = getPricingUnit(routeObj);
       if (u === 'per_vehicle') return 1;
       if (u === 'per_day') return (startDateEl || endDateEl || durationEl) ? getRentalDays() : passCount;
+      if (u === 'per_package' && qtyEl) {
+        const qv = parseInt(qtyEl.value || '1', 10);
+        return (!isNaN(qv) && qv > 0) ? qv : 1;
+      }
       return passCount;
     }
 
@@ -1792,6 +1798,10 @@
     if (durationEl) {
       durationEl.addEventListener('input', function () { lookup(false); });
       durationEl.addEventListener('change', function () { lookup(false); });
+    }
+    if (qtyEl) {
+      qtyEl.addEventListener('input', function () { renderEstimate(lastMatchedRoute, false); });
+      qtyEl.addEventListener('change', function () { renderEstimate(lastMatchedRoute, false); });
     }
 
     if (priceDisp) priceDisp.addEventListener('input', validatePriceBounds);

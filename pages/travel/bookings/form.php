@@ -22,6 +22,7 @@ if ($id > 0) {
 
 $cid = require_active_company();
 $canManage = can('travel.manage');
+travel_qty_ensure_schema();
 $prefillDate = ($_SERVER['REQUEST_METHOD'] !== 'POST' ? parse_valid_ymd($_GET['date'] ?? null) : null) ?? date('Y-m-d');
 
 $in = [
@@ -31,6 +32,7 @@ $in = [
     'passenger_id'               => '',
     'category_vehicle_id'        => '',
     'vehicle_id'                 => '',
+    'item_qty'                   => '1',
     'total_price'                => '0',
     'bbm'                        => '0',
     'pickup_point_province_id'   => '',
@@ -65,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $in['total_price'] = (string) parse_rupiah_input($_POST['total_price'] ?? $in['total_price']);
     $in['bbm']         = '0';
+    $in['item_qty']    = (string) max(1, min(999, (int) ($in['item_qty'] ?? 1)));
 
     $parsedCrew = booking_parse_crew_post($_POST);
     if ($parsedCrew) {
@@ -133,12 +136,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'travel'
             );
             $in['category_vehicle_id'] = (string) ($cat_id_post ?? '');
+            $catPricingUnit = category_pricing_unit_for_id($cid, $cat_id_post);
+            $effectiveQty   = $catPricingUnit === 'per_package' ? max(1, (int) $in['item_qty']) : count($allPaxIds);
             travel_validate_route_price_bounds(
                 $cid,
                 $pk_city_res,
                 $dl_city_res,
                 (int) ($cat_id_post ?? 0),
-                count($allPaxIds),
+                $effectiveQty,
                 (float) $in['total_price'],
                 $pk_dist_resolved,
                 $dl_dist_resolved,
@@ -168,6 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'vehicle_id'                 => (int) $in['vehicle_id'] ?: null,
             'passenger_id'               => (int) $in['passenger_id'],
             'passenger_ids'              => $allPaxIds,
+            'item_qty'                   => (category_pricing_unit_for_id($cid, $cat_id_post) === 'per_package' ? max(1, (int) $in['item_qty']) : 1),
             'note'                       => $in['note'],
             'created_user'               => $_SESSION['username'] ?? null,
         ];
@@ -407,8 +413,21 @@ require __DIR__ . '/../../../includes/header.php';
                                 <div class="rnt-field">
                                     <select class="form-select form-select-sm ts-select" name="category_vehicle_id" id="travel_category_select" data-ts-placeholder="-- Semua Kategori Layanan --">
                                         <option value="">-- Semua Kategori Layanan --</option>
-                                        <?= select_options($cats, $in['category_vehicle_id']) ?>
+                                        <?php foreach ($cats as $cv): ?>
+                                            <option value="<?= (int) $cv['id'] ?>" data-pricing-unit="<?= e((string) ($cv['pricing_unit'] ?? 'per_seat')) ?>"<?= ((string) $cv['id'] === (string) $in['category_vehicle_id']) ? ' selected' : '' ?>>
+                                                <?= e((string) ($cv['name'] ?? '')) ?>
+                                            </option>
+                                        <?php endforeach; ?>
                                     </select>
+                                </div>
+                            </div>
+                            <div class="rnt-row d-none" id="travelPackageQtyRow">
+                                <label class="rnt-label">Jumlah Paket <span class="text-danger">*</span></label>
+                                <div class="rnt-field">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <input type="number" min="1" max="999" step="1" class="form-control form-control-sm fw-semibold" id="travelItemQtyInput" name="item_qty" value="<?= max(1, (int) $in['item_qty']) ?>" style="max-width:110px;">
+                                        <span class="small text-muted">Jumlah koli/paket dalam 1 resi (dikalikan ke tarif rute &amp; komisi agen).</span>
+                                    </div>
                                 </div>
                             </div>
                             <div class="rnt-row">
@@ -759,6 +778,24 @@ document.addEventListener('DOMContentLoaded', function () {
     const priceDisp   = document.getElementById('totalPriceDisplay');
     const priceHidden = document.getElementById('travel_total_price');
     const catSelect   = document.getElementById('travel_category_select');
+    const qtyRowEl    = document.getElementById('travelPackageQtyRow');
+    const qtyInputEl  = document.getElementById('travelItemQtyInput');
+    const catUnitMap  = {};
+    if (catSelect) {
+        Array.from(catSelect.options).forEach(function (o) {
+            if (o.value) catUnitMap[String(o.value)] = o.getAttribute('data-pricing-unit') || 'per_seat';
+        });
+    }
+    function getSelectedPricingUnit() {
+        const cidVal = catSelect ? String(catSelect.tomselect ? catSelect.tomselect.getValue() : catSelect.value) : '';
+        return (cidVal && catUnitMap[cidVal]) ? catUnitMap[cidVal] : 'per_seat';
+    }
+    function syncPackageQtyRow() {
+        if (!qtyRowEl) return;
+        const isPkg = getSelectedPricingUnit() === 'per_package';
+        qtyRowEl.classList.toggle('d-none', !isPkg);
+    }
+    syncPackageQtyRow();
     const vehSelect   = document.getElementById('travel_vehicle_select');
     const passEl      = document.getElementById('select_passenger_id');
     const extraPassEl = document.getElementById('select_passenger_ids');
@@ -822,7 +859,14 @@ document.addEventListener('DOMContentLoaded', function () {
             return dateEl ? dateEl.value : <?= json_encode(date('Y-m-d')) ?>;
         },
         getTrip: function () { return 1; },
+        getQtyUnitLabel: function () {
+            return getSelectedPricingUnit() === 'per_package' ? 'paket' : 'penumpang';
+        },
         getPaxCount: function () {
+            if (getSelectedPricingUnit() === 'per_package' && qtyInputEl) {
+                const q = parseInt(qtyInputEl.value || '1', 10);
+                return (!isNaN(q) && q > 0) ? q : 1;
+            }
             const ids = new Set();
             const prim = passEl ? String(passEl.tomselect ? passEl.tomselect.getValue() : passEl.value) : '';
             if (prim) ids.add(prim);
@@ -872,6 +916,7 @@ document.addEventListener('DOMContentLoaded', function () {
         pickupDistrictEl: pDistEl,
         deliveryDistrictEl: dDistEl,
         categoryEl: catSelect,
+        qtyEl: qtyInputEl,
         primaryPassengerEl: passEl,
         extraPassengersEl: extraPassEl,
         hintEl: priceHint,
@@ -907,6 +952,7 @@ document.addEventListener('DOMContentLoaded', function () {
         vehicleSelectEl: vehSelect,
         placeholder: '-- Pilih Kendaraan (opsional) --',
         onChanged: function () {
+            syncPackageQtyRow();
             if (vehPreviewCtrl) vehPreviewCtrl.refresh();
             syncCapacity();
             routeCtrl.lookup(false);

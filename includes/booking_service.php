@@ -370,18 +370,20 @@ function booking_create(string $type, array $data): array
                 $bbm, $data['total_price'], $data['category_vehicle_id'], $data['vehicle_id'],
                 $data['passenger_id'], $data['note'], $data['created_user']);
         } else {
+            travel_qty_ensure_schema();
+            $itemQty = max(1, min(999, (int) ($data['item_qty'] ?? 1)));
             $st = $db->prepare("INSERT INTO travel_ticket_bookings
                 (company_id, branch_id, document_number, date, time,
                  pickup_address, pickup_point_city_id, pickup_point_district_id,
                  delivery_address, delivery_point_city_id, delivery_point_district_id,
-                 total_price, category_vehicle_id, vehicle_id, passenger_id, note, created_user)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-            $st->bind_param('iissssiisiidiiiss',
+                 total_price, category_vehicle_id, vehicle_id, passenger_id, item_qty, note, created_user)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            $st->bind_param('iissssiisiidiiiiss',
                 $company_id, $data['branch_id'], $doc, $data['date'], $data['time'],
                 $data['pickup_address'], $data['pickup_point_city_id'], $data['pickup_point_district_id'],
                 $data['delivery_address'], $data['delivery_point_city_id'], $data['delivery_point_district_id'],
                 $data['total_price'], $data['category_vehicle_id'], $data['vehicle_id'],
-                $data['passenger_id'], $data['note'], $data['created_user']);
+                $data['passenger_id'], $itemQty, $data['note'], $data['created_user']);
         }
         $st->execute();
         $booking_id = (int) $db->insert_id;
