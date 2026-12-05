@@ -241,6 +241,12 @@ function report_query_params(array $f, array $base = []): array
     if (!empty($f['driver_id']) && (int) $f['driver_id'] > 0) {
         $p['driver_id'] = (int) $f['driver_id'];
     }
+    foreach (['comm_status', 'emp_type', 'assign_status'] as $dk) {
+        $dv = (string) ($f[$dk] ?? '');
+        if ($dv !== '' && $dv !== 'all') {
+            $p[$dk] = $dv;
+        }
+    }
     if (is_super_admin() && isset($f['filter_company_id'])) {
         $p['company_id'] = (int) $f['filter_company_id'];
     }

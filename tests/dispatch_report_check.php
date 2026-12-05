@@ -18,11 +18,14 @@ $FROM = '2026-12-10';
 $TO   = '2026-12-12';
 
 $cleanup = static function () use ($c): void {
+    $c->query("DELETE FROM booking_cost_lines WHERE id BETWEEN 990000 AND 990999 OR booking_id BETWEEN 990000 AND 990999 OR employee_id BETWEEN 990000 AND 990999");
+    $c->query("DELETE FROM booking_status_history WHERE id BETWEEN 990000 AND 990999 OR booking_id BETWEEN 990000 AND 990999");
+    $c->query("DELETE FROM cash_transactions WHERE id BETWEEN 990000 AND 990999 OR company_id = 990");
     $c->query("DELETE FROM trip_assignments WHERE id BETWEEN 990000 AND 990999 OR reason = 'drp-check'");
     $c->query("DELETE FROM travel_ticket_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'TRV-DRCHK%'");
     $c->query("DELETE FROM rental_car_bookings WHERE id BETWEEN 990000 AND 990999 OR document_number LIKE 'RNT-DRCHK%'");
     $c->query("DELETE FROM vehicles WHERE id BETWEEN 990000 AND 990999");
-    $c->query("DELETE FROM employees WHERE id BETWEEN 990000 AND 990999 OR code LIKE 'DRCHK-EMP%'");
+    $c->query("DELETE FROM employees WHERE id BETWEEN 990000 AND 990999 OR code LIKE 'DRCHK-%'");
     $c->query("DELETE FROM passengers WHERE id BETWEEN 990000 AND 990999");
     $c->query("DELETE FROM branches WHERE id BETWEEN 990000 AND 990999 OR code = 'DRCHK-BR'");
     // Master kendaraan harus turun sebelum brand (FK model_units.brand_id → brand_vehicles.id).
@@ -169,6 +172,98 @@ try {
     ok($err === null, 'whitelist: tidak ada SQL error untuk input ngawur');
     $fd = report_filter(['from' => 'bukan-tanggal', 'to' => '', 'booking_type' => 'all']);
     ok((bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $fd['from']), 'tanggal ngawur → default valid');
+
+    // ---------- E. Upgrade Laporan Penjadwalan Driver ----------
+    $c->query("INSERT INTO booking_status_history (id, company_id, booking_type, booking_id, from_status, to_status, changed_by)
+        VALUES (990000, 1, 'travel', 990000, 'scheduled', 'done', 'drp-check'),
+               (990001, 1, 'rental', 990001, 'draft', 'scheduled', 'drp-check'),
+               (990002, 990, 'travel', 990002, 'scheduled', 'done', 'drp-check')");
+
+    $c->query("INSERT INTO cash_transactions (id, company_id, date, direction, amount, category, description)
+        VALUES (990000, 1, '2026-12-10', 'out', 50000, 'Biaya Komisi Karyawan', 'Bayar Kernet Drchk')");
+
+    $c->query("INSERT INTO booking_cost_lines
+        (id, company_id, booking_type, booking_id, cost_type, description, amount, employee_id, commission_cash_tx_id, created_date)
+        VALUES
+        (990000, 1, 'travel', 990000, 'Sopir', 'Komisi Siap Cair', 100000, 990000, NULL, '2026-12-10 08:00:00'),
+        (990001, 1, 'rental', 990001, 'Sopir', 'Komisi Estimasi', 75000, 990000, NULL, '2026-12-12 08:00:00'),
+        (990002, 1, 'travel', 990000, 'Kernet', 'Komisi Lunas', 50000, 990001, 990000, '2026-12-10 08:30:00'),
+        (990003, 990, 'travel', 990002, 'Sopir', 'Komisi Tenant 990', 999000, 990000, NULL, '2026-12-11 08:00:00')");
+
+    $c->query("INSERT INTO travel_ticket_bookings
+        (id, company_id, branch_id, document_number, date, time, pickup_point_district_id, delivery_point_district_id,
+         total_price, total_payment, passenger_id, vehicle_id, created_user)
+        VALUES
+        (990003, 1, 1, 'TRV-DRCHK-UNASS', '2026-12-11', '10:00:00', 1, 1, 200000, 0, 990000, NULL, 'drp-check'),
+        (990004, 990, 990000, 'TRV-DRCHK-UNASS990', '2026-12-11', '10:00:00', 1, 1, 200000, 0, 990000, NULL, 'drp-check')");
+
+    $c->query("INSERT INTO employees (id, company_id, code, name, job_position, status, employment_type, sim_due, phone_number, join_date)
+        VALUES
+        (990002, 1, 'DRCHK-IDLE1', 'Driver Idle Drchk', 'Driver', 'aktif', 'Eksternal', '2020-01-01', '081234567890', '2026-01-01'),
+        (990003, 990, 'DRCHK-IDLE990', 'Driver Idle 990', 'Driver', 'aktif', 'Internal', '2028-01-01', '081234567899', '2026-01-01')");
+
+    $_SESSION['role_name']  = 'Admin Perusahaan';
+    $_SESSION['company_id'] = 1;
+    $fe = dispatch_ui_filter(['from' => $FROM, 'to' => $TO, 'booking_type' => 'all']);
+    $de = dispatch_all($fe);
+
+    ok(count($de['commission_lines']) === 3, 'rincian komisi: tepat 3 baris company 1 (tenant 990 tidak bocor)');
+    ok((float) $de['summary']['total_komisi'] === 225000.0
+        && (float) $de['summary']['total_komisi_paid'] === 50000.0
+        && (float) $de['summary']['total_komisi_ready'] === 100000.0
+        && (float) $de['summary']['total_komisi_pending'] === 75000.0
+        && (float) $de['summary']['total_komisi_unpaid'] === 175000.0,
+        'komisi split: hak 225k = lunas 50k + siap cair 100k + estimasi 75k');
+
+    $edrv = [];
+    foreach ($de['drivers'] as $r) {
+        $edrv[$r['name']] = $r;
+    }
+    ok((float) ($edrv['Driver Drchk Satu']['komisi_ready'] ?? -1) === 100000.0
+        && (float) ($edrv['Driver Drchk Satu']['komisi_pending'] ?? -1) === 75000.0
+        && ($edrv['Driver Drchk Satu']['ready_cost_ids'] ?? []) === [990000]
+        && ($edrv['Driver Drchk Satu']['pending_cost_ids'] ?? []) === [990001],
+        'siap cair vs estimasi per driver: ready_cost_ids hanya memuat trip done');
+
+    $fReady = dispatch_ui_filter(['from' => $FROM, 'to' => $TO, 'comm_status' => 'ready']);
+    $dReady = dispatch_driver_load($fReady);
+    ok(count($dReady) === 1 && ($dReady[0]['name'] ?? '') === 'Driver Drchk Satu',
+        'filter comm_status=ready menyaring driver dengan komisi siap cair');
+
+    $fPaid = dispatch_ui_filter(['from' => $FROM, 'to' => $TO, 'comm_status' => 'paid']);
+    $dPaid = dispatch_driver_load($fPaid);
+    ok(count($dPaid) === 1 && ($dPaid[0]['name'] ?? '') === 'Driver Drchk Dua',
+        'filter comm_status=paid menyaring driver lunas');
+
+    $fAct = dispatch_ui_filter(['from' => $FROM, 'to' => $TO, 'assign_status' => 'active']);
+    ok(count(dispatch_details($fAct)) === 1, 'filter assign_status=active menyisakan 1 tugas berjalan');
+
+    $unassDocs = array_column($de['unassigned'], 'document_number');
+    ok(in_array('TRV-DRCHK-UNASS', $unassDocs, true) && !in_array('TRV-DRCHK-UNASS990', $unassDocs, true),
+        'unassigned: mendeteksi TRV-DRCHK-UNASS company 1 tanpa membocorkan tenant 990');
+
+    $idleCodes = [];
+    $idleMap   = [];
+    foreach ($de['idle_drivers'] as $ir) {
+        $idleCodes[] = $ir['code'];
+        $idleMap[$ir['code']] = $ir;
+    }
+    ok(in_array('DRCHK-IDLE1', $idleCodes, true)
+        && !in_array('DRCHK-IDLE990', $idleCodes, true)
+        && !in_array('DRCHK-EMP1', $idleCodes, true),
+        'idle drivers: memuat driver aktif tanpa tugas company 1 dan tidak membocorkan tenant 990');
+    ok(($idleMap['DRCHK-IDLE1']['sim_alert'] ?? '') === 'expired'
+        && ($idleMap['DRCHK-IDLE1']['employment_type'] ?? '') === 'Eksternal',
+        'idle drivers: deteksi SIM expired dan tipe kru Eksternal');
+
+    $detById = [];
+    foreach ($de['details'] as $r) {
+        $detById[(int) $r['id']] = $r;
+    }
+    ok(isset($detById[990000]['brand_model'], $detById[990000]['route_label'], $detById[990000]['passenger_name'], $detById[990000]['trip_komisi'])
+        && (float) ($detById[990000]['trip_komisi'] ?? 0) === 100000.0
+        && stripos((string) $detById[990000]['brand_model'], 'Drchk') !== false,
+        'detail penugasan diperkaya merk/model armada, rute, pelanggan & komisi trip');
 
 } finally {
     $cleanup();
