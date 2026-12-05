@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="lgx-logo">
                     <img src="<?= e(APP_URL) ?>/assets/brand/logo-transmandiri.png" alt="<?= e(APP_NAME) ?>">
                 </div>
-                <div>
+                <div class="lgx-brand-copy">
                     <p class="lgx-kicker">Travel &middot; Rental &middot; Wisata, Terpadu</p>
                     <h1 class="lgx-title">
                         <span>VSudoTrans</span>
@@ -514,12 +514,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </section>
 
     <!-- ================= KANAN: Panel Login ================= -->
-    <section class="lgx-panel" aria-labelledby="lgxLoginTitle">
-        <button type="button" id="loginThemeToggle" class="btn btn-sm btn-outline-secondary lgx-theme-btn rounded-pill"
-                aria-label="Ganti tema" title="Ganti tema">
-            <i class="bi bi-moon-stars" aria-hidden="true"></i>
-        </button>
+    <button type="button" id="loginThemeToggle" class="btn btn-sm btn-outline-secondary lgx-theme-btn rounded-pill"
+            aria-label="Ganti tema" title="Ganti tema">
+        <i class="bi bi-moon-stars" aria-hidden="true"></i>
+    </button>
 
+    <section class="lgx-panel" aria-labelledby="lgxLoginTitle">
         <div class="lgx-card">
             <div class="lgx-login-brand">
                 <span class="lgx-login-logo">
