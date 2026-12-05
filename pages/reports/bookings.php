@@ -31,10 +31,11 @@ $dims = [
 $isFiltered = (
     $f['from'] !== date('Y-m-01')
     || $f['to'] !== date('Y-m-t')
-    || $f['booking_type'] !== 'all'
-    || !empty($f['category_id'])
+    || !empty($f['booking_types'])
+    || !empty($f['category_ids'])
+    || !empty($f['statuses'])
     || ($f['status'] ?? 'active') !== 'active'
-    || ($f['pay_status'] ?? 'all') !== 'all'
+    || !empty($f['pay_statuses'])
     || (is_super_admin() && !empty($f['filter_company_id']))
 );
 
@@ -52,7 +53,7 @@ require __DIR__ . '/../../includes/header.php';
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
-            <form class="row g-2 align-items-end erp-filter-bar erp-filter-bar-wide" method="get">
+            <form class="row g-2 align-items-end erp-filter-bar erp-filter-bar-multi" method="get">
                 <?= report_company_filter_col($f) ?>
                 <div class="col-6 col-sm-4 col-lg-2">
                     <label class="form-label small mb-1">Dari Tanggal</label>
@@ -62,22 +63,20 @@ require __DIR__ . '/../../includes/header.php';
                     <label class="form-label small mb-1">Sampai Tanggal</label>
                     <input type="text" class="form-control form-control-sm bg-white flatpickr-date" data-flatpickr-auto placeholder="dd-MMM-yyyy" name="to" value="<?= e($f['to']) ?>">
                 </div>
-                <div class="col-6 col-sm-4 col-lg-2">
+                <div class="col-12 col-sm-6 col-lg-3 erp-filter-item">
                     <label class="form-label small mb-1">Jenis Booking</label>
-                    <select class="form-select form-select-sm" name="booking_type">
-                        <?php foreach (['all' => 'Semua Layanan', 'travel' => 'Travel', 'rental' => 'Rental', 'tour' => 'Paket Wisata'] as $k => $lbl): ?>
-                            <option value="<?= e($k) ?>"<?= $f['booking_type'] === $k ? ' selected' : '' ?>><?= e($lbl) ?></option>
+                    <select class="form-select form-select-sm ts-select" name="booking_type[]" multiple data-ts-checkbox="1" data-ts-preserve-order="1" placeholder="Semua Layanan">
+                        <?php foreach (['travel' => 'Travel', 'rental' => 'Rental', 'tour' => 'Paket Wisata'] as $k => $lbl): ?>
+                            <option value="<?= e($k) ?>"<?= in_array($k, $f['booking_types'] ?? [], true) ? ' selected' : '' ?>><?= e($lbl) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <?= report_category_filter_col($f) ?>
-                <div class="col-6 col-sm-4 col-lg-2">
+                <?= report_category_filter_col($f, true) ?>
+                <div class="col-12 col-sm-6 col-lg-3 erp-filter-item">
                     <label class="form-label small mb-1">Status Booking</label>
-                    <select class="form-select form-select-sm" name="status">
+                    <select class="form-select form-select-sm ts-select" name="status[]" multiple data-ts-checkbox="1" data-ts-preserve-order="1" placeholder="Aktif (Tanpa Batal)">
                         <?php
                         $stOpts = [
-                            'active'    => 'Aktif (Tanpa Batal)',
-                            'all'       => 'Semua Status',
                             'draft'     => 'Draf',
                             'scheduled' => 'Terjadwal',
                             'on_trip'   => 'Sedang Jalan',
@@ -85,15 +84,15 @@ require __DIR__ . '/../../includes/header.php';
                             'cancelled' => 'Dibatalkan',
                         ];
                         foreach ($stOpts as $sk => $slbl): ?>
-                            <option value="<?= e($sk) ?>"<?= ($f['status'] ?? 'active') === $sk ? ' selected' : '' ?>><?= e($slbl) ?></option>
+                            <option value="<?= e($sk) ?>"<?= in_array($sk, $f['statuses'] ?? [], true) ? ' selected' : '' ?>><?= e($slbl) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-6 col-sm-4 col-lg-2">
+                <div class="col-12 col-sm-6 col-lg-3 erp-filter-item">
                     <label class="form-label small mb-1">Status Bayar</label>
-                    <select class="form-select form-select-sm" name="pay_status">
-                        <?php foreach (['all' => 'Semua Bayar', 'outstanding' => 'Belum Lunas (DP + Belum Bayar)', 'paid' => 'Lunas', 'partial' => 'Sebagian', 'unpaid' => 'Belum Bayar'] as $pk => $plbl): ?>
-                            <option value="<?= e($pk) ?>"<?= ($f['pay_status'] ?? 'all') === $pk ? ' selected' : '' ?>><?= e($plbl) ?></option>
+                    <select class="form-select form-select-sm ts-select" name="pay_status[]" multiple data-ts-checkbox="1" data-ts-preserve-order="1" placeholder="Semua Bayar">
+                        <?php foreach (['paid' => 'Lunas', 'partial' => 'Sebagian (DP)', 'unpaid' => 'Belum Bayar'] as $pk => $plbl): ?>
+                            <option value="<?= e($pk) ?>"<?= in_array($pk, $f['pay_statuses'] ?? [], true) ? ' selected' : '' ?>><?= e($plbl) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -115,7 +114,7 @@ require __DIR__ . '/../../includes/header.php';
         . ' · Wisata ' . (int) ($s['tour_count'] ?? 0);
     $cards = [
         ['Total Booking', number_format($totBk, 0, ',', '.'), $subBk, 'primary', 'receipt'],
-        ['Total Nilai', rupiah($totVal), ($f['status'] ?? 'active') === 'active' ? 'Tidak termasuk Dibatalkan' : 'Sesuai filter status', 'success', 'cash-stack'],
+        ['Total Nilai', rupiah($totVal), (($f['status'] ?? 'active') === 'active' && empty($f['statuses'])) ? 'Tidak termasuk Dibatalkan' : 'Sesuai filter status', 'success', 'cash-stack'],
         ['Terbayar', rupiah($totPay), number_format($payPct, 1, ',', '.') . '% dari total nilai', 'info', 'check2-circle'],
         ['Sisa Piutang', rupiah($totRec), $totRec > 0 ? 'Tagihan menunggu pelunasan' : 'Semua terbayar lunas', 'warning', 'hourglass-split'],
     ];

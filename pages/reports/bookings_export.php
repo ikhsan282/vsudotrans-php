@@ -66,8 +66,9 @@ foreach ($dims as $d) {
         array_column($d['cols'], 0),
         ['Jumlah Booking', 'Total Nilai', 'Total Terbayar', 'Sisa Piutang']
     );
+    $btLabel = !empty($f['booking_types']) ? implode(', ', $f['booking_types']) : 'all';
     foreach ($d['rows'] as $r) {
-        $row = [$f['from'] . ' s/d ' . $f['to'], $f['booking_type']];
+        $row = [$f['from'] . ' s/d ' . $f['to'], $btLabel];
         foreach ($d['cols'] as [, $key]) {
             $row[] = (string) $r[$key];
         }

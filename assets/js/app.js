@@ -365,15 +365,22 @@ window.initTsSelect = function (el, overrides) {
 
   const initialMeta = window._collectSelectMeta(el);
   const remoteUrl = el.dataset.tsUrl || '';
+  const tsPlugins = el.multiple
+    ? (el.dataset.tsCheckbox === '1' ? ['remove_button', 'checkbox_options'] : ['remove_button'])
+    : [];
+  const preserveOrder = el.dataset.tsPreserveOrder === '1';
   const opts = {
     allowEmptyOption: true,
     create: false,
     maxOptions: 200,
-    plugins: el.multiple ? ['remove_button'] : [],
+    hideSelected: el.multiple && el.dataset.tsCheckbox === '1' ? false : null,
+    plugins: tsPlugins,
     searchField: ['text', 'code', 'phone', 'plate', 'brand', 'model', 'color'],
-    sortField: remoteUrl
-      ? [{ field: '$score' }, { field: 'text', direction: 'asc' }]
-      : { field: 'text', direction: 'asc' },
+    sortField: preserveOrder
+      ? [{ field: '$order' }]
+      : (remoteUrl
+        ? [{ field: '$score' }, { field: 'text', direction: 'asc' }]
+        : { field: 'text', direction: 'asc' }),
     valueField: 'value',
     labelField: 'text'
   };

@@ -1353,6 +1353,39 @@ html[data-bs-theme="dark"] .topbar-dropdown {
   white-space: nowrap;
 }
 
+.erp-filter-bar.erp-filter-bar-multi {
+  flex-wrap: wrap !important;
+}
+
+.erp-filter-bar .ts-wrapper.multi.form-select-sm {
+  height: auto;
+  min-height: 31px;
+  background-image: none;
+}
+
+.erp-filter-bar .ts-wrapper.multi.form-select-sm .ts-control {
+  height: auto;
+  min-height: 29px;
+  padding: 0.15rem 0.4rem;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 0.2rem;
+  align-items: center;
+}
+
+.erp-filter-bar .ts-wrapper.multi.form-select-sm .ts-control>div.item {
+  font-size: 0.75rem;
+  line-height: 1.25;
+  padding: 0.1rem 0.35rem;
+  margin: 0;
+  max-width: 100%;
+}
+
+.erp-filter-bar .ts-wrapper.multi.form-select-sm .ts-control>input {
+  font-size: 0.82rem;
+  min-width: 5.5rem;
+}
+
 @media (min-width: 768px) {
   .erp-filter-bar:not(.erp-filter-bar-wide) {
     flex-wrap: nowrap;
@@ -2557,6 +2590,11 @@ html[data-bs-theme="dark"] .rutes-filter-bar .ts-wrapper.form-select-sm .ts-cont
 html[data-bs-theme="dark"] .erp-filter-bar .ts-wrapper.form-select-sm .ts-control>.item,
 html[data-bs-theme="dark"] .rutes-filter-bar .ts-wrapper.form-select-sm .ts-control>.item {
   background-color: transparent !important;
+}
+
+html[data-bs-theme="dark"] .erp-filter-bar .ts-wrapper.multi.form-select-sm .ts-control>div.item {
+  background-color: var(--surface-alt) !important;
+  border: 1px solid var(--border-strong);
 }
 
 html[data-bs-theme="dark"] .ts-wrapper.disabled .ts-control,

@@ -16,6 +16,7 @@ $c = db();
 $c->query("DELETE FROM booking_status_history WHERE changed_by = 'reports-check'");
 $c->query("DELETE FROM rental_car_bookings WHERE document_number LIKE 'RNT-CHK%'");
 $c->query("DELETE FROM travel_ticket_bookings WHERE document_number LIKE 'TRV-CHK%'");
+$c->query("DELETE FROM category_vehicles WHERE company_id = 990 OR code IN ('CHK-C1', 'CHK-C2')");
 $c->query("DELETE FROM passengers WHERE code = 'CHK-PAX'");
 $c->query("DELETE FROM branches WHERE code = 'CHK-BR' OR id = 9901");
 $c->query("DELETE FROM companies WHERE code = 'CHK-B' OR id = 990");
@@ -235,11 +236,59 @@ try {
     ok($crc_ok, 'XLSX: CRC32 setiap entry (yang ditulis) cocok dengan isinya');
     @unlink($tmp);
 
+    // --- 9. Filter Multi-Select Laporan Booking (Jenis, Kategori, Status, Status Bayar) ---
+    $_SESSION['role_name'] = 'Admin Perusahaan';
+    $_SESSION['company_id'] = 990;
+    $c->query("INSERT INTO category_vehicles (id, company_id, code, name, service_type, pricing_unit, is_active, created_user)
+               VALUES (9901, 990, 'CHK-C1', 'Kat Cek Travel', 'travel', 'per_seat', 1, 'reports-check'),
+                      (9902, 990, 'CHK-C2', 'Kat Cek Rental', 'rental', 'per_day', 1, 'reports-check')");
+    $c->query("UPDATE travel_ticket_bookings SET category_vehicle_id = 9901 WHERE id = 99001");
+    $c->query("UPDATE rental_car_bookings SET category_vehicle_id = 9902 WHERE id = 99002");
+    $c->query("INSERT INTO travel_ticket_bookings
+        (id, company_id, branch_id, document_number, date, time, pickup_point_district_id, delivery_point_district_id,
+         category_vehicle_id, total_price, total_payment, passenger_id, created_user)
+        VALUES (99004, 990, 9901, 'TRV-CHKPRT', '2026-10-21', '11:00:00', 1, 1, 9901, 400000, 100000, 990, 'reports-check')");
+    $c->query("INSERT INTO booking_status_history (company_id, booking_type, booking_id, from_status, to_status, reason, changed_by)
+        VALUES (990, 'travel', 99004, 'draft', 'done', 'Uji done reports_check', 'reports-check')");
+
+    $f_bt = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'booking_type' => ['travel', 'rental', 'bogus']]);
+    ok($f_bt['booking_types'] === ['travel', 'rental'] && $f_bt['booking_type'] === 'all', 'multi booking_type menyaring whitelist travel+rental');
+    $btDocs = array_column(report_details($f_bt, null), 'document_number');
+    ok(in_array('TRV-CHKB01', $btDocs, true) && in_array('RNT-CHKB02', $btDocs, true) && in_array('TRV-CHKPRT', $btDocs, true), 'multi booking_type menampilkan travel + rental');
+    ok(str_contains(report_export_qs($f_bt, 'csv'), 'booking_type%5B0%5D=travel') && str_contains(report_export_qs($f_bt, 'csv'), 'booking_type%5B1%5D=rental'), 'report_export_qs mempertahankan array booking_type');
+    ok(str_contains(report_period_subtitle($f_bt), 'Layanan: Travel, Rental'), 'subtitle mencantumkan multi layanan');
+
+    $f_cat = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'category_id' => ['9901', '9902', '0', '-5']]);
+    ok($f_cat['category_ids'] === [9901, 9902], 'multi category_id menyimpan [9901, 9902]');
+    $catDocs = array_column(report_details($f_cat, null), 'document_number');
+    sort($catDocs);
+    ok($catDocs === ['RNT-CHKB02', 'TRV-CHKB01', 'TRV-CHKPRT'], 'multi category_id [9901,9902] memfilter kedua kategori aktif');
+    ok(str_contains(report_period_subtitle($f_cat), 'CHK-C1') && str_contains(report_period_subtitle($f_cat), 'CHK-C2'), 'subtitle mencantumkan kedua kategori terpilih');
+
+    $f_st = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'status' => ['draft', 'cancelled', 'invalid_st']]);
+    ok($f_st['statuses'] === ['draft', 'cancelled'] && $f_st['status'] === 'custom', 'multi status menyaring draft+cancelled');
+    $stDocs = array_column(report_details($f_st, null), 'document_number');
+    ok(in_array('TRV-CHKB01', $stDocs, true) && in_array('RNT-CHKB02', $stDocs, true) && in_array('TRV-CHKCXL', $stDocs, true) && !in_array('TRV-CHKPRT', $stDocs, true),
+        'multi status [draft,cancelled] menyertakan TRV-CHKCXL dan mengecualikan done (TRV-CHKPRT)');
+
+    $f_ps = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'pay_status' => ['paid', 'unpaid', 'x']]);
+    ok($f_ps['pay_statuses'] === ['paid', 'unpaid'] && $f_ps['pay_status'] === 'custom', 'multi pay_status menyaring paid+unpaid');
+    $psDocs = array_column(report_details($f_ps, null), 'document_number');
+    ok(in_array('TRV-CHKB01', $psDocs, true) && in_array('RNT-CHKB02', $psDocs, true) && !in_array('TRV-CHKPRT', $psDocs, true),
+        'multi pay_status [paid,unpaid] mengecualikan partial (TRV-CHKPRT)');
+
+    $f_out = report_filter(['from' => '2026-10-01', 'to' => '2026-10-31', 'pay_status' => 'outstanding']);
+    ok($f_out['pay_statuses'] === ['partial', 'unpaid'] && $f_out['pay_status'] === 'outstanding', 'legacy pay_status=outstanding terpetakan ke partial+unpaid');
+    $outDocs = array_column(report_details($f_out, null), 'document_number');
+    ok(in_array('TRV-CHKB01', $outDocs, true) && in_array('TRV-CHKPRT', $outDocs, true) && !in_array('RNT-CHKB02', $outDocs, true),
+        'legacy pay_status=outstanding menampilkan belum bayar + sebagian saja');
+
 } finally {
     // Bersihkan fixture.
     $c->query("DELETE FROM booking_status_history WHERE changed_by = 'reports-check'");
     $c->query("DELETE FROM rental_car_bookings WHERE document_number LIKE 'RNT-CHK%'");
     $c->query("DELETE FROM travel_ticket_bookings WHERE document_number LIKE 'TRV-CHK%'");
+    $c->query("DELETE FROM category_vehicles WHERE company_id = 990 OR code IN ('CHK-C1', 'CHK-C2')");
     $c->query("DELETE FROM passengers WHERE code = 'CHK-PAX'");
     $c->query("DELETE FROM branches WHERE code = 'CHK-BR'");
     $c->query("DELETE FROM companies WHERE code = 'CHK-B'");
