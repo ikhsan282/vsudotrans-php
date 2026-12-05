@@ -4700,3 +4700,66 @@ html[data-bs-theme="dark"] .vst-status-ms-menu {
 html[data-bs-theme="dark"] .vst-status-ms-item:hover {
   background-color: rgba(255, 255, 255, 0.06);
 }
+
+/* Laporan Booking — Tabs horizontal swipe, KPI & filter mobile */
+.bk-filter-chevron {
+  transition: transform 0.2s ease;
+}
+
+button[aria-expanded="true"] .bk-filter-chevron {
+  transform: rotate(180deg);
+}
+
+.bk-report-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.bk-report-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.bk-report-tabs .nav-link {
+  white-space: nowrap;
+}
+
+.bk-trend-stage {
+  height: 260px;
+}
+
+@media (max-width: 575.98px) {
+  .bk-report-tabs .nav-link {
+    padding: 0.45rem 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  .bk-kpi-card .card-body {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .bk-kpi-value {
+    font-size: 1rem !important;
+  }
+
+  .bk-trend-stage {
+    height: 220px;
+  }
+
+  .erp-filter-bar>.bk-filter-half {
+    width: 50% !important;
+    flex: 0 0 auto;
+  }
+
+  .vst-status-ms-btn {
+    min-width: 0;
+  }
+
+  .vst-status-ms-menu {
+    min-width: 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+}

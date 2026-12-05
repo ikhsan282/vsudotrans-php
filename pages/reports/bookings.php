@@ -26,17 +26,16 @@ $details        = array_slice($allDetails, $pg['offset'], $pg['per_page']);
 $pageTot        = report_totals($details);
 $header_actions = report_header_actions('pages/reports/bookings_export.php', $f);
 
-$isFiltered = (
-    $f['from'] !== date('Y-m-01')
-    || $f['to'] !== date('Y-m-t')
-    || !empty($f['booking_types'])
-    || !empty($f['category_ids'])
-    || !empty($f['statuses'])
-    || ($f['status'] ?? 'active') !== 'active'
-    || !empty($f['pay_statuses'])
-    || $f['q'] !== ''
-    || (is_super_admin() && !empty($f['filter_company_id']))
+$activeFilterCount = (
+    ($f['from'] !== date('Y-m-01') || $f['to'] !== date('Y-m-t') ? 1 : 0)
+    + (!empty($f['booking_types']) ? 1 : 0)
+    + (!empty($f['category_ids']) ? 1 : 0)
+    + (!empty($f['statuses']) || ($f['status'] ?? 'active') !== 'active' ? 1 : 0)
+    + (!empty($f['pay_statuses']) ? 1 : 0)
+    + ($f['q'] !== '' ? 1 : 0)
+    + (is_super_admin() && !empty($f['filter_company_id']) ? 1 : 0)
 );
+$isFiltered = $activeFilterCount > 0;
 
 $pgParams = report_query_params($f, ['from' => $f['from'], 'to' => $f['to'], 'tab' => $activeTab]);
 $pgQuery  = http_build_query($pgParams);
@@ -125,6 +124,22 @@ require __DIR__ . '/../../includes/header.php';
 
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-body py-2 px-3">
+            <button type="button"
+                    class="btn btn-outline-secondary btn-sm d-flex d-md-none align-items-center justify-content-between w-100"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#bkFilterCollapse"
+                    aria-expanded="false"
+                    aria-controls="bkFilterCollapse">
+                <span class="d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-funnel"></i>
+                    <span>Filter &amp; Periode</span>
+                    <?php if ($activeFilterCount > 0): ?>
+                        <span class="badge bg-primary rounded-pill"><?= $activeFilterCount ?></span>
+                    <?php endif; ?>
+                </span>
+                <i class="bi bi-chevron-down bk-filter-chevron"></i>
+            </button>
+            <div class="collapse d-md-block pt-2 pt-md-0" id="bkFilterCollapse">
             <form class="row g-2 align-items-end erp-filter-bar erp-filter-bar-multi" method="get" id="bkFilterForm">
                 <input type="hidden" name="tab" id="bkActiveTabInput" value="<?= e($activeTab) ?>">
                 <input type="hidden" name="page" value="1">
@@ -132,11 +147,11 @@ require __DIR__ . '/../../includes/header.php';
                     <input type="hidden" name="per_page" value="<?= $perPage ?>">
                 <?php endif; ?>
                 <?= report_company_filter_col($f) ?>
-                <div class="col-6 col-sm-4 col-lg-2">
+                <div class="col-6 col-sm-4 col-lg-2 bk-filter-half">
                     <label class="form-label small mb-1">Dari Tanggal</label>
                     <input type="text" class="form-control form-control-sm bg-white flatpickr-date" data-flatpickr-auto placeholder="dd-MMM-yyyy" name="from" value="<?= e($f['from']) ?>">
                 </div>
-                <div class="col-6 col-sm-4 col-lg-2">
+                <div class="col-6 col-sm-4 col-lg-2 bk-filter-half">
                     <label class="form-label small mb-1">Sampai Tanggal</label>
                     <input type="text" class="form-control form-control-sm bg-white flatpickr-date" data-flatpickr-auto placeholder="dd-MMM-yyyy" name="to" value="<?= e($f['to']) ?>">
                 </div>
@@ -200,6 +215,7 @@ require __DIR__ . '/../../includes/header.php';
                 <?= ui_filter_actions(APP_URL . '/pages/reports/bookings.php', $isFiltered) ?>
             </form>
             <?= report_preset_pills_html('pages/reports/bookings.php', $f) ?>
+            </div>
         </div>
     </div>
 
@@ -223,24 +239,24 @@ require __DIR__ . '/../../includes/header.php';
         ['Sisa Piutang', rupiah($totRec), $cxlCnt > 0 ? 'Batal dikecualikan dari piutang' : ($totRec > 0 ? 'Tagihan menunggu pelunasan' : 'Semua terbayar lunas'), 'warning', 'hourglass-split'],
     ];
     ?>
-    <div class="row g-3 mb-3">
+    <div class="row g-2 g-sm-3 mb-3">
         <?php foreach ($cards as [$lbl, $val, $subLbl, $clr, $icon]): ?>
             <div class="col-6 col-lg-3">
-                <div class="card shadow-sm border-0 h-100">
+                <div class="card shadow-sm border-0 h-100 bk-kpi-card">
                     <div class="card-body d-flex justify-content-between align-items-center gap-2">
                         <div class="min-w-0">
                             <div class="text-muted small"><?= e($lbl) ?></div>
-                            <div class="fs-5 fw-bold text-<?= e($clr) ?> text-truncate"><?= e($val) ?></div>
+                            <div class="fs-5 fw-bold text-<?= e($clr) ?> text-truncate bk-kpi-value" title="<?= e($val) ?>"><?= e($val) ?></div>
                             <div class="text-muted text-truncate" style="font-size:.75rem;"><?= e($subLbl) ?></div>
                         </div>
-                        <i class="bi bi-<?= e($icon) ?> fs-3 text-<?= e($clr) ?> opacity-50 flex-shrink-0"></i>
+                        <i class="bi bi-<?= e($icon) ?> fs-3 text-<?= e($clr) ?> opacity-50 flex-shrink-0 d-none d-sm-inline-block"></i>
                     </div>
                 </div>
             </div>
         <?php endforeach; ?>
     </div>
 
-    <ul class="nav nav-tabs mb-3" id="bkReportTabs" role="tablist">
+    <ul class="nav nav-tabs mb-3 bk-report-tabs" id="bkReportTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link<?= $activeTab === 'detail' ? ' active' : '' ?>" id="bk-tab-detail-btn" data-bs-toggle="tab" data-bs-target="#bk-tab-detail" data-bk-tab="detail" type="button" role="tab">
                 <i class="bi bi-list-ul me-1"></i>Detail Booking
@@ -388,7 +404,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="card-body">
                     <?php if ($data['period']): ?>
-                        <div style="height:260px;"><canvas id="bkTrendChart"></canvas></div>
+                        <div class="bk-trend-stage"><canvas id="bkTrendChart"></canvas></div>
                     <?php else: ?>
                         <div class="text-center text-muted py-4 small">Belum ada data pada periode ini untuk ditampilkan di grafik.</div>
                     <?php endif; ?>
