@@ -58,6 +58,26 @@ function fin_cost_date_expr(): string
             END";
 }
 
+/** Ekstrak whitelist multi-select jenis booking & kategori layanan dari filter laporan. */
+function fin_filter_lists(array $f): array
+{
+    $btList = array_values(array_intersect(
+        (array) ($f['booking_types'] ?? []),
+        ['travel', 'rental', 'tour']
+    ));
+    if (!$btList && in_array((string) ($f['booking_type'] ?? 'all'), ['travel', 'rental', 'tour'], true)) {
+        $btList = [(string) $f['booking_type']];
+    }
+    $catIds = array_values(array_filter(
+        array_map('intval', (array) ($f['category_ids'] ?? [])),
+        static fn (int $id): bool => $id > 0
+    ));
+    if (!$catIds && !empty($f['category_id']) && (int) $f['category_id'] > 0) {
+        $catIds = [(int) $f['category_id']];
+    }
+    return ['bt' => $btList, 'cats' => $catIds];
+}
+
 /**
  * Sumber booking UNION khusus Laporan Keuangan:
  * menggunakan tanggal berangkat / mulai sewa & mengecualikan booking 'cancelled'.
@@ -65,22 +85,25 @@ function fin_cost_date_expr(): string
 function fin_booking_source(array $f): array
 {
     [$w, $wt, $wp] = fin_company_scope('b.company_id', $f);
-    $catId    = (int) ($f['category_id'] ?? 0);
-    $btFilter = (string) ($f['booking_type'] ?? 'all');
+    $fl     = fin_filter_lists($f);
+    $btList = $fl['bt'];
+    $catIds = $fl['cats'];
+    $hasBt  = static fn (string $k): bool => !$btList || in_array($k, $btList, true);
 
     $parts  = [];
     $types  = '';
     $params = [];
 
-    if ($btFilter === 'all' || $btFilter === 'travel') {
+    if ($hasBt('travel')) {
         $cond   = ($w !== '' ? $w . ' AND ' : '')
             . 'b.date BETWEEN ? AND ? AND ' . fin_not_cancelled_sql("'travel'", 'b.id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
-        if ($catId > 0) {
-            $cond     .= ' AND b.category_vehicle_id = ?';
-            $bTypes   .= 'i';
-            $bParams[] = $catId;
+        if ($catIds) {
+            $ph       = implode(',', array_fill(0, count($catIds), '?'));
+            $cond    .= " AND b.category_vehicle_id IN ({$ph})";
+            $bTypes  .= str_repeat('i', count($catIds));
+            $bParams  = array_merge($bParams, $catIds);
         }
         $parts[] = "SELECT 'travel' AS booking_type, b.id, b.company_id,
                 b.branch_id, b.date, b.time, b.total_price, b.total_payment, b.document_number,
@@ -92,15 +115,16 @@ function fin_booking_source(array $f): array
         $params  = array_merge($params, $bParams);
     }
 
-    if ($btFilter === 'all' || $btFilter === 'rental') {
+    if ($hasBt('rental')) {
         $cond   = ($w !== '' ? $w . ' AND ' : '')
             . 'COALESCE(b.start_date, b.date) BETWEEN ? AND ? AND ' . fin_not_cancelled_sql("'rental'", 'b.id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
-        if ($catId > 0) {
-            $cond     .= ' AND b.category_vehicle_id = ?';
-            $bTypes   .= 'i';
-            $bParams[] = $catId;
+        if ($catIds) {
+            $ph       = implode(',', array_fill(0, count($catIds), '?'));
+            $cond    .= " AND b.category_vehicle_id IN ({$ph})";
+            $bTypes  .= str_repeat('i', count($catIds));
+            $bParams  = array_merge($bParams, $catIds);
         }
         $parts[] = "SELECT 'rental' AS booking_type, b.id, b.company_id,
                 b.branch_id, COALESCE(b.start_date, b.date) AS date, b.time, b.total_price, b.total_payment, b.document_number,
@@ -112,7 +136,7 @@ function fin_booking_source(array $f): array
         $params  = array_merge($params, $bParams);
     }
 
-    if (($btFilter === 'all' || $btFilter === 'tour') && $catId === 0 && report_has_tour_table()) {
+    if ($hasBt('tour') && !$catIds && report_has_tour_table()) {
         $cond   = ($w !== '' ? $w . ' AND ' : '')
             . 'b.date BETWEEN ? AND ? AND ' . fin_not_cancelled_sql("'tour'", 'b.id');
         $parts[] = "SELECT 'tour' AS booking_type, b.id, b.company_id,
@@ -167,8 +191,8 @@ function fin_revenue(array $f): array
 /** Sumber BBM rental aktif (tidak cancelled) dari `rental_car_bookings.bbm`. */
 function fin_rental_bbm_source(array $f): ?array
 {
-    $bt = (string) ($f['booking_type'] ?? 'all');
-    if ($bt !== 'all' && $bt !== 'rental') {
+    $fl = fin_filter_lists($f);
+    if ($fl['bt'] && !in_array('rental', $fl['bt'], true)) {
         return null;
     }
     [$w, $wt, $wp] = fin_company_scope('r.company_id', $f);
@@ -177,11 +201,11 @@ function fin_rental_bbm_source(array $f): ?array
         . fin_not_cancelled_sql("'rental'", 'r.id');
     $types  = $wt . 'ss';
     $params = array_merge($wp, [$f['from'], $f['to']]);
-    $catId  = (int) ($f['category_id'] ?? 0);
-    if ($catId > 0) {
-        $sql .= ' AND r.category_vehicle_id = ?';
-        $types .= 'i';
-        $params[] = $catId;
+    if ($fl['cats']) {
+        $ph     = implode(',', array_fill(0, count($fl['cats']), '?'));
+        $sql   .= " AND r.category_vehicle_id IN ({$ph})";
+        $types .= str_repeat('i', count($fl['cats']));
+        $params = array_merge($params, $fl['cats']);
     }
     return ['sql' => $sql, 'types' => $types, 'params' => $params];
 }
@@ -189,9 +213,8 @@ function fin_rental_bbm_source(array $f): ?array
 /** Sumber HPP Paket Wisata aktif (tidak cancelled) dari `tour_bookings.total_cost_hpp`. */
 function fin_tour_hpp_source(array $f): ?array
 {
-    $bt    = (string) ($f['booking_type'] ?? 'all');
-    $catId = (int) ($f['category_id'] ?? 0);
-    if (($bt !== 'all' && $bt !== 'tour') || $catId > 0 || !report_has_tour_table()) {
+    $fl = fin_filter_lists($f);
+    if (($fl['bt'] && !in_array('tour', $fl['bt'], true)) || $fl['cats'] || !report_has_tour_table()) {
         return null;
     }
     [$w, $wt, $wp] = fin_company_scope('tb.company_id', $f);
@@ -227,24 +250,27 @@ function fin_cost_total(array $f): float
  */
 function fin_cost_source(array $f): array
 {
-    $catId    = (int) ($f['category_id'] ?? 0);
-    $btFilter = (string) ($f['booking_type'] ?? 'all');
-    $hasTour  = report_has_tour_table();
-    $parts    = [];
-    $types    = '';
-    $params   = [];
+    $fl      = fin_filter_lists($f);
+    $btList  = $fl['bt'];
+    $catIds  = $fl['cats'];
+    $hasBt   = static fn (string $k): bool => !$btList || in_array($k, $btList, true);
+    $hasTour = report_has_tour_table();
+    $parts   = [];
+    $types   = '';
+    $params  = [];
 
-    if ($btFilter === 'all' || $btFilter === 'travel') {
+    if ($hasBt('travel')) {
         [$w, $wt, $wp] = fin_company_scope('tb.company_id', $f);
         $cond    = ($w !== '' ? $w . ' AND ' : '')
             . "tb.date BETWEEN ? AND ? AND z.cost_type <> 'payment' AND "
             . fin_not_cancelled_sql("'travel'", 'tb.id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
-        if ($catId > 0) {
-            $cond     .= ' AND tb.category_vehicle_id = ?';
-            $bTypes   .= 'i';
-            $bParams[] = $catId;
+        if ($catIds) {
+            $ph       = implode(',', array_fill(0, count($catIds), '?'));
+            $cond    .= " AND tb.category_vehicle_id IN ({$ph})";
+            $bTypes  .= str_repeat('i', count($catIds));
+            $bParams  = array_merge($bParams, $catIds);
         }
         $parts[] = "SELECT z.id, z.company_id, z.booking_type, z.booking_id, z.cost_type, z.employee_id, z.amount,
                            tb.date AS trip_date, COALESCE(tb.category_vehicle_id, 0) AS category_id
@@ -256,17 +282,18 @@ function fin_cost_source(array $f): array
         $params  = array_merge($params, $bParams);
     }
 
-    if ($btFilter === 'all' || $btFilter === 'rental') {
+    if ($hasBt('rental')) {
         [$w, $wt, $wp] = fin_company_scope('rb.company_id', $f);
         $cond    = ($w !== '' ? $w . ' AND ' : '')
             . "COALESCE(rb.start_date, rb.date) BETWEEN ? AND ? AND z.cost_type <> 'payment' AND "
             . fin_not_cancelled_sql("'rental'", 'rb.id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
-        if ($catId > 0) {
-            $cond     .= ' AND rb.category_vehicle_id = ?';
-            $bTypes   .= 'i';
-            $bParams[] = $catId;
+        if ($catIds) {
+            $ph       = implode(',', array_fill(0, count($catIds), '?'));
+            $cond    .= " AND rb.category_vehicle_id IN ({$ph})";
+            $bTypes  .= str_repeat('i', count($catIds));
+            $bParams  = array_merge($bParams, $catIds);
         }
         $parts[] = "SELECT z.id, z.company_id, z.booking_type, z.booking_id, z.cost_type, z.employee_id, z.amount,
                            COALESCE(rb.start_date, rb.date) AS trip_date, COALESCE(rb.category_vehicle_id, 0) AS category_id
@@ -278,7 +305,7 @@ function fin_cost_source(array $f): array
         $params  = array_merge($params, $bParams);
     }
 
-    if (($btFilter === 'all' || $btFilter === 'tour') && $catId === 0 && $hasTour) {
+    if ($hasBt('tour') && !$catIds && $hasTour) {
         [$w, $wt, $wp] = fin_company_scope('trb.company_id', $f);
         $cond    = ($w !== '' ? $w . ' AND ' : '')
             . "trb.date BETWEEN ? AND ? AND z.cost_type <> 'payment' AND "
@@ -293,8 +320,8 @@ function fin_cost_source(array $f): array
         $params  = array_merge($params, $wp, [$f['from'], $f['to']]);
     }
 
-    // Fallback biaya yatim (tanpa header booking; diabaikan saat filter category_id > 0)
-    if ($catId === 0) {
+    // Fallback biaya yatim (tanpa header booking; diabaikan saat filter category_id[] aktif)
+    if (!$catIds) {
         [$w, $wt, $wp] = fin_company_scope('z.company_id', $f);
         $trbJoin = $hasTour ? " LEFT JOIN tour_bookings trb ON z.booking_type = 'tour' AND trb.id = z.booking_id AND trb.company_id = z.company_id" : '';
         $trbNull = $hasTour ? ' AND trb.id IS NULL' : '';
@@ -305,10 +332,11 @@ function fin_cost_source(array $f): array
             . fin_not_cancelled_sql('z.booking_type', 'z.booking_id');
         $bTypes  = $wt . 'ss';
         $bParams = array_merge($wp, [$f['from'], $f['to']]);
-        if ($btFilter !== 'all') {
-            $cond     .= ' AND z.booking_type = ?';
-            $bTypes   .= 's';
-            $bParams[] = $btFilter;
+        if ($btList) {
+            $ph       = implode(',', array_fill(0, count($btList), '?'));
+            $cond    .= " AND z.booking_type IN ({$ph})";
+            $bTypes  .= str_repeat('s', count($btList));
+            $bParams  = array_merge($bParams, $btList);
         }
         $parts[] = "SELECT z.id, z.company_id, z.booking_type, z.booking_id, z.cost_type, z.employee_id, z.amount,
                            DATE(z.created_date) AS trip_date, 0 AS category_id
@@ -458,25 +486,73 @@ function fin_expense_category_totals(array $rows): array
 }
 
 /**
- * Rincian tagihan belum lunas (sisa > 0), urut sisa terbesar.
- * $limit menahan tabel HTML; export memakai $limit = null (semua baris).
+ * Rincian tagihan belum lunas (sisa > 0), urut sisa terbesar, lengkap dengan pemesan & umur piutang.
+ * $limit menahan tabel HTML bila dipanggil tanpa paginasi penuh; export memakai $limit = null.
  */
 function fin_unpaid(array $f, ?int $limit = null): array
 {
     $s = fin_booking_source($f);
     $sql = "SELECT x.booking_type, x.id, x.document_number, x.date, x.total_price, x.total_payment,
-            (x.total_price - x.total_payment) AS outstanding
-        FROM {$s['sql']} HAVING outstanding > 0
-        ORDER BY outstanding DESC, x.date ASC";
+                   (x.total_price - x.total_payment) AS outstanding,
+                   COALESCE(p.name, '-') AS passenger_name,
+                   COALESCE(p.phone_number, '') AS passenger_phone
+              FROM {$s['sql']}
+              LEFT JOIN passengers p ON p.id = x.passenger_id
+             HAVING outstanding > 0
+             ORDER BY outstanding DESC, x.date ASC";
     $types  = $s['types'];
     $params = $s['params'];
     if ($limit !== null) {
-        // Kolom derived table bertipe string di UNION → batasi dengan string, bukan int.
+        // Kolom derived table bertipe string di UNION -> batasi dengan string, bukan int.
         $sql .= ' LIMIT ?';
         $types .= 's';
         $params[] = (string) $limit;
     }
-    return report_run($sql, $types, $params);
+    $rows = report_run($sql, $types, $params);
+    $todayTs = strtotime(date('Y-m-d'));
+    foreach ($rows as &$r) {
+        $dtTs = strtotime((string) ($r['date'] ?? ''));
+        $diff = ($dtTs !== false && $todayTs !== false) ? (int) floor(($todayTs - $dtTs) / 86400) : 0;
+        if ($diff < 0) {
+            $r['age_days']     = 0;
+            $r['aging_bucket'] = 'upcoming';
+            $r['aging_label']  = 'Belum Berangkat';
+        } elseif ($diff <= 7) {
+            $r['age_days']     = $diff;
+            $r['aging_bucket'] = '0_7';
+            $r['aging_label']  = $diff === 0 ? 'Hari Ini' : ($diff . ' hr');
+        } elseif ($diff <= 30) {
+            $r['age_days']     = $diff;
+            $r['aging_bucket'] = '8_30';
+            $r['aging_label']  = $diff . ' hr';
+        } else {
+            $r['age_days']     = $diff;
+            $r['aging_bucket'] = 'gt_30';
+            $r['aging_label']  = $diff . ' hr';
+        }
+    }
+    unset($r);
+    return $rows;
+}
+
+/** Ringkasan aging piutang ke 4 kelompok umur tagihan. */
+function fin_unpaid_aging(array $rows): array
+{
+    $buckets = [
+        'upcoming' => ['label' => 'Belum Berangkat', 'count' => 0, 'amount' => 0.0, 'cls' => 'info'],
+        '0_7'      => ['label' => '0–7 Hari',         'count' => 0, 'amount' => 0.0, 'cls' => 'primary'],
+        '8_30'     => ['label' => '8–30 Hari',        'count' => 0, 'amount' => 0.0, 'cls' => 'warning'],
+        'gt_30'    => ['label' => '> 30 Hari',        'count' => 0, 'amount' => 0.0, 'cls' => 'danger'],
+    ];
+    foreach ($rows as $r) {
+        $k = (string) ($r['aging_bucket'] ?? '0_7');
+        if (!isset($buckets[$k])) {
+            $k = '0_7';
+        }
+        $buckets[$k]['count']++;
+        $buckets[$k]['amount'] += (float) ($r['outstanding'] ?? 0);
+    }
+    return $buckets;
 }
 
 /** Pendapatan, terbayar, piutang, biaya operasional trip (+ BBM rental), laba kotor & margin per Kategori Layanan. */

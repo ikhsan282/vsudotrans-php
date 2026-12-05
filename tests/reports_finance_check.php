@@ -276,6 +276,23 @@ try {
     ok(abs($costNov - 0) < 0.01, '(g) Poin 1: biaya booking 5 Des yang diinput 28 Nov TIDAK masuk laporan Nov (' . $costNov . ')');
     ok(!in_array('TRV-FCHK-CXL', $unpDocs, true) && !in_array('RNT-FCHK-CXL', $unpDocs, true), '(g) Poin 2: booking cancelled tidak masuk daftar piutang');
 
+    // (h) Multi-select filter & Tagihan Aging / Pemesan
+    $fMulti = fin_report_filter(['from' => '2028-12-01', 'to' => '2028-12-31', 'booking_type' => ['travel', 'rental']]);
+    $revMulti = fin_revenue($fMulti);
+    ok($fMulti['booking_types'] === ['travel', 'rental'] && abs($revMulti['total'] - 4000000) < 0.01,
+        '(h) multi-select booking_type [travel, rental] menghitung pendapatan Travel + Rental secara akurat');
+
+    $unpFull = fin_unpaid($f, null);
+    $firstUnp = $unpFull[0] ?? [];
+    $agBuckets = fin_unpaid_aging($unpFull);
+    $agSumAmt = array_sum(array_map(static fn (array $b): float => (float) $b['amount'], $agBuckets));
+    $agSumCnt = array_sum(array_map(static fn (array $b): int => (int) $b['count'], $agBuckets));
+    $utFull = fin_unpaid_totals($unpFull);
+    ok(isset($firstUnp['passenger_name'], $firstUnp['aging_bucket'], $firstUnp['age_days']),
+        '(h) fin_unpaid() menyertakan passenger_name, age_days, dan aging_bucket');
+    ok($agSumCnt === count($unpFull) && abs($agSumAmt - $utFull['outstanding']) < 0.01,
+        '(h) fin_unpaid_aging() jumlah dan total piutang cocok dengan fin_unpaid_totals()');
+
 } finally {
     $cleanup();
 }
