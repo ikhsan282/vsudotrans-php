@@ -231,54 +231,54 @@ require __DIR__ . '/../../../includes/header.php';
     <?php endif; ?>
 
     <!-- KPI Ringkasan Pelanggan -->
-    <div class="row g-3 mb-3">
+    <div class="row g-2 g-md-3 mb-3">
         <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0 flex-grow-1">
                         <div class="text-muted small">Total Perjalanan</div>
-                        <div class="fs-5 fw-bold text-primary"><?= number_format($totalTrips, 0, ',', '.') ?></div>
+                        <div class="fs-5 fw-bold text-primary bk-kpi-value"><?= number_format($totalTrips, 0, ',', '.') ?></div>
                         <div class="text-muted" style="font-size:.75rem;">
                             <?= $travelTrips ?> Travel · <?= $rentalTrips ?> Sewa<?= $cancelledTrips > 0 ? ' · ' . $cancelledTrips . ' Batal' : '' ?>
                         </div>
                     </div>
-                    <i class="bi bi-compass fs-3 text-primary opacity-50"></i>
+                    <i class="bi bi-compass fs-3 text-primary opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                 </div>
             </div>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0 flex-grow-1">
                         <div class="text-muted small">Total Omzet</div>
-                        <div class="fs-5 fw-bold text-success"><?= e(rupiah($totalOmzet)) ?></div>
+                        <div class="fs-5 fw-bold text-success bk-kpi-value"><?= e(rupiah($totalOmzet)) ?></div>
                         <div class="text-muted" style="font-size:.75rem;">Pelanggan utama<?= $companionTrips > 0 ? ' (+' . $companionTrips . ' ikut serta)' : '' ?></div>
                     </div>
-                    <i class="bi bi-cash-stack fs-3 text-success opacity-50"></i>
+                    <i class="bi bi-cash-stack fs-3 text-success opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                 </div>
             </div>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0 flex-grow-1">
                         <div class="text-muted small">Total Dibayar</div>
-                        <div class="fs-5 fw-bold text-info"><?= e(rupiah($totalPaid)) ?></div>
+                        <div class="fs-5 fw-bold text-info bk-kpi-value"><?= e(rupiah($totalPaid)) ?></div>
                         <div class="text-muted" style="font-size:.75rem;">Akumulasi pembayaran masuk</div>
                     </div>
-                    <i class="bi bi-check2-circle fs-3 text-info opacity-50"></i>
+                    <i class="bi bi-check2-circle fs-3 text-info opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                 </div>
             </div>
         </div>
         <div class="col-6 col-lg-3">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0 flex-grow-1">
                         <div class="text-muted small">Sisa Piutang</div>
-                        <div class="fs-5 fw-bold <?= $totalReceivable > 0 ? 'text-danger' : 'text-secondary' ?>"><?= e(rupiah($totalReceivable)) ?></div>
+                        <div class="fs-5 fw-bold <?= $totalReceivable > 0 ? 'text-danger' : 'text-secondary' ?> bk-kpi-value"><?= e(rupiah($totalReceivable)) ?></div>
                         <div class="text-muted" style="font-size:.75rem;"><?= $totalReceivable > 0 ? 'Belum lunas' : 'Seluruh tagihan lunas' ?></div>
                     </div>
-                    <i class="bi bi-hourglass-split fs-3 <?= $totalReceivable > 0 ? 'text-danger' : 'text-secondary' ?> opacity-50"></i>
+                    <i class="bi bi-hourglass-split fs-3 <?= $totalReceivable > 0 ? 'text-danger' : 'text-secondary' ?> opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                 </div>
             </div>
         </div>

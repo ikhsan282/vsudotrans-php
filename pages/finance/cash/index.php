@@ -104,16 +104,16 @@ require __DIR__ . '/../../../includes/header.php';
         </div>
     </div>
 
-    <div class="row g-3 mb-3">
+    <div class="row g-2 g-md-3 mb-3">
         <?php foreach ($cards as [$lbl, $val, $clr, $icon]): ?>
             <div class="col-6 col-lg-3">
-                <div class="card shadow-sm border-0 h-100">
-                    <div class="card-body d-flex justify-content-between align-items-center">
-                        <div>
+                <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                    <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                        <div class="min-w-0 flex-grow-1">
                             <div class="text-muted small"><?= e($lbl) ?></div>
-                            <div class="fs-5 fw-bold text-<?= e($clr) ?>"><?= e($val) ?></div>
+                            <div class="fs-5 fw-bold text-<?= e($clr) ?> bk-kpi-value"><?= e($val) ?></div>
                         </div>
-                        <i class="bi bi-<?= e($icon) ?> fs-3 text-<?= e($clr) ?> opacity-50"></i>
+                        <i class="bi bi-<?= e($icon) ?> fs-3 text-<?= e($clr) ?> opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                     </div>
                 </div>
             </div>

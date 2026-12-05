@@ -360,11 +360,24 @@ if ($pdf) {
                 text-align: left !important;
                 margin-top: 6pt;
             }
+            .tk-action-bar {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.45rem !important;
+            }
+            .tk-action-bar > .btn {
+                width: 100%;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 38px;
+                font-size: 0.82rem;
+            }
         }
     </style>
 </head>
 <body class="bg-body-tertiary">
-<div class="no-print container py-2 px-2 px-sm-0 d-flex flex-wrap justify-content-end gap-1 gap-sm-2" style="max-width: 860px;">
+<div class="no-print container py-2 px-2 px-sm-0 d-flex flex-wrap justify-content-end gap-1 gap-sm-2 tk-action-bar" style="max-width: 860px;">
     <?php if ($canPayQris && $row): ?>
         <a class="btn btn-primary btn-sm" href="<?= e(APP_URL . '/pages/finance/invoices/gateway_pay.php?no=' . urlencode($row['document_number'])) ?>">Bayar via QRIS</a>
     <?php endif; ?>

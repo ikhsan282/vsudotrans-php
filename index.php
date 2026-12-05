@@ -191,6 +191,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             background-color: var(--vs-bg);
             color: var(--vs-ink);
             -webkit-font-smoothing: antialiased;
+            overflow-x: clip;
         }
         .scroll-mt { scroll-margin-top: 84px; }
 
@@ -280,7 +281,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             flex-shrink: 0;
         }
         .hero-title {
-            font-size: clamp(2rem, 3.8vw, 3.25rem);
+            font-size: clamp(1.72rem, 4.6vw, 3.25rem);
             font-weight: 800;
             line-height: 1.12;
             letter-spacing: -0.03em;
@@ -574,6 +575,15 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
         }
 
         /* ── Theme toggle & Footer ── */
+        #landingThemeToggle {
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
         html[data-bs-theme="dark"] #landingThemeToggle {
             color: #fbbf24;
             border-color: rgba(251, 191, 36, 0.45);
@@ -583,7 +593,33 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             color: #94a3b8;
         }
         .landing-footer a:hover { color: #f8fafc !important; }
+        @media (max-width: 991.98px) {
+            #navMenu {
+                margin-top: 0.75rem;
+                padding-top: 0.75rem;
+                border-top: 1px solid var(--vs-border);
+            }
+            #navMenu .nav-link-clean {
+                padding: 0.6rem 0.85rem !important;
+            }
+        }
         @media (max-width: 575.98px) {
+            .landing-nav .navbar-brand .fs-5 { font-size: 1.08rem !important; }
+            .landing-nav .brand-mark { width: 32px; height: 32px; border-radius: 9px; }
+            .landing-nav .navbar-toggler { padding: 0.3rem 0.45rem; }
+            .hero-eyebrow { font-size: 0.72rem; padding: 5px 10px; max-width: 100%; flex-wrap: wrap; row-gap: 2px; }
+            .hero-sub { font-size: 0.94rem; line-height: 1.58; }
+            .hero-cta-group { flex-direction: column; align-items: stretch !important; }
+            .hero-cta-group .btn { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+            .hero-metric-val { font-size: 1.1rem; }
+            .ticket-input-wrap .form-control { font-size: 1.05rem; }
+            .surface-band, .alt-band { padding-top: 2.5rem !important; padding-bottom: 2.5rem !important; }
+            .surface-band > .container, .alt-band > .container { padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; }
+            .bento-card, .route-tile, .fleet-tile { padding: 1.15rem !important; }
+            .route-code-lg { font-size: 1.08rem; }
+            .route-track { min-width: 28px; margin: 0 7px; }
+            .cta-enterprise { padding: 1.5rem 1.25rem !important; border-radius: 18px; }
+            .mobile-full-btn { width: 100%; }
             .op-pill { padding: 6px 10px; gap: 7px; }
             .op-pill span.small { font-size: 0.78rem; }
         }
@@ -605,7 +641,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
         </a>
 
         <div class="d-flex align-items-center gap-2 ms-auto order-lg-3">
-            <button type="button" id="landingThemeToggle" class="btn btn-sm btn-outline-secondary rounded-pill px-2 px-sm-3" aria-label="Ganti tema terang atau gelap" title="Beralih ke mode gelap">
+            <button type="button" id="landingThemeToggle" class="btn btn-sm btn-outline-secondary rounded-pill" aria-label="Ganti tema terang atau gelap" title="Beralih ke mode gelap">
                 <i class="bi bi-moon-stars"></i>
             </button>
             <a class="btn btn-accent btn-sm px-3 fw-semibold rounded-pill d-lg-none" href="<?= e(APP_URL) ?>/pages/auth/login.php">
@@ -626,6 +662,14 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                 <li class="nav-item"><a class="nav-link nav-link-clean px-3" href="#mitra">Mitra</a></li>
                 <li class="nav-item"><a class="nav-link nav-link-clean px-3" href="#faq">FAQ</a></li>
             </ul>
+            <div class="d-grid gap-2 d-lg-none pt-2 mt-2 border-top" style="border-color:var(--vs-border) !important;">
+                <a class="btn btn-sm py-2 fw-semibold rounded-pill border" style="color:var(--vs-ink);border-color:var(--vs-border-strong);" href="#cek-tiket">
+                    <i class="bi bi-ticket-perforated me-1"></i>Cek Status E-Tiket
+                </a>
+                <a class="btn btn-accent btn-sm py-2 fw-semibold rounded-pill shadow-sm" href="<?= e(APP_URL) ?>/pages/auth/login.php">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Login Staff ERP
+                </a>
+            </div>
             <div class="d-none d-lg-flex align-items-center gap-2 me-lg-2">
                 <a class="btn btn-sm px-3 fw-semibold rounded-pill border" style="color:var(--vs-ink);border-color:var(--vs-border-strong);" href="#cek-tiket">
                     <i class="bi bi-ticket-perforated me-1"></i>Cek Tiket
@@ -657,7 +701,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                     Kelola pemesanan door-to-door, sewa multi-hari, paket wisata Private &amp; Open Trip, kalender operasional, WhatsApp Omnichannel multi-perangkat, hingga invoice QRIS dan E-Tiket PDF — terisolasi rapi untuk tiap operator.
                 </p>
 
-                <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3 mb-4">
+                <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3 mb-4 hero-cta-group">
                     <a class="btn btn-accent fw-semibold px-4 py-2 rounded-pill shadow-sm" href="#cek-tiket" id="heroCheckTicketBtn">
                         <i class="bi bi-search me-2"></i>Cek E-Tiket Publik
                     </a>
@@ -691,7 +735,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             <div class="col-lg-5">
                 <div class="ticket-panel scroll-mt" id="cek-tiket">
                     <div class="ticket-panel-bar"></div>
-                    <div class="p-4 p-md-4 p-xl-5">
+                    <div class="p-3 p-sm-4 p-xl-5">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <div class="d-flex align-items-center gap-2">
                                 <span class="bento-icon" style="width:36px;height:36px;font-size:1.05rem;">
@@ -727,7 +771,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                                 </div>
                             <?php endif; ?>
 
-                            <div class="d-flex justify-content-between align-items-center small mb-3" style="color:var(--vs-soft-muted);">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 small mb-3" style="color:var(--vs-soft-muted);">
                                 <span>Contoh resi: <span class="resi-code user-select-all">100120261113</span></span>
                                 <span>Tanpa login</span>
                             </div>
@@ -737,7 +781,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                             </button>
                         </form>
 
-                        <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-center gap-2 small" style="border-color:var(--vs-border) !important;color:var(--vs-muted);">
+                        <div class="mt-3 pt-3 border-top d-flex align-items-start align-items-sm-center justify-content-center gap-2 small" style="border-color:var(--vs-border) !important;color:var(--vs-muted);">
                             <i class="bi bi-patch-check-fill text-success"></i>
                             <span>Terhubung langsung ke sistem resmi operator penerbit</span>
                         </div>
@@ -907,7 +951,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
             <div class="col-md-6 col-lg-4">
                 <div class="route-tile p-4 h-100 d-flex flex-column">
                     <div class="d-flex align-items-center justify-content-between mb-2">
-                        <div class="d-flex align-items-center flex-grow-1 me-2">
+                        <div class="d-flex align-items-center flex-grow-1 me-2 min-w-0">
                             <span class="route-code-lg"><?= e($fromCode) ?></span>
                             <span class="route-track"><i class="bi bi-car-front-fill"></i></span>
                             <span class="route-code-lg"><?= e($toCode) ?></span>
@@ -954,7 +998,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                 <p class="mb-0 small" style="color:var(--vs-muted);">Dikelola langsung oleh mitra operator lengkap dengan jadwal kru dan histori perjalanan.</p>
             </div>
             <div class="col-md-4 text-md-end">
-                <a href="<?= e($waHref('Halo Admin VSudoTrans, saya ingin cek ketersediaan unit armada.')) ?>" target="_blank" rel="noopener" class="btn btn-sm rounded-pill px-3 fw-semibold border" style="background:var(--vs-surface);color:var(--vs-ink);border-color:var(--vs-border-strong) !important;">
+                <a href="<?= e($waHref('Halo Admin VSudoTrans, saya ingin cek ketersediaan unit armada.')) ?>" target="_blank" rel="noopener" class="btn btn-sm rounded-pill px-3 fw-semibold border mobile-full-btn" style="background:var(--vs-surface);color:var(--vs-ink);border-color:var(--vs-border-strong) !important;">
                     <i class="bi bi-whatsapp text-success me-1"></i>Tanya Ketersediaan Unit
                 </a>
             </div>
@@ -1043,7 +1087,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                     </p>
                 </div>
                 <div class="col-lg-4 text-lg-end">
-                    <a class="btn btn-light text-dark fw-bold px-4 py-2 rounded-pill shadow-sm" href="<?= e($waHref('Halo Admin, saya tertarik untuk mendaftarkan operator travel/bus saya ke platform VSudoTrans.')) ?>" target="_blank" rel="noopener">
+                    <a class="btn btn-light text-dark fw-bold px-4 py-2 rounded-pill shadow-sm mobile-full-btn" href="<?= e($waHref('Halo Admin, saya tertarik untuk mendaftarkan operator travel/bus saya ke platform VSudoTrans.')) ?>" target="_blank" rel="noopener">
                         <i class="bi bi-whatsapp text-success me-2"></i>Daftar Sebagai Mitra
                     </a>
                 </div>
@@ -1165,7 +1209,7 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
                 <p class="small mb-3">
                     Butuh informasi rute, ketersediaan unit, atau demo implementasi sistem untuk armada Anda?
                 </p>
-                <a href="<?= e($waHref('Halo Admin VSudoTrans, saya ingin bertanya mengenai layanan & kemitraan.')) ?>" target="_blank" rel="noopener" class="btn btn-outline-light btn-sm rounded-pill px-3">
+                <a href="<?= e($waHref('Halo Admin VSudoTrans, saya ingin bertanya mengenai layanan & kemitraan.')) ?>" target="_blank" rel="noopener" class="btn btn-outline-light btn-sm rounded-pill px-3 mobile-full-btn">
                     <i class="bi bi-whatsapp me-1 text-success"></i>Chat WhatsApp Support
                 </a>
             </div>
@@ -1215,6 +1259,17 @@ $fleetIcons = ['bi-bus-front', 'bi-truck-front', 'bi-car-front-fill', 'bi-taxi-f
     if (heroCheckBtn && ticketInp) {
       heroCheckBtn.addEventListener('click', function () {
         setTimeout(function () { ticketInp.focus({ preventScroll: true }); }, 260);
+      });
+    }
+
+    var navMenu = document.getElementById('navMenu');
+    if (navMenu && window.bootstrap && bootstrap.Collapse) {
+      navMenu.querySelectorAll('a[href]').forEach(function (link) {
+        link.addEventListener('click', function () {
+          if (navMenu.classList.contains('show')) {
+            bootstrap.Collapse.getOrCreateInstance(navMenu).hide();
+          }
+        });
       });
     }
   })();

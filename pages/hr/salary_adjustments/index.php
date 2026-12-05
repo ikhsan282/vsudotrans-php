@@ -304,37 +304,37 @@ require __DIR__ . '/../../../includes/header.php';
         </div>
     <?php endif; ?>
 
-    <div class="row g-3 mb-3">
+    <div class="row g-2 g-md-3 mb-3">
         <div class="col-6 col-md-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0 flex-grow-1">
                         <div class="text-muted small">Total Dokumen</div>
-                        <div class="fs-5 fw-bold text-primary"><?= e(number_format($totalDocs, 0, ',', '.')) ?></div>
+                        <div class="fs-5 fw-bold text-primary bk-kpi-value"><?= e(number_format($totalDocs, 0, ',', '.')) ?></div>
                     </div>
-                    <i class="bi bi-file-earmark-text fs-3 text-primary opacity-50"></i>
+                    <i class="bi bi-file-earmark-text fs-3 text-primary opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                 </div>
             </div>
         </div>
         <div class="col-6 col-md-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0 flex-grow-1">
                         <div class="text-muted small">Total Rincian Karyawan</div>
-                        <div class="fs-5 fw-bold text-info"><?= e(number_format($totalLines, 0, ',', '.')) ?></div>
+                        <div class="fs-5 fw-bold text-info bk-kpi-value"><?= e(number_format($totalLines, 0, ',', '.')) ?></div>
                     </div>
-                    <i class="bi bi-people fs-3 text-info opacity-50"></i>
+                    <i class="bi bi-people fs-3 text-info opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                 </div>
             </div>
         </div>
         <div class="col-12 col-md-4">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card shadow-sm border-0 h-100 bk-kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0 flex-grow-1">
                         <div class="text-muted small">Total Upah Dibayarkan</div>
-                        <div class="fs-5 fw-bold text-danger"><?= e(rupiah($totalAmt)) ?></div>
+                        <div class="fs-5 fw-bold text-danger bk-kpi-value"><?= e(rupiah($totalAmt)) ?></div>
                     </div>
-                    <i class="bi bi-cash-stack fs-3 text-danger opacity-50"></i>
+                    <i class="bi bi-cash-stack fs-3 text-danger opacity-50 d-none d-sm-inline-block flex-shrink-0"></i>
                 </div>
             </div>
         </div>
