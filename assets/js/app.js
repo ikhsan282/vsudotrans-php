@@ -1366,6 +1366,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const btn = wrap.querySelector('.vst-status-ms-btn');
     const lblEl = wrap.querySelector('.vst-status-ms-label');
     const placeholder = wrap.dataset.placeholder || 'Semua Status';
+    const unit = wrap.dataset.unit || 'Status';
     const checked = Array.from(wrap.querySelectorAll('.vst-status-ms-cb:checked'));
     const labels = checked.map(cb => cb.dataset.label || cb.value);
 
@@ -1375,7 +1376,7 @@ document.addEventListener('DOMContentLoaded', function () {
     } else if (labels.length === 2) {
       text = labels[0] + ', ' + labels[1];
     } else if (labels.length >= 3) {
-      text = labels.length + ' Status';
+      text = labels.length + ' ' + unit;
     }
     if (lblEl) lblEl.textContent = text;
     if (btn) {
@@ -1392,14 +1393,32 @@ document.addEventListener('DOMContentLoaded', function () {
     syncStatusMs(cb.closest('.vst-status-ms'));
   });
 
+  document.addEventListener('input', function (e) {
+    const search = e.target && e.target.closest ? e.target.closest('.vst-status-ms-search') : null;
+    if (!search) return;
+    const wrap = search.closest('.vst-status-ms');
+    if (!wrap) return;
+    const q = (search.value || '').trim().toLowerCase();
+    wrap.querySelectorAll('.vst-status-ms-item').forEach(item => {
+      const txt = (item.textContent || '').toLowerCase();
+      item.classList.toggle('d-none', q !== '' && txt.indexOf(q) === -1);
+    });
+  });
+
   document.addEventListener('click', function (e) {
     const presetBtn = e.target && e.target.closest ? e.target.closest('.vst-status-ms [data-ms-preset]') : null;
     if (presetBtn) {
       const wrap = presetBtn.closest('.vst-status-ms');
       if (!wrap) return;
       const preset = presetBtn.dataset.msPreset || '';
+      const rawVals = presetBtn.dataset.msValues || '';
+      const valSet = rawVals ? rawVals.split(',').map(s => s.trim()).filter(Boolean) : null;
       wrap.querySelectorAll('.vst-status-ms-cb').forEach(cb => {
-        cb.checked = preset === 'active' ? (cb.value !== 'cancelled') : true;
+        if (valSet) {
+          cb.checked = valSet.indexOf(cb.value) !== -1;
+        } else {
+          cb.checked = preset === 'active' ? (cb.value !== 'cancelled') : true;
+        }
       });
       syncStatusMs(wrap);
       return;

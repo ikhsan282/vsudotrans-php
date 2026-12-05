@@ -44,20 +44,6 @@ $isFiltered = (
     || (is_super_admin() && !empty($f['filter_company_id']))
 );
 
-// Shortcut URL 1-klik: Sertakan Batal <-> Aktif Saja (pertahankan filter lain)
-$includeCancelled = ($f['status'] ?? 'active') === 'all' || in_array('cancelled', $f['statuses'] ?? [], true);
-$toggleStF = $f;
-if ($includeCancelled) {
-    $toggleStF['status']   = 'active';
-    $toggleStF['statuses'] = [];
-} else {
-    $toggleStF['status']   = 'all';
-    $toggleStF['statuses'] = ['draft', 'scheduled', 'on_trip', 'done', 'cancelled'];
-}
-$toggleStUrl = APP_URL . '/pages/reports/bookings.php?' . http_build_query(
-    report_query_params($toggleStF, ['from' => $f['from'], 'to' => $f['to'], 'tab' => $activeTab])
-);
-
 $pgParams = report_query_params($f, ['from' => $f['from'], 'to' => $f['to'], 'tab' => $activeTab]);
 $pgQuery  = http_build_query($pgParams);
 
@@ -164,43 +150,58 @@ require __DIR__ . '/../../includes/header.php';
                     <label class="form-label small mb-1">Cari Cepat</label>
                     <input type="text" class="form-control form-control-sm" name="q" value="<?= e($f['q']) ?>" placeholder="No. resi / pemesan / HP / plat...">
                 </div>
-                <div class="col-12 col-sm-6 col-lg-3 erp-filter-item">
+                <div class="col-6 col-sm-4 col-lg-2 erp-filter-item">
                     <label class="form-label small mb-1">Jenis Booking</label>
-                    <select class="form-select form-select-sm ts-select" name="booking_type[]" multiple data-ts-checkbox="1" data-ts-preserve-order="1" placeholder="Semua Layanan">
-                        <?php foreach (['travel' => 'Travel', 'rental' => 'Rental', 'tour' => 'Paket Wisata'] as $k => $lbl): ?>
-                            <option value="<?= e($k) ?>"<?= in_array($k, $f['booking_types'] ?? [], true) ? ' selected' : '' ?>><?= e($lbl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= ui_multiselect(
+                        $f['booking_types'] ?? [],
+                        ['travel' => 'Travel', 'rental' => 'Rental', 'tour' => 'Paket Wisata'],
+                        'booking_type[]',
+                        'Semua Layanan',
+                        [
+                            'unit'       => 'Layanan',
+                            'dots'       => true,
+                            'searchable' => false,
+                            'presets'    => [
+                                ['key' => 'all', 'label' => 'Semua', 'title' => 'Pilih semua jenis layanan'],
+                            ],
+                        ]
+                    ) ?>
                 </div>
                 <?= report_category_filter_col($f, true) ?>
-                <div class="col-12 col-sm-6 col-lg-3 erp-filter-item">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label small mb-0">Status Booking</label>
-                        <a href="<?= e($toggleStUrl) ?>" class="small text-decoration-none" title="Toggle tampilkan atau sembunyikan booking yang dibatalkan">
-                            <?= $includeCancelled ? 'Aktif saja' : '+ Sertakan Batal' ?>
-                        </a>
-                    </div>
-                    <select class="form-select form-select-sm ts-select" name="status[]" multiple data-ts-checkbox="1" data-ts-preserve-order="1" placeholder="Aktif (Tanpa Batal)">
-                        <?php
-                        $stOpts = [
-                            'draft'     => 'Draf',
-                            'scheduled' => 'Terjadwal',
-                            'on_trip'   => 'Sedang Jalan',
-                            'done'      => 'Selesai',
-                            'cancelled' => 'Dibatalkan',
-                        ];
-                        foreach ($stOpts as $sk => $slbl): ?>
-                            <option value="<?= e($sk) ?>"<?= in_array($sk, $f['statuses'] ?? [], true) ? ' selected' : '' ?>><?= e($slbl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                <div class="col-6 col-sm-4 col-lg-2 erp-filter-item">
+                    <label class="form-label small mb-1">Status Booking</label>
+                    <?= ui_multiselect(
+                        $f['statuses'] ?? [],
+                        booking_status_options(),
+                        'status[]',
+                        'Aktif (Tanpa Batal)',
+                        [
+                            'unit'       => 'Status',
+                            'dots'       => true,
+                            'searchable' => false,
+                            'presets'    => [
+                                ['key' => 'active', 'label' => 'Aktif', 'title' => 'Pilih semua status aktif (kecuali Dibatalkan)'],
+                                ['key' => 'all', 'label' => 'Semua', 'title' => 'Pilih semua status termasuk Dibatalkan'],
+                            ],
+                        ]
+                    ) ?>
                 </div>
-                <div class="col-12 col-sm-6 col-lg-3 erp-filter-item">
+                <div class="col-6 col-sm-4 col-lg-2 erp-filter-item">
                     <label class="form-label small mb-1">Status Bayar</label>
-                    <select class="form-select form-select-sm ts-select" name="pay_status[]" multiple data-ts-checkbox="1" data-ts-preserve-order="1" placeholder="Semua Bayar">
-                        <?php foreach (['paid' => 'Lunas', 'partial' => 'Sebagian (DP)', 'unpaid' => 'Belum Bayar'] as $pk => $plbl): ?>
-                            <option value="<?= e($pk) ?>"<?= in_array($pk, $f['pay_statuses'] ?? [], true) ? ' selected' : '' ?>><?= e($plbl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
+                    <?= ui_multiselect(
+                        $f['pay_statuses'] ?? [],
+                        ['paid' => 'Lunas', 'partial' => 'Sebagian (DP)', 'unpaid' => 'Belum Bayar'],
+                        'pay_status[]',
+                        'Semua Bayar',
+                        [
+                            'unit'       => 'Bayar',
+                            'dots'       => true,
+                            'searchable' => false,
+                            'presets'    => [
+                                ['key' => 'outstanding', 'label' => 'Belum Lunas', 'title' => 'Sebagian (DP) + Belum Bayar', 'values' => 'partial,unpaid'],
+                            ],
+                        ]
+                    ) ?>
                 </div>
                 <div class="col-12 col-sm-6 col-lg-2 erp-filter-item">
                     <label class="form-label small mb-1">Armada</label>

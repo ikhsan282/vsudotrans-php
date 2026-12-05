@@ -451,9 +451,7 @@ function report_category_filter_col(array $f, bool $multiple = false): string
         if (!$selIds && !empty($f['category_id'])) {
             $selIds = [(int) $f['category_id']];
         }
-        $html = '<div class="col-12 col-sm-6 col-lg-3 erp-filter-item">'
-            . '<label class="form-label small mb-1">Kategori Layanan</label>'
-            . '<select class="form-select form-select-sm ts-select" name="category_id[]" multiple data-ts-checkbox="1" data-ts-preserve-order="1" placeholder="Semua Kategori">';
+        $catOptions = [];
         foreach ($cats as $cv) {
             $cvId  = (int) $cv['id'];
             $srv   = ($cv['service_type'] ?? 'travel') === 'rental' ? 'Rental' : 'Travel';
@@ -461,9 +459,25 @@ function report_category_filter_col(array $f, bool $multiple = false): string
             if ($multiComp && !empty($cv['comp_code'])) {
                 $label = '[' . $cv['comp_code'] . '] ' . $label;
             }
-            $html .= '<option value="' . $cvId . '"' . (in_array($cvId, $selIds, true) ? ' selected' : '') . '>' . e($label) . '</option>';
+            $catOptions[(string) $cvId] = $label;
         }
-        return $html . '</select></div>';
+        $widget = ui_multiselect(
+            array_map('strval', $selIds),
+            $catOptions,
+            'category_id[]',
+            'Semua Kategori',
+            [
+                'unit'       => 'Kategori',
+                'searchable' => count($catOptions) > 5,
+                'presets'    => [
+                    ['key' => 'all', 'label' => 'Semua', 'title' => 'Pilih semua kategori layanan'],
+                ],
+            ]
+        );
+        return '<div class="col-6 col-sm-4 col-lg-2 erp-filter-item">'
+            . '<label class="form-label small mb-1">Kategori Layanan</label>'
+            . $widget
+            . '</div>';
     }
 
     $sel  = (int) ($f['category_id'] ?? 0);
@@ -514,7 +528,7 @@ function report_company_filter_col(array $f): string
         return '';
     }
     $sel = (int) ($f['filter_company_id'] ?? 0);
-    $onChange = "var fm=this.form;if(fm){['category_id','category_id[]','vehicle_id','driver_id'].forEach(function(n){var el=fm.elements[n];if(!el)return;if(el.tomselect){el.tomselect.clear(true);}else if(el.tagName==='SELECT'){Array.from(el.options).forEach(function(o){o.selected=(o.value==='0'||o.value==='');});}});var pg=fm.elements['page'];if(pg)pg.value='1';fm.submit();}";
+    $onChange = "var fm=this.form;if(fm){fm.querySelectorAll('input[name=\"category_id[]\"]').forEach(function(cb){cb.checked=false;});['category_id','vehicle_id','driver_id'].forEach(function(n){var el=fm.elements[n];if(!el)return;if(el.tomselect){el.tomselect.clear(true);}else if(el.tagName==='SELECT'){Array.from(el.options).forEach(function(o){o.selected=(o.value==='0'||o.value==='');});}});var pg=fm.elements['page'];if(pg)pg.value='1';fm.submit();}";
     $html = '<div class="col-12 col-sm-6 col-lg-3">'
         . '<label class="form-label small mb-1">Perusahaan</label>'
         . '<select class="form-select form-select-sm" name="company_id" onchange="' . e($onChange) . '">'

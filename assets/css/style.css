@@ -4640,14 +4640,26 @@ html.vst-nav-arriving .content-main-row > main {
 
 .vst-status-ms-btn {
   height: 31px;
+  width: 100%;
   min-width: 138px;
   padding-right: 1.9rem;
   line-height: 1.4;
 }
 
 .vst-status-ms-menu {
-  min-width: 224px;
+  min-width: 228px;
+  max-width: 310px;
   z-index: 1055;
+}
+
+.vst-status-ms-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.vst-status-ms-search {
+  font-size: 0.8rem;
+  height: 28px;
 }
 
 .vst-status-ms-menu .btn-sm {
@@ -4673,6 +4685,12 @@ html.vst-nav-arriving .content-main-row > main {
 .vst-status-dot-on_trip { background-color: #f59e0b; }
 .vst-status-dot-done { background-color: #198754; }
 .vst-status-dot-cancelled { background-color: #dc3545; }
+.vst-status-dot-travel { background-color: #2563eb; }
+.vst-status-dot-rental { background-color: #198754; }
+.vst-status-dot-tour { background-color: #0dcaf0; }
+.vst-status-dot-paid { background-color: #198754; }
+.vst-status-dot-partial { background-color: #f59e0b; }
+.vst-status-dot-unpaid { background-color: #dc3545; }
 
 html[data-bs-theme="dark"] .vst-status-ms-menu {
   background-color: var(--surface, #1e293b);

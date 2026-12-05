@@ -777,23 +777,32 @@ function parse_booking_statuses_filter(mixed $raw, ?array $allowedKeys = null): 
 }
 
 /**
- * Render dropdown multi-pilih status operasional (`status[]`) kompatibel dengan filter bar ERP.
+ * Render dropdown multi-pilih checkbox kompatibel filter bar ERP (pola Pemesanan Tiket Perjalanan).
  *
- * @param string[] $selected
- * @param array<string,string>|null $options
+ * @param array<int|string> $selected
+ * @param array<int|string,string> $options
  */
-function ui_status_multiselect(
+function ui_multiselect(
     array $selected,
-    ?array $options = null,
-    string $fieldName = 'status[]',
-    string $placeholder = 'Semua Status'
+    array $options,
+    string $fieldName,
+    string $placeholder = 'Semua Pilihan',
+    array $cfg = []
 ): string {
-    $opts     = $options !== null ? $options : booking_status_options();
-    $selected = parse_booking_statuses_filter($selected, array_keys($opts));
-    $selMap   = array_flip($selected);
+    $normOpts = [];
+    foreach ($options as $k => $lbl) {
+        $normOpts[(string) $k] = (string) $lbl;
+    }
+    $selNorm = parse_booking_statuses_filter($selected, array_keys($normOpts));
+    $selMap  = array_flip($selNorm);
+
+    $unit       = (string) ($cfg['unit'] ?? 'Dipilih');
+    $dots       = !empty($cfg['dots']);
+    $searchable = array_key_exists('searchable', $cfg) ? (bool) $cfg['searchable'] : (count($normOpts) > 6);
+    $presets    = is_array($cfg['presets'] ?? null) ? $cfg['presets'] : [];
 
     $selLabels = [];
-    foreach ($opts as $k => $lbl) {
+    foreach ($normOpts as $k => $lbl) {
         if (isset($selMap[$k])) {
             $selLabels[] = $lbl;
         }
@@ -806,38 +815,79 @@ function ui_status_multiselect(
     } elseif ($cnt === 2) {
         $btnText = $selLabels[0] . ', ' . $selLabels[1];
     } else {
-        $btnText = $cnt . ' Status';
+        $btnText = $cnt . ' ' . $unit;
     }
     $btnTitle  = $cnt > 0 ? implode(', ', $selLabels) : $placeholder;
     $activeCls = $cnt > 0 ? ' border-primary text-primary-emphasis fw-medium' : '';
 
-    $html  = '<div class="dropdown vst-status-ms" data-placeholder="' . e($placeholder) . '">';
+    $html  = '<div class="dropdown vst-status-ms" data-placeholder="' . e($placeholder) . '" data-unit="' . e($unit) . '">';
     $html .= '<button type="button" class="form-select form-select-sm text-start text-truncate vst-status-ms-btn' . $activeCls . '" '
            . 'data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" '
            . 'title="' . e($btnTitle) . '">';
     $html .= '<span class="vst-status-ms-label">' . e($btnText) . '</span></button>';
     $html .= '<div class="dropdown-menu p-2 shadow-sm vst-status-ms-menu">';
 
-    foreach ($opts as $k => $lbl) {
+    if ($searchable) {
+        $html .= '<div class="mb-1"><input type="search" class="form-control form-control-sm vst-status-ms-search" placeholder="Cari..." autocomplete="off"></div>';
+    }
+
+    $html .= '<div class="vst-status-ms-list">';
+    foreach ($normOpts as $k => $lbl) {
         $checked = isset($selMap[$k]) ? ' checked' : '';
-        $safeKey = preg_replace('/[^a-z0-9_-]/i', '', (string) $k);
+        $safeKey = preg_replace('/[^a-z0-9_-]/i', '', $k);
         $html   .= '<label class="dropdown-item rounded px-2 py-1 d-flex align-items-center gap-2 vst-status-ms-item" role="menuitemcheckbox">';
         $html   .= '<input type="checkbox" class="form-check-input m-0 flex-shrink-0 vst-status-ms-cb" '
-                 . 'name="' . e($fieldName) . '" value="' . e((string) $k) . '" data-label="' . e((string) $lbl) . '"' . $checked . '>';
-        $html   .= '<span class="vst-status-ms-dot vst-status-dot-' . e($safeKey) . '" aria-hidden="true"></span>';
-        $html   .= '<span class="small">' . e((string) $lbl) . '</span>';
-        $html   .= '</label>';
+                 . 'name="' . e($fieldName) . '" value="' . e($k) . '" data-label="' . e($lbl) . '"' . $checked . '>';
+        if ($dots) {
+            $html .= '<span class="vst-status-ms-dot vst-status-dot-' . e($safeKey) . '" aria-hidden="true"></span>';
+        }
+        $html .= '<span class="small text-truncate">' . e($lbl) . '</span>';
+        $html .= '</label>';
     }
+    if (!$normOpts) {
+        $html .= '<div class="text-muted small px-2 py-1">Tidak ada opsi</div>';
+    }
+    $html .= '</div>';
 
     $html .= '<div class="d-flex align-items-center justify-content-between gap-1 border-top pt-2 mt-2">';
     $html .= '<div class="d-flex gap-1">';
-    $html .= '<button type="button" class="btn btn-sm btn-light border py-0 px-2" data-ms-preset="active" title="Pilih semua status aktif (kecuali Dibatalkan)">Aktif</button>';
+    foreach ($presets as $p) {
+        $pKey   = (string) ($p['key'] ?? 'all');
+        $pLbl   = (string) ($p['label'] ?? 'Semua');
+        $pTitle = (string) ($p['title'] ?? '');
+        $pVals  = isset($p['values']) ? ' data-ms-values="' . e((string) $p['values']) . '"' : '';
+        $html  .= '<button type="button" class="btn btn-sm btn-light border py-0 px-2" data-ms-preset="' . e($pKey) . '"'
+                . $pVals . ($pTitle !== '' ? ' title="' . e($pTitle) . '"' : '') . '>' . e($pLbl) . '</button>';
+    }
     $html .= '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-ms-clear>Reset</button>';
     $html .= '</div>';
     $html .= '<button type="button" class="btn btn-sm btn-primary py-0 px-2" data-ms-apply>Terapkan</button>';
     $html .= '</div></div></div>';
 
     return $html;
+}
+
+/**
+ * Render dropdown multi-pilih status operasional (`status[]`) kompatibel dengan filter bar ERP.
+ *
+ * @param string[] $selected
+ * @param array<string,string>|null $options
+ */
+function ui_status_multiselect(
+    array $selected,
+    ?array $options = null,
+    string $fieldName = 'status[]',
+    string $placeholder = 'Semua Status'
+): string {
+    $opts = $options !== null ? $options : booking_status_options();
+    return ui_multiselect($selected, $opts, $fieldName, $placeholder, [
+        'unit'       => 'Status',
+        'dots'       => true,
+        'searchable' => false,
+        'presets'    => [
+            ['key' => 'active', 'label' => 'Aktif', 'title' => 'Pilih semua status aktif (kecuali Dibatalkan)'],
+        ],
+    ]);
 }
 
 /**
