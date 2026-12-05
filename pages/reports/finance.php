@@ -696,14 +696,20 @@ require __DIR__ . '/../../includes/header.php';
                             <th class="text-end">Omzet Booking</th>
                             <th class="text-end">Biaya Trip</th>
                             <th class="text-end">Laba Kotor Trip</th>
+                            <th class="text-end">Lembar</th>
                         </tr></thead>
                         <tbody>
-                        <?php foreach ($daily as $r):
+                        <?php
+                        $fcidQs = (is_super_admin() && (int) ($f['filter_company_id'] ?? 0) > 0)
+                            ? ('&company_id=' . (int) $f['filter_company_id'])
+                            : '';
+                        foreach ($daily as $r):
                             $netCash = (float) $r['net_cash_flow'];
                             $gp      = (float) $r['gross_profit'];
+                            $rDate   = (string) $r['date'];
                         ?>
                             <tr>
-                                <td class="text-nowrap"><?= e(tanggal_indo((string) $r['date'])) ?></td>
+                                <td class="text-nowrap"><?= e(tanggal_indo($rDate)) ?></td>
                                 <td class="text-end text-nowrap">
                                     <span class="fw-semibold text-success"><?= e(rupiah((float) $r['in_total'])) ?></span>
                                     <?php if ((float) $r['in_other'] > 0): ?>
@@ -725,10 +731,16 @@ require __DIR__ . '/../../includes/header.php';
                                 </td>
                                 <td class="text-end text-nowrap"><?= e(rupiah((float) $r['trip_cost'])) ?></td>
                                 <td class="text-end text-nowrap fw-semibold <?= $gp >= 0 ? 'text-success' : 'text-danger' ?>"><?= e(rupiah($gp)) ?></td>
+                                <td class="text-end text-nowrap">
+                                    <a href="<?= e(APP_URL . '/pages/reports/daily_income.php?date=' . urlencode($rDate) . $fcidQs) ?>"
+                                       class="btn btn-outline-success py-0 px-1" style="font-size:0.72rem;" title="Buka Laporan Pemasukan <?= e(tanggal_indo($rDate)) ?>">In</a>
+                                    <a href="<?= e(APP_URL . '/pages/reports/daily_expense.php?date=' . urlencode($rDate) . $fcidQs) ?>"
+                                       class="btn btn-outline-danger py-0 px-1" style="font-size:0.72rem;" title="Buka Laporan Pengeluaran <?= e(tanggal_indo($rDate)) ?>">Out</a>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                         <?php if (!$daily): ?>
-                            <tr><td colspan="7" class="text-center text-muted py-3">Belum ada transaksi kas, booking, maupun biaya pada periode ini.</td></tr>
+                            <tr><td colspan="8" class="text-center text-muted py-3">Belum ada transaksi kas, booking, maupun biaya pada periode ini.</td></tr>
                         <?php endif; ?>
                         </tbody>
                         <?php if ($daily): ?>
@@ -741,6 +753,7 @@ require __DIR__ . '/../../includes/header.php';
                                 <td class="text-end"><?= e(rupiah($dt['booking_total'])) ?></td>
                                 <td class="text-end"><?= e(rupiah($dt['trip_cost'])) ?></td>
                                 <td class="text-end <?= $dt['gross_profit'] >= 0 ? 'text-success' : 'text-danger' ?>"><?= e(rupiah($dt['gross_profit'])) ?></td>
+                                <td></td>
                             </tr>
                         </tfoot>
                         <?php endif; ?>
