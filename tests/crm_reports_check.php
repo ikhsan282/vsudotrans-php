@@ -347,7 +347,8 @@ try {
             $opsCatMatch = false;
         }
     }
-    cr_check($opsCatMatch && $opsCatSum === (int) $repAll['summary']['total_bookings'],
+    $repAllWithCxl = report_all(array_merge($fRange, ['status' => 'all']));
+    cr_check($opsCatMatch && $opsCatSum === (int) $repAllWithCxl['summary']['total_bookings'],
         "Laporan Operasional: setiap kategori berjalan+selesai+batal=total & jumlah total={$opsCatSum}"
     );
 
@@ -386,7 +387,7 @@ try {
         cr_check(
             $res['code'] === 200
             && str_contains($res['body'], 'rpt-preset-bar')
-            && str_contains($res['body'], 'name="category_id"')
+            && str_contains($res['body'], 'name="category_id')
             && str_contains($res['body'], $heading),
             "{$ep} HTTP 200 & menampilkan preset periode, filter kategori, dan tabel {$heading}"
         );

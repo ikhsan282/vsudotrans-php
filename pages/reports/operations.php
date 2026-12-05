@@ -138,7 +138,7 @@ require __DIR__ . '/../../includes/header.php';
                 <?= report_category_filter_col($f, true) ?>
                 <?= ui_filter_actions(APP_URL . '/pages/reports/operations.php', $isFiltered) ?>
             </form>
-            <?= report_preset_pills_html('pages/reports/operations.php', $f) ?>
+            <?= report_preset_pills_html('pages/reports/operations.php', $f, $activeTab) ?>
             </div>
         </div>
     </div>
@@ -189,7 +189,7 @@ require __DIR__ . '/../../includes/header.php';
                         <div class="card-header bg-white fw-semibold">Booking per Status</div>
                         <div class="table-responsive">
                             <table class="table table-sm table-hover mb-0 align-middle">
-                                <thead><tr>
+                                <thead class="table-light"><tr>
                                     <th>Status</th><th class="text-end">Travel</th><th class="text-end">Rental</th><th class="text-end">Wisata</th><th class="text-end">Total</th>
                                 </tr></thead>
                                 <tbody>
@@ -245,7 +245,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr>
+                        <thead class="table-light"><tr>
                             <th>Kategori Layanan</th><th>Layanan</th>
                             <th class="text-end">Total Booking</th><th class="text-end">Berjalan</th>
                             <th class="text-end">Selesai</th><th class="text-end">Batal</th>
@@ -299,7 +299,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr>
+                        <thead class="table-light"><tr>
                             <th>No. Kendaraan</th><th>Warna</th><th>Status</th>
                             <th class="text-end">Tugas</th><th class="text-end">Hari</th>
                             <th class="text-end">Selesai</th><th class="text-end">Berjalan</th>
@@ -348,7 +348,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr>
+                        <thead class="table-light"><tr>
                             <th>Karyawan</th><th>Kode</th>
                             <th class="text-end">Tugas</th><th class="text-end">Selesai</th><th class="text-end">Berjalan</th><th class="text-end">% Selesai</th>
                         </tr></thead>

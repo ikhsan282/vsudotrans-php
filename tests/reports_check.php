@@ -364,6 +364,11 @@ try {
     ok($msCrcOk && in_array('xl/worksheets/sheet1.xml', $msNames, true) && in_array('xl/worksheets/sheet2.xml', $msNames, true),
         'xlsx_build_sheets menghasilkan workbook multi-sheet valid dengan CRC32 cocok');
 
+    $pg250 = paginate(300, 1, 250);
+    ok($pg250['per_page'] === 250 && $pg250['total_pages'] === 2, 'paginate() mendukung 250 baris per halaman');
+    $presetHtml = report_preset_pills_html('pages/reports/bookings.php', $f_par, 'period');
+    ok(str_contains($presetHtml, 'tab=period'), 'report_preset_pills_html mempertahankan parameter tab aktif');
+
 } finally {
     // Bersihkan fixture (urutan child -> parent agar FK tetap aman).
     $c->query("DELETE FROM booking_status_history WHERE changed_by = 'reports-check'");

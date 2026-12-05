@@ -398,14 +398,18 @@ function report_period_presets(): array
     ];
 }
 
-/** Render bar preset periode cepat yang mempertahankan filter lain. */
-function report_preset_pills_html(string $basePath, array $f): string
+/** Render bar preset periode cepat yang mempertahankan filter lain & tab aktif. */
+function report_preset_pills_html(string $basePath, array $f, string $tab = ''): string
 {
     $html = '<div class="rpt-preset-bar d-flex flex-wrap align-items-center gap-1 mt-2 pt-2 border-top">';
     $html .= '<span class="small text-muted me-1"><i class="bi bi-calendar-range me-1"></i>Periode Cepat:</span>';
     foreach (report_period_presets() as $key => $p) {
         $isAct = ($f['from'] === $p['from'] && $f['to'] === $p['to']);
-        $q    = report_query_params($f, ['from' => $p['from'], 'to' => $p['to']]);
+        $base  = ['from' => $p['from'], 'to' => $p['to']];
+        if ($tab !== '') {
+            $base['tab'] = $tab;
+        }
+        $q    = report_query_params($f, $base);
         $href = APP_URL . '/' . ltrim($basePath, '/') . '?' . http_build_query($q);
         $cls  = 'btn btn-sm rpt-preset-pill ' . ($isAct ? 'btn-primary active' : 'btn-outline-secondary');
         $html .= '<a href="' . e($href) . '" data-preset="' . e($key) . '" class="' . e($cls) . '">' . e($p['label']) . '</a>';

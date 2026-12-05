@@ -806,7 +806,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const p = String(urlPath || '');
     if (/\/pages\/dashboard\//i.test(p)) return 'dashboard';
     if (/\/pages\/dispatch\/calendar\.php/i.test(p)) return 'calendar';
-    if (/\/pages\/reports\//i.test(p)) return 'report';
+    if (/\/reports\//i.test(p)) return 'report';
     if (/\/detail\.php|\/pages\/profile\//i.test(p)) return 'detail';
     if (/\/(form|permissions|backup|pay|import)\.php/i.test(p)) return 'form';
     return 'table';
@@ -1445,5 +1445,36 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
     }
+  });
+})();
+
+// ── Report Tabs UX: auto-scroll tab aktif di mobile & sinkronkan ?tab= ke preset periode ──
+(function initReportTabsHelper() {
+  document.addEventListener('DOMContentLoaded', function () {
+    const activeTab = document.querySelector('.bk-report-tabs .nav-link.active');
+    if (activeTab && typeof activeTab.scrollIntoView === 'function') {
+      try {
+        activeTab.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+      } catch (e) {}
+    }
+  });
+
+  document.addEventListener('shown.bs.tab', function (e) {
+    const btn = e.target;
+    if (!btn || !btn.closest || !btn.closest('.bk-report-tabs')) return;
+    const t = btn.getAttribute('data-bk-tab')
+      || btn.getAttribute('data-fin-tab')
+      || btn.getAttribute('data-ops-tab')
+      || btn.getAttribute('data-dsp-tab')
+      || btn.getAttribute('data-tour-tab')
+      || '';
+    if (!t) return;
+    document.querySelectorAll('.rpt-preset-bar a.rpt-preset-pill').forEach(function (a) {
+      try {
+        const u = new URL(a.href, window.location.href);
+        u.searchParams.set('tab', t);
+        a.href = u.toString();
+      } catch (err) {}
+    });
   });
 })();

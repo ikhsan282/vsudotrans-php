@@ -29,7 +29,25 @@ $detAll   = $data['details'];
 $detCount = count($detAll);
 $pgDet    = paginate($detCount, $page, $perPage);
 $det      = array_slice($detAll, $pgDet['offset'], $pgDet['per_page']);
-$dt       = dispatch_totals($drv, ['tugas', 'selesai', 'berjalan', 'hari', 'komisi', 'komisi_paid', 'komisi_unpaid']);
+
+$drvView = $drv;
+if ($f['q'] !== '') {
+    $qNeedle = $f['q'];
+    $matchedDrvIds = [];
+    foreach ($detAll as $drRow) {
+        $did = (int) ($drRow['driver_id'] ?? 0);
+        if ($did > 0) {
+            $matchedDrvIds[$did] = true;
+        }
+    }
+    $drvView = array_values(array_filter($drv, static function (array $r) use ($qNeedle, $matchedDrvIds): bool {
+        $idMatch   = isset($matchedDrvIds[(int) ($r['id'] ?? 0)]);
+        $nameMatch = stripos((string) ($r['name'] ?? ''), $qNeedle) !== false;
+        $codeMatch = stripos((string) ($r['code'] ?? ''), $qNeedle) !== false;
+        return $idMatch || $nameMatch || $codeMatch;
+    }));
+}
+$dt       = dispatch_totals($drvView, ['tugas', 'selesai', 'berjalan', 'hari', 'komisi', 'komisi_paid', 'komisi_unpaid']);
 
 $unpKom = (float) ($sum['total_komisi_unpaid'] ?? 0);
 $cards = [
@@ -140,7 +158,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <?= ui_filter_actions(APP_URL . '/pages/reports/dispatch.php', $isFiltered) ?>
             </form>
-            <?= report_preset_pills_html('pages/reports/dispatch.php', $f) ?>
+            <?= report_preset_pills_html('pages/reports/dispatch.php', $f, $activeTab) ?>
             </div>
         </div>
     </div>
@@ -166,7 +184,7 @@ require __DIR__ . '/../../includes/header.php';
         <li class="nav-item" role="presentation">
             <button class="nav-link<?= $activeTab === 'workload' ? ' active' : '' ?>" id="dsp-tab-workload-btn" data-bs-toggle="tab" data-bs-target="#dsp-tab-workload" data-dsp-tab="workload" type="button" role="tab">
                 <i class="bi bi-person-badge me-1"></i>Beban Kerja &amp; Komisi
-                <span class="badge bg-light text-secondary border ms-1"><?= count($drv) ?></span>
+                <span class="badge bg-light text-secondary border ms-1"><?= count($drvView) ?></span>
             </button>
         </li>
         <li class="nav-item" role="presentation">
@@ -183,6 +201,12 @@ require __DIR__ . '/../../includes/header.php';
                 <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div>
                         <span class="fw-semibold">Beban Kerja &amp; Pencairan Komisi Driver</span>
+                        <?php if ($f['q'] !== ''): ?>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">Cari: <?= e($f['q']) ?></span>
+                            <button type="button" class="btn btn-link btn-sm py-0 px-1 text-decoration-none" onclick="var b=document.getElementById('dsp-tab-details-btn');if(b&&window.bootstrap){window.bootstrap.Tab.getOrCreateInstance(b).show();}">
+                                Lihat Detail (<?= number_format($detCount, 0, ',', '.') ?>) &rarr;
+                            </button>
+                        <?php endif; ?>
                         <div class="small text-muted mt-1">
                             Hak: <strong><?= e(rupiah((float) ($sum['total_komisi'] ?? 0))) ?></strong>
                             · Sudah Dibayar: <strong class="text-success"><?= e(rupiah((float) ($sum['total_komisi_paid'] ?? 0))) ?></strong>
@@ -197,7 +221,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr>
+                        <thead class="table-light"><tr>
                             <th>Driver</th><th>Kode</th>
                             <th class="text-end">Tugas</th><th class="text-end">Selesai</th>
                             <th class="text-end">Berjalan</th><th class="text-end">Hari Bertugas</th>
@@ -207,7 +231,7 @@ require __DIR__ . '/../../includes/header.php';
                             <th class="text-end">Status / Aksi</th>
                         </tr></thead>
                         <tbody>
-                        <?php foreach ($drv as $r):
+                        <?php foreach ($drvView as $r):
                             $komTot  = (float) ($r['komisi'] ?? 0);
                             $komPaid = (float) ($r['komisi_paid'] ?? 0);
                             $komUnp  = (float) ($r['komisi_unpaid'] ?? 0);
@@ -250,8 +274,8 @@ require __DIR__ . '/../../includes/header.php';
                                 </td>
                             </tr>
                         <?php endforeach; ?>
-                        <?php if (!$drv): ?>
-                            <tr><td colspan="10" class="text-center text-muted py-3">Tidak ada penugasan atau hak komisi pada periode ini.</td></tr>
+                        <?php if (!$drvView): ?>
+                            <tr><td colspan="10" class="text-center text-muted py-3">Tidak ada penugasan atau hak komisi yang cocok pada periode ini.</td></tr>
                         <?php endif; ?>
                         </tbody>
                         <tfoot class="table-light fw-semibold">
@@ -285,7 +309,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr>
+                        <thead class="table-light"><tr>
                             <th>Mulai</th><th>Driver</th><th>Kendaraan</th><th>Jenis</th>
                             <th>No. Dokumen</th><th>Status</th><th class="text-end">Durasi</th><th>Catatan</th>
                         </tr></thead>

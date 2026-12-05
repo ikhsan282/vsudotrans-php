@@ -225,7 +225,7 @@ function resolve_per_page(int $default = PER_PAGE, array $allowed = [10, 20, 50,
 function paginate(int $total, int $page = 1, ?int $per_page = null): array
 {
     $total = max(0, $total);
-    $per_page = max(1, min(100, $per_page ?? resolve_per_page()));
+    $per_page = max(1, min(250, $per_page ?? resolve_per_page()));
     $total_pages = max(1, (int) ceil($total / $per_page));
     $page = max(1, min($page, $total_pages));
     $offset = ($page - 1) * $per_page;
@@ -849,7 +849,7 @@ function ui_multiselect(
     }
     $html .= '</div>';
 
-    $html .= '<div class="d-flex align-items-center justify-content-between gap-1 border-top pt-2 mt-2">';
+    $html .= '<div class="d-flex flex-wrap align-items-center justify-content-between gap-1 border-top pt-2 mt-2">';
     $html .= '<div class="d-flex gap-1">';
     foreach ($presets as $p) {
         $pKey   = (string) ($p['key'] ?? 'all');

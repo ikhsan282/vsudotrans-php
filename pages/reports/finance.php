@@ -226,7 +226,7 @@ require __DIR__ . '/../../includes/header.php';
                 <?= report_category_filter_col($f, true) ?>
                 <?= ui_filter_actions(APP_URL . '/pages/reports/finance.php', $isFiltered) ?>
             </form>
-            <?= report_preset_pills_html('pages/reports/finance.php', $f) ?>
+            <?= report_preset_pills_html('pages/reports/finance.php', $f, $activeTab) ?>
             </div>
         </div>
     </div>
@@ -411,12 +411,17 @@ require __DIR__ . '/../../includes/header.php';
                     <div class="card shadow-sm border-0 h-100">
                         <div class="card-header bg-white fw-semibold">Pendapatan per Jenis Booking</div>
                         <div class="card-body">
-                            <div class="vst-chart-stage" data-chart-stage="finByType">
-                                <div class="vst-chart-skel" aria-hidden="true">
-                                    <div class="vst-chart-skel-donut-wrap"><span class="vst-skel vst-chart-skel-donut"></span></div>
+                            <?php $hasRevByType = ((float) ($rev['travel'] ?? 0) + (float) ($rev['rental'] ?? 0) + (float) ($rev['tour'] ?? 0)) > 0; ?>
+                            <?php if (!$hasRevByType): ?>
+                                <div class="text-center text-muted py-4">Belum ada pendapatan pada periode ini.</div>
+                            <?php else: ?>
+                                <div class="vst-chart-stage" data-chart-stage="finByType">
+                                    <div class="vst-chart-skel" aria-hidden="true">
+                                        <div class="vst-chart-skel-donut-wrap"><span class="vst-skel vst-chart-skel-donut"></span></div>
+                                    </div>
+                                    <canvas id="finByType" height="220"></canvas>
                                 </div>
-                                <canvas id="finByType" height="220"></canvas>
-                            </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -491,7 +496,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr>
+                        <thead class="table-light"><tr>
                             <th>Kategori Layanan</th>
                             <th>Layanan</th>
                             <th class="text-end">Booking</th>
@@ -554,7 +559,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr><th>Jenis Biaya</th><th class="text-end">Baris</th><th class="text-end">Jumlah</th></tr></thead>
+                        <thead class="table-light"><tr><th>Jenis Biaya</th><th class="text-end">Baris</th><th class="text-end">Jumlah</th></tr></thead>
                         <tbody>
                         <?php foreach ($costs as $r): ?>
                             <tr>
@@ -587,7 +592,7 @@ require __DIR__ . '/../../includes/header.php';
                         </div>
                         <div class="table-responsive">
                             <table class="table table-sm table-hover mb-0 align-middle">
-                                <thead><tr>
+                                <thead class="table-light"><tr>
                                     <th>Kategori Pengeluaran</th>
                                     <th class="text-end">Transaksi</th>
                                     <th class="text-end">Jumlah</th>
@@ -683,7 +688,7 @@ require __DIR__ . '/../../includes/header.php';
                 <?php endif; ?>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead><tr>
+                        <thead class="table-light"><tr>
                             <th>Tanggal</th>
                             <th class="text-end">Kas Masuk</th>
                             <th class="text-end">Kas Keluar</th>
@@ -746,15 +751,17 @@ require __DIR__ . '/../../includes/header.php';
 
         <div class="tab-pane fade<?= $activeTab === 'receivables' ? ' show active' : '' ?>" id="fin-tab-receivables" role="tabpanel">
             <div class="row g-2 g-sm-3 mb-3" id="fin-aging-summary">
-                <?php foreach ($aging as $b): ?>
+                <?php foreach ($aging as $b):
+                    $agTextCls = in_array($b['cls'], ['warning', 'info'], true) ? ($b['cls'] . '-emphasis') : $b['cls'];
+                ?>
                     <div class="col-6 col-lg-3">
                         <div class="card shadow-sm border-0 h-100 bk-kpi-card">
                             <div class="card-body py-2 px-3">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="small text-muted"><?= e($b['label']) ?></span>
-                                    <span class="badge bg-<?= e($b['cls']) ?>-subtle text-<?= e($b['cls']) === 'warning' ? 'warning-emphasis' : e($b['cls']) ?> border"><?= (int) $b['count'] ?></span>
+                                    <span class="badge bg-<?= e($b['cls']) ?>-subtle text-<?= e($agTextCls) ?> border"><?= (int) $b['count'] ?></span>
                                 </div>
-                                <div class="fw-bold text-<?= e($b['cls']) === 'warning' ? 'warning-emphasis' : e($b['cls']) ?> text-truncate"><?= e(rupiah((float) $b['amount'])) ?></div>
+                                <div class="fw-bold text-<?= e($agTextCls) ?> text-truncate"><?= e(rupiah((float) $b['amount'])) ?></div>
                             </div>
                         </div>
                     </div>

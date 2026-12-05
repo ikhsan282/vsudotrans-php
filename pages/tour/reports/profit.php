@@ -161,7 +161,7 @@ require __DIR__ . '/../../../includes/header.php';
                 <i class="bi bi-chevron-down bk-filter-chevron"></i>
             </button>
             <div class="collapse d-md-block pt-2 pt-md-0" id="tourFilterCollapse">
-                <form method="get" class="row g-2 align-items-end erp-filter-bar" id="tourFilterForm">
+                <form method="get" class="row g-2 align-items-end erp-filter-bar erp-filter-bar-multi" id="tourFilterForm">
                     <input type="hidden" name="tab" id="tourActiveTabInput" value="<?= e($activeTab) ?>">
                     <input type="hidden" name="page" value="1">
                     <?php if ($perPage !== 50): ?>

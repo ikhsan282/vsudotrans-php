@@ -214,7 +214,7 @@ require __DIR__ . '/../../includes/header.php';
                 </div>
                 <?= ui_filter_actions(APP_URL . '/pages/reports/bookings.php', $isFiltered) ?>
             </form>
-            <?= report_preset_pills_html('pages/reports/bookings.php', $f) ?>
+            <?= report_preset_pills_html('pages/reports/bookings.php', $f, $activeTab) ?>
             </div>
         </div>
     </div>

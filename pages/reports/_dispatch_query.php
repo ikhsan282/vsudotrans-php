@@ -337,7 +337,7 @@ function dispatch_details(array $f): array
         array_push($params, $like, $like, $like, $like, $like);
     }
 
-    return report_run("SELECT ta.id, ta.booking_type, ta.booking_id, ta.started_at, ta.ended_at, ta.reason,
+    return report_run("SELECT ta.id, ta.employee_id AS driver_id, ta.booking_type, ta.booking_id, ta.started_at, ta.ended_at, ta.reason,
         e.name AS driver_name, e.code AS driver_code,
         v.vehicle_number, v.vehicle_color,
         {$docExpr} AS document_number
