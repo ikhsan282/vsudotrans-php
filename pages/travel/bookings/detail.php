@@ -1146,7 +1146,21 @@ document.addEventListener('DOMContentLoaded', function () {
         getStartDate: function () {
             return travelDateEl ? travelDateEl.value : <?= json_encode($b['date']) ?>;
         },
-        getTrip: function () { return 1; }
+        getTrip: function () { return 1; },
+        getPaxCount: function () {
+            const ids = new Set();
+            const prim = primPaxSel ? String(primPaxSel.tomselect ? primPaxSel.tomselect.getValue() : primPaxSel.value) : '';
+            if (prim) ids.add(prim);
+            if (extraPaxSel) {
+                const raw = extraPaxSel.tomselect
+                    ? extraPaxSel.tomselect.getValue()
+                    : Array.from(extraPaxSel.selectedOptions || []).map(function (o) { return o.value; });
+                (Array.isArray(raw) ? raw : (raw ? [raw] : [])).forEach(function (v) {
+                    if (v) ids.add(String(v));
+                });
+            }
+            return Math.max(1, ids.size);
+        }
     });
 
     qrisCtrl = BookingErp.initQrisController({

@@ -6,7 +6,7 @@
  */
 
 const REGULATION_EMP_TYPES  = ['Sopir', 'Sopir 1', 'Sopir 2', 'Sopir Cadangan', 'Kernet', 'Montir', 'BBM', 'Agen'];
-const REGULATION_CALC_TYPES = ['Persentase', 'Tetap'];
+const REGULATION_CALC_TYPES = ['Persentase', 'Tetap', 'Per Penumpang', 'Sisa'];
 
 /** Pastikan tabel detail `rental_car_regulation_employee_details` tersedia di DB. */
 function regulation_ensure_schema(): void
@@ -40,17 +40,23 @@ function regulation_ensure_schema(): void
     }
 }
 
-/** Format nilai detail peraturan (mis. 13.5% atau 150.000). */
+/** Format nilai detail peraturan (mis. 13.5%, 35.000/pax, 150.000, atau Sisa). */
 function regulation_format_val(string $calcType, float $amount): string
 {
     if (strcasecmp($calcType, 'Persentase') === 0) {
         $formatted = rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.');
         return ($formatted === '' ? '0' : $formatted) . '%';
     }
+    if (strcasecmp($calcType, 'Sisa') === 0) {
+        return 'Sisa';
+    }
+    if (strcasecmp($calcType, 'Per Penumpang') === 0) {
+        return number_format(round($amount), 0, ',', '.') . '/pax';
+    }
     return number_format(round($amount), 0, ',', '.');
 }
 
-/** Bangun ringkasan otomatis dari baris detail (contoh: "Sopir 13.5%, Kernet 150k, Montir 145k, BBM 26.5%"). */
+/** Bangun ringkasan otomatis dari baris detail (contoh: "Agen 35k/pax, Agen 15k/pax, Sopir Sisa"). */
 function regulation_build_summary(array $details): string
 {
     $parts = [];
@@ -58,12 +64,25 @@ function regulation_build_summary(array $details): string
         $etype = trim((string) ($d['employee_type'] ?? ''));
         $ctype = trim((string) ($d['calc_type'] ?? 'Tetap'));
         $amt   = (float) ($d['amount'] ?? 0);
-        if ($etype === '' || $amt <= 0) {
+        if ($etype === '') {
+            continue;
+        }
+        if (strcasecmp($ctype, 'Sisa') === 0) {
+            $parts[] = "{$etype} Sisa";
+            continue;
+        }
+        if ($amt <= 0) {
             continue;
         }
         if (strcasecmp($ctype, 'Persentase') === 0) {
             $v = rtrim(rtrim(number_format($amt, 2, '.', ''), '0'), '.');
             $parts[] = "{$etype} {$v}%";
+        } elseif (strcasecmp($ctype, 'Per Penumpang') === 0) {
+            if ($amt >= 1000 && fmod($amt, 1000) == 0.0) {
+                $parts[] = $etype . ' ' . (int) round($amt / 1000) . 'k/pax';
+            } else {
+                $parts[] = $etype . ' ' . number_format(round($amt), 0, ',', '.') . '/pax';
+            }
         } else {
             if ($amt >= 1000 && fmod($amt, 1000) == 0.0) {
                 $parts[] = $etype . ' ' . (int) round($amt / 1000) . 'k';
@@ -222,35 +241,71 @@ function regulation_match(int $companyId, int $categoryVehicleId, float $trip = 
 
 /**
  * Hitung nominal BBM & baris kru (Sopir, Kernet, Montir, Agen) dari Peraturan Komisi
- * terhadap Harga Sewa (`$totalPrice`).
+ * terhadap Harga Sewa (`$totalPrice`) dan jumlah penumpang (`$paxCount`).
  *
  * @return array{
  *   bbm: float,
  *   crew_rows: array<int, array{type:string, calc_type:string, raw_value:float, amount:float}>,
  *   total_crew: float,
- *   total_operational_cost: float
+ *   total_operational_cost: float,
+ *   pax_count: int
  * }
  */
-function regulation_calculate(array $regulation, float $totalPrice): array
+function regulation_calculate(array $regulation, float $totalPrice, int $paxCount = 1): array
 {
-    $bbm = 0.0;
-    $crewRows = [];
-    $totalCrew = 0.0;
-    $details = $regulation['details'] ?? [];
+    $pax        = max(1, $paxCount);
+    $bbm        = 0.0;
+    $crewRows   = [];
+    $totalCrew  = 0.0;
+    $details    = array_values($regulation['details'] ?? []);
+    $computed   = [];
+    $sisaIndices = [];
+    $allocated  = 0.0;
 
-    foreach ($details as $d) {
+    foreach ($details as $idx => $d) {
         $empType  = trim((string) ($d['employee_type'] ?? 'Sopir'));
         $calcType = trim((string) ($d['calc_type'] ?? 'Tetap'));
         $rawVal   = (float) ($d['amount'] ?? 0);
-        if ($empType === '' || $rawVal <= 0) {
+        if ($empType === '') {
+            continue;
+        }
+        if (strcasecmp($calcType, 'Sisa') === 0) {
+            $sisaIndices[] = $idx;
+            continue;
+        }
+        if ($rawVal <= 0) {
             continue;
         }
 
         if (strcasecmp($calcType, 'Persentase') === 0) {
             $nominal = round($totalPrice * ($rawVal / 100));
+        } elseif (strcasecmp($calcType, 'Per Penumpang') === 0) {
+            $nominal = round($rawVal * $pax);
         } else {
             $nominal = round($rawVal);
         }
+        $computed[$idx] = $nominal;
+        $allocated += $nominal;
+    }
+
+    if ($sisaIndices) {
+        $remainder = max(0.0, round($totalPrice - $allocated));
+        $cnt       = count($sisaIndices);
+        $share     = floor($remainder / $cnt);
+        $dust      = $remainder - ($share * $cnt);
+        foreach ($sisaIndices as $pos => $idx) {
+            $computed[$idx] = $share + ($pos === 0 ? $dust : 0.0);
+        }
+    }
+
+    foreach ($details as $idx => $d) {
+        if (!array_key_exists($idx, $computed)) {
+            continue;
+        }
+        $empType  = trim((string) ($d['employee_type'] ?? 'Sopir'));
+        $calcType = trim((string) ($d['calc_type'] ?? 'Tetap'));
+        $rawVal   = (float) ($d['amount'] ?? 0);
+        $nominal  = (float) $computed[$idx];
 
         if (strcasecmp($empType, 'BBM') === 0) {
             $bbm += $nominal;
@@ -270,6 +325,7 @@ function regulation_calculate(array $regulation, float $totalPrice): array
         'crew_rows'              => $crewRows,
         'total_crew'             => $totalCrew,
         'total_operational_cost' => $bbm + $totalCrew,
+        'pax_count'              => $pax,
     ];
 }
 
@@ -310,19 +366,28 @@ function regulation_save(int $id, array $header, array $details, ?string $user):
             $ctype = 'Tetap';
         }
         $amt = round((float) ($d['amount'] ?? 0), 2);
-        if ($etype === '' || $amt <= 0) {
+        $isSisa = strcasecmp($ctype, 'Sisa') === 0;
+        if ($etype === '' || (!$isSisa && $amt <= 0)) {
             continue;
+        }
+        if ($isSisa) {
+            $ctype = 'Sisa';
+            $amt   = 0.0;
         }
         $cleanDetails[] = [
             'employee_type' => $etype,
             'calc_type'     => $ctype,
             'amount'        => $amt,
         ];
-        $sumAmount += $amt;
+        if (strcasecmp($ctype, 'Tetap') === 0 || strcasecmp($ctype, 'Per Penumpang') === 0) {
+            $sumAmount += $amt;
+        } elseif (!$isSisa) {
+            $sumAmount += $amt;
+        }
     }
 
     if (!$cleanDetails) {
-        throw new InvalidArgumentException('Minimal 1 baris rincian komisi (Tipe Karyawan & Jumlah > 0) wajib diisi.');
+        throw new InvalidArgumentException('Minimal 1 baris rincian komisi (Tipe Karyawan & Jumlah > 0 atau tipe Sisa) wajib diisi.');
     }
 
     if ($note === '') {

@@ -19,6 +19,7 @@ try {
     $trip        = max(1.0, (float) ($_GET['trip'] ?? $_POST['trip'] ?? 1));
     $startDate   = trim((string) ($_GET['start_date'] ?? $_POST['start_date'] ?? date('Y-m-d')));
     $totalPrice  = parse_rupiah_input($_GET['total_price'] ?? $_POST['total_price'] ?? 0);
+    $paxCount    = max(1, (int) ($_GET['pax_count'] ?? $_POST['pax_count'] ?? 1));
 
     if ($regId > 0) {
         $reg = regulation_find($regId);
@@ -50,7 +51,7 @@ try {
         exit;
     }
 
-    $calc = regulation_calculate($reg, $totalPrice);
+    $calc = regulation_calculate($reg, $totalPrice, $paxCount);
 
     echo json_encode([
         'ok'         => true,

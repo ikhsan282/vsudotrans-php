@@ -59,7 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ct = trim((string) ($calcTypes[$idx] ?? 'Tetap'));
             $rawAmt = trim((string) ($amounts[$idx] ?? '0'));
 
-            if (strcasecmp($ct, 'Persentase') === 0) {
+            $isSisa = strcasecmp($ct, 'Sisa') === 0;
+            if ($isSisa) {
+                $val = 0.0;
+            } elseif (strcasecmp($ct, 'Persentase') === 0) {
                 // Untuk Persentase, izinkan desimal titik/koma (contoh: 13.5 atau 13,5)
                 $norm = str_replace(',', '.', preg_replace('/[^0-9.,]/', '', $rawAmt) ?? '0');
                 $val  = round((float) $norm, 2);
@@ -67,10 +70,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $val = parse_rupiah_input($rawAmt);
             }
 
-            if ($et !== '' && $val > 0) {
+            if ($et !== '' && ($isSisa || $val > 0)) {
                 $details[] = [
                     'employee_type' => $et,
-                    'calc_type'     => $ct,
+                    'calc_type'     => $isSisa ? 'Sisa' : $ct,
                     'amount'        => $val,
                 ];
             }
@@ -318,22 +321,24 @@ require __DIR__ . '/../../../includes/header.php';
                                     <thead>
                                         <tr>
                                             <th style="width: 45px;" class="text-center">#</th>
-                                            <th style="width: 220px;">Penerima</th>
-                                            <th style="width: 170px;">Tipe Perhitungan</th>
-                                            <th style="width: 240px;" class="text-end">Nilai / Jumlah</th>
+                                            <th style="width: 190px;">Penerima</th>
+                                            <th style="width: 210px;">Tipe Perhitungan</th>
+                                            <th style="width: 220px;" class="text-end">Nilai / Jumlah</th>
                                             <th class="ps-3">Keterangan / Preview</th>
                                             <?php if ($canManage): ?><th style="width: 50px;" class="text-center">Aksi</th><?php endif; ?>
                                         </tr>
                                     </thead>
                                     <tbody id="regDetailTbody">
                                         <?php foreach ($detailRows as $idx => $dr):
-                                            $eType = (string) ($dr['employee_type'] ?? 'Sopir');
-                                            $cType = (string) ($dr['calc_type'] ?? 'Tetap');
-                                            $amt   = (float) ($dr['amount'] ?? 0);
-                                            $isPct = strcasecmp($cType, 'Persentase') === 0;
-                                            $dispVal = $isPct
-                                                ? number_format($amt, 2, '.', '')
-                                                : number_format($amt, 2, '.', ',');
+                                            $eType  = (string) ($dr['employee_type'] ?? 'Sopir');
+                                            $cType  = (string) ($dr['calc_type'] ?? 'Tetap');
+                                            $amt    = (float) ($dr['amount'] ?? 0);
+                                            $isPct  = strcasecmp($cType, 'Persentase') === 0;
+                                            $isPax  = strcasecmp($cType, 'Per Penumpang') === 0;
+                                            $isSisa = strcasecmp($cType, 'Sisa') === 0;
+                                            $dispVal = $isSisa
+                                                ? '0.00'
+                                                : ($isPct ? number_format($amt, 2, '.', '') : number_format($amt, 2, '.', ','));
                                         ?>
                                         <tr class="reg-detail-row" data-row-index="<?= $idx ?>">
                                             <td class="text-center text-muted reg-row-num" style="font-size: 0.8rem; font-weight: 600;">
@@ -354,14 +359,16 @@ require __DIR__ . '/../../../includes/header.php';
                                             <td>
                                                 <select class="form-select form-select-sm reg-calc-type" name="detail_calc_type[]" <?= $canManage ? '' : 'disabled' ?>>
                                                     <option value="Persentase" <?= $isPct ? 'selected' : '' ?>>Persentase (%)</option>
-                                                    <option value="Tetap" <?= !$isPct ? 'selected' : '' ?>>Tetap (Rp)</option>
+                                                    <option value="Tetap" <?= (!$isPct && !$isPax && !$isSisa) ? 'selected' : '' ?>>Tetap (Rp)</option>
+                                                    <option value="Per Penumpang" <?= $isPax ? 'selected' : '' ?>>Per Penumpang (/pax)</option>
+                                                    <option value="Sisa" <?= $isSisa ? 'selected' : '' ?>>Sisa Pembayaran</option>
                                                 </select>
                                             </td>
                                             <td>
                                                 <div class="input-group input-group-sm reg-amount-group">
-                                                    <span class="input-group-text bg-light reg-addon-prefix" <?= $isPct ? 'style="display:none;"' : '' ?>>Rp</span>
-                                                    <input type="text" inputmode="decimal" class="form-control form-control-sm text-end fw-semibold reg-amount-input" name="detail_amount[]" value="<?= e($dispVal) ?>" <?= $canManage ? '' : 'readonly' ?>>
-                                                    <span class="input-group-text bg-light reg-addon-suffix" <?= !$isPct ? 'style="display:none;"' : '' ?>>%</span>
+                                                    <span class="input-group-text bg-light reg-addon-prefix" <?= ($isPct || $isSisa) ? 'style="display:none;"' : '' ?>>Rp</span>
+                                                    <input type="text" inputmode="decimal" class="form-control form-control-sm text-end fw-semibold reg-amount-input<?= $isSisa ? ' bg-light text-muted' : '' ?>" name="detail_amount[]" value="<?= e($dispVal) ?>" <?= ($canManage && !$isSisa) ? '' : 'readonly' ?>>
+                                                    <span class="input-group-text bg-light reg-addon-suffix" <?= (!$isPct && !$isPax) ? 'style="display:none;"' : '' ?>><?= $isPax ? '/pax' : '%' ?></span>
                                                 </div>
                                             </td>
                                             <td class="ps-3">
@@ -512,20 +519,42 @@ document.addEventListener('DOMContentLoaded', () => {
         const prev  = tr.querySelector('.reg-preview-text');
         const preAddon = tr.querySelector('.reg-addon-prefix');
         const sufAddon = tr.querySelector('.reg-addon-suffix');
-
         const val = parseRowVal(cType, inp ? inp.value : '0');
 
-        if (cType === 'Persentase') {
+        if (cType === 'Sisa') {
             if (preAddon) preAddon.style.display = 'none';
-            if (sufAddon) sufAddon.style.display = '';
+            if (sufAddon) sufAddon.style.display = 'none';
+            if (inp) {
+                inp.readOnly = true;
+                inp.value = '0.00';
+                inp.classList.add('bg-light', 'text-muted');
+            }
             if (prev) {
-                prev.innerHTML = `<span class="badge bg-info-subtle text-info border">${val.toFixed(2)}% dari Total Biaya Sewa</span>`;
+                prev.innerHTML = `<span class="badge bg-success-subtle text-success border">Otomatis: Total Harga &minus; komisi komponen lain (min. Rp 0)</span>`;
             }
         } else {
-            if (preAddon) preAddon.style.display = '';
-            if (sufAddon) sufAddon.style.display = 'none';
-            if (prev) {
-                prev.innerHTML = `<span class="badge bg-secondary-subtle text-secondary border">Rp ${val.toLocaleString('id-ID')} / trip</span>`;
+            if (inp && <?= $canManage ? 'true' : 'false' ?>) {
+                inp.readOnly = false;
+                inp.classList.remove('bg-light', 'text-muted');
+            }
+            if (cType === 'Persentase') {
+                if (preAddon) preAddon.style.display = 'none';
+                if (sufAddon) { sufAddon.style.display = ''; sufAddon.textContent = '%'; }
+                if (prev) {
+                    prev.innerHTML = `<span class="badge bg-info-subtle text-info border">${val.toFixed(2)}% dari Total Biaya Sewa</span>`;
+                }
+            } else if (cType === 'Per Penumpang') {
+                if (preAddon) preAddon.style.display = '';
+                if (sufAddon) { sufAddon.style.display = ''; sufAddon.textContent = '/pax'; }
+                if (prev) {
+                    prev.innerHTML = `<span class="badge bg-info-subtle text-info-emphasis border">Rp ${val.toLocaleString('id-ID')} &times; jumlah penumpang</span>`;
+                }
+            } else {
+                if (preAddon) preAddon.style.display = '';
+                if (sufAddon) sufAddon.style.display = 'none';
+                if (prev) {
+                    prev.innerHTML = `<span class="badge bg-secondary-subtle text-secondary border">Rp ${val.toLocaleString('id-ID')} / trip</span>`;
+                }
             }
         }
     }
@@ -541,7 +570,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const val   = parseRowVal(cType, inp ? inp.value : '0');
             if (cType === 'Persentase') {
                 sumPct += val;
-            } else {
+            } else if (cType !== 'Sisa') {
                 sumFixed += val;
             }
             updateRowPreview(tr);
@@ -562,12 +591,20 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody.querySelectorAll('tr.reg-detail-row').forEach((tr) => {
             const eType = tr.querySelector('.reg-emp-type')?.value || '';
             const cType = tr.querySelector('.reg-calc-type')?.value || 'Tetap';
+            if (!eType) return;
+            if (cType === 'Sisa') {
+                parts.push(`${eType} Sisa`);
+                return;
+            }
             const inp   = tr.querySelector('.reg-amount-input');
             const val   = parseRowVal(cType, inp ? inp.value : '0');
-            if (!eType || val <= 0) return;
+            if (val <= 0) return;
             if (cType === 'Persentase') {
                 const v = rtrimZeros(val.toFixed(2));
                 parts.push(`${eType} ${v}%`);
+            } else if (cType === 'Per Penumpang') {
+                const lbl = (val >= 1000 && val % 1000 === 0) ? `${val / 1000}k/pax` : `${val.toLocaleString('id-ID')}/pax`;
+                parts.push(`${eType} ${lbl}`);
             } else if (val >= 1000 && val % 1000 === 0) {
                 parts.push(`${eType} ${val / 1000}k`);
             } else {
@@ -623,7 +660,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const tr = document.createElement('tr');
         tr.className = 'reg-detail-row';
         const disp = formatNumberDisplay(amount, calcType);
-        const isPct = calcType === 'Persentase';
+        const isPct  = calcType === 'Persentase';
+        const isPax  = calcType === 'Per Penumpang';
+        const isSisa = calcType === 'Sisa';
         tr.innerHTML = `
             <td class="text-center text-muted reg-row-num" style="font-size: 0.8rem; font-weight: 600;">1</td>
             <td>
@@ -641,14 +680,16 @@ document.addEventListener('DOMContentLoaded', () => {
             <td>
                 <select class="form-select form-select-sm reg-calc-type" name="detail_calc_type[]">
                     <option value="Persentase" ${isPct ? 'selected' : ''}>Persentase (%)</option>
-                    <option value="Tetap" ${!isPct ? 'selected' : ''}>Tetap (Rp)</option>
+                    <option value="Tetap" ${(!isPct && !isPax && !isSisa) ? 'selected' : ''}>Tetap (Rp)</option>
+                    <option value="Per Penumpang" ${isPax ? 'selected' : ''}>Per Penumpang (/pax)</option>
+                    <option value="Sisa" ${isSisa ? 'selected' : ''}>Sisa Pembayaran</option>
                 </select>
             </td>
             <td>
                 <div class="input-group input-group-sm reg-amount-group">
-                    <span class="input-group-text bg-light reg-addon-prefix" ${isPct ? 'style="display:none;"' : ''}>Rp</span>
-                    <input type="text" inputmode="decimal" class="form-control form-control-sm text-end fw-semibold reg-amount-input" name="detail_amount[]" value="${disp}">
-                    <span class="input-group-text bg-light reg-addon-suffix" ${!isPct ? 'style="display:none;"' : ''}>%</span>
+                    <span class="input-group-text bg-light reg-addon-prefix" ${(isPct || isSisa) ? 'style="display:none;"' : ''}>Rp</span>
+                    <input type="text" inputmode="decimal" class="form-control form-control-sm text-end fw-semibold reg-amount-input${isSisa ? ' bg-light text-muted' : ''}" name="detail_amount[]" value="${disp}" ${isSisa ? 'readonly' : ''}>
+                    <span class="input-group-text bg-light reg-addon-suffix" ${(!isPct && !isPax) ? 'style="display:none;"' : ''}>${isPax ? '/pax' : '%'}</span>
                 </div>
             </td>
             <td class="ps-3">

@@ -821,7 +821,21 @@ document.addEventListener('DOMContentLoaded', function () {
         getStartDate: function () {
             return dateEl ? dateEl.value : <?= json_encode(date('Y-m-d')) ?>;
         },
-        getTrip: function () { return 1; }
+        getTrip: function () { return 1; },
+        getPaxCount: function () {
+            const ids = new Set();
+            const prim = passEl ? String(passEl.tomselect ? passEl.tomselect.getValue() : passEl.value) : '';
+            if (prim) ids.add(prim);
+            if (extraPassEl) {
+                const raw = extraPassEl.tomselect
+                    ? extraPassEl.tomselect.getValue()
+                    : Array.from(extraPassEl.selectedOptions || []).map(function (o) { return o.value; });
+                (Array.isArray(raw) ? raw : (raw ? [raw] : [])).forEach(function (v) {
+                    if (v) ids.add(String(v));
+                });
+            }
+            return Math.max(1, ids.size);
+        }
     });
 
     if (priceDisp && priceHidden && window.attachRupiahInput) {

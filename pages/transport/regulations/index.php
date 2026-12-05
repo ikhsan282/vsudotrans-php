@@ -250,13 +250,28 @@ require __DIR__ . '/../../../includes/header.php';
                             <?php if ($dets): ?>
                                 <div class="d-flex flex-wrap gap-1">
                                     <?php foreach ($dets as $d):
-                                        $isPct = strcasecmp((string) $d['calc_type'], 'Persentase') === 0;
-                                        $valTxt = $isPct
-                                            ? rtrim(rtrim(number_format((float) $d['amount'], 2, '.', ''), '0'), '.') . '%'
-                                            : 'Rp ' . number_format(round((float) $d['amount']), 0, ',', '.');
-                                        $bCls = strcasecmp((string) $d['employee_type'], 'BBM') === 0
-                                            ? 'bg-warning-subtle text-dark border'
-                                            : 'bg-light text-secondary border';
+                                        $cType  = (string) ($d['calc_type'] ?? 'Tetap');
+                                        $isPct  = strcasecmp($cType, 'Persentase') === 0;
+                                        $isPax  = strcasecmp($cType, 'Per Penumpang') === 0;
+                                        $isSisa = strcasecmp($cType, 'Sisa') === 0;
+                                        if ($isSisa) {
+                                            $valTxt = 'Sisa Pembayaran';
+                                        } elseif ($isPct) {
+                                            $valTxt = rtrim(rtrim(number_format((float) $d['amount'], 2, '.', ''), '0'), '.') . '%';
+                                        } elseif ($isPax) {
+                                            $valTxt = 'Rp ' . number_format(round((float) $d['amount']), 0, ',', '.') . '/pax';
+                                        } else {
+                                            $valTxt = 'Rp ' . number_format(round((float) $d['amount']), 0, ',', '.');
+                                        }
+                                        if (strcasecmp((string) $d['employee_type'], 'BBM') === 0) {
+                                            $bCls = 'bg-warning-subtle text-dark border';
+                                        } elseif ($isSisa) {
+                                            $bCls = 'bg-success-subtle text-success border border-success-subtle';
+                                        } elseif ($isPax) {
+                                            $bCls = 'bg-info-subtle text-info-emphasis border border-info-subtle';
+                                        } else {
+                                            $bCls = 'bg-light text-secondary border';
+                                        }
                                     ?>
                                         <span class="badge reg-detail-badge <?= $bCls ?> fw-normal">
                                             <strong><?= e($d['employee_type']) ?>:</strong> <?= e($valTxt) ?>

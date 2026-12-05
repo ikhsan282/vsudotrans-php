@@ -378,6 +378,7 @@
       const totalPrice = typeof cfg.getTotalPrice === 'function' ? parseRp(cfg.getTotalPrice()) : 0;
       const startDate = typeof cfg.getStartDate === 'function' ? (cfg.getStartDate() || '') : '';
       const trip = typeof cfg.getTrip === 'function' ? (parseFloat(cfg.getTrip() || '1') || 1) : 1;
+      const paxCount = typeof cfg.getPaxCount === 'function' ? Math.max(1, parseInt(cfg.getPaxCount() || '1', 10) || 1) : 1;
 
       if (!regId && !catId) {
         setRegMsg('text-warning fw-semibold', 'Pilih Kategori Layanan di tab Detail terlebih dahulu.');
@@ -405,7 +406,8 @@
           category_vehicle_id: String(catId),
           trip: String(trip),
           start_date: String(startDate),
-          total_price: String(totalPrice)
+          total_price: String(totalPrice),
+          pax_count: String(paxCount)
         });
         const res = await fetch(cfg.appUrl + '/pages/transport/regulations/match_api.php?' + qs.toString(), {
           headers: { Accept: 'application/json' }
@@ -423,32 +425,33 @@
           if (bbmDisp) bbmDisp.value = fmtRp(bbmNew) || '0';
         }
 
-        // Kumpulkan karyawan yang sudah dipilih per jabatan agar pilihan sopir/kernet user tetap terjaga
+        // Pisahkan baris yang sudah dibayar (terkunci) dengan baris yang boleh diperbarui
+        const allDomRows = tbody ? Array.from(tbody.querySelectorAll('tr.crew-row')) : [];
+        const editableDomRows = allDomRows.filter(function (tr) {
+          return !(parseInt(tr.getAttribute('data-paid-tx') || '0', 10) > 0);
+        });
         const existingByRole = {};
-        if (tbody) {
-          tbody.querySelectorAll('tr.crew-row').forEach(function (tr) {
-            const rSel = tr.querySelector('.crew-type-select');
-            const eSel = tr.querySelector('.crew-emp-select');
-            const role = rSel ? String(rSel.value || '') : '';
-            const empId = eSel ? String(getFieldVal(eSel) || '') : '';
-            if (role && empId) {
-              if (!existingByRole[role]) existingByRole[role] = [];
-              existingByRole[role].push(empId);
-            }
-          });
-        }
+        editableDomRows.forEach(function (tr) {
+          const rSel = tr.querySelector('.crew-type-select');
+          const eSel = tr.querySelector('.crew-emp-select');
+          const role = rSel ? String(rSel.value || '') : '';
+          const empId = eSel ? String(getFieldVal(eSel) || '') : '';
+          if (role && empId) {
+            if (!existingByRole[role]) existingByRole[role] = [];
+            existingByRole[role].push(empId);
+          }
+        });
 
         const regRows = Array.isArray(calc.crew_rows) ? calc.crew_rows : [];
         if (regRows.length > 0 && tbody) {
-          const domRows = Array.from(tbody.querySelectorAll('tr.crew-row'));
           regRows.forEach(function (rr, i) {
             const roleName = rr.type || 'Sopir';
             const amtVal = parseRp(rr.amount || 0);
             const matchedEmp = existingByRole[roleName] && existingByRole[roleName].length
               ? existingByRole[roleName].shift()
               : '';
-            if (i < domRows.length) {
-              const rowEl = domRows[i];
+            if (i < editableDomRows.length) {
+              const rowEl = editableDomRows[i];
               const tSel = rowEl.querySelector('.crew-type-select');
               const eSel = rowEl.querySelector('.crew-emp-select');
               const aDisp = rowEl.querySelector('.crew-amt-display');
@@ -464,15 +467,23 @@
               }
               if (aDisp) aDisp.value = fmtRp(amtVal) || '0';
               if (aHid) aHid.value = String(amtVal);
-              if (matchedEmp && eSel) {
-                if (eSel.tomselect) eSel.tomselect.setValue(matchedEmp, true);
-                else eSel.value = matchedEmp;
+              if (eSel) {
+                if (eSel.tomselect) eSel.tomselect.setValue(matchedEmp || '', true);
+                else eSel.value = matchedEmp || '';
                 syncEmpMeta(rowEl);
               }
             } else {
               addCrewRow(roleName, matchedEmp, amtVal);
             }
           });
+          for (let j = regRows.length; j < editableDomRows.length; j++) {
+            const extraRow = editableDomRows[j];
+            const extraEmpSel = extraRow.querySelector('.crew-emp-select');
+            if (extraEmpSel && extraEmpSel.tomselect) {
+              try { extraEmpSel.tomselect.destroy(); } catch (e) { }
+            }
+            extraRow.remove();
+          }
         }
 
         recalcCrewTotals();
@@ -480,7 +491,9 @@
         if (regSelect && regInfo.id && !regSelect.value) {
           regSelect.value = String(regInfo.id);
         }
-        setRegMsg('text-success fw-semibold', 'Komisi berhasil dihitung: ' + (regInfo.note || regInfo.category_name || 'OK'));
+        const hasPerPax = regRows.some(function (r) { return String(r.calc_type || '').toLowerCase() === 'per penumpang'; });
+        const paxSuffix = (hasPerPax && paxCount > 1) ? (' (' + paxCount + ' penumpang)') : '';
+        setRegMsg('text-success fw-semibold', 'Komisi berhasil dihitung: ' + (regInfo.note || regInfo.category_name || 'OK') + paxSuffix);
       } catch (err) {
         setRegMsg('text-danger fw-semibold', 'Gagal menghubungi layanan peraturan komisi.');
       } finally {
